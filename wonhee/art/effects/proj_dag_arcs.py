@@ -43,7 +43,9 @@ def _arc(rng, pts, amp):
 
 @effect("proj-dag-arcs", family="graph", tags=["project", "dag", "plasma", "light", "all-over"],
         params={"tiles": (3, "copies of the DAG across the frame (small scale)"), "arc": (7.0, "plasma jitter amplitude px"),
-                "halo": (9.0, "glow sigma px"), "big": (1, "also draw a large dim copy behind (0/1)")})
+                "halo": (9.0, "glow sigma px"), "big": (1, "also draw a large dim copy behind (0/1)"),
+                "wbody": (3.0, "arc body width px"), "wcore": (1.6, "arc hot-core width px (0 = none)"),
+                "nodescale": (1.0, "node radius multiplier")})
 def proj_dag_arcs(ctx):
     W, H = ctx.size
     rng = ctx.rng
@@ -79,19 +81,19 @@ def proj_dag_arcs(ctx):
                     pa = _arc(rng, path, float(ctx.p("arc")) * (1.7 if big else 1.0))
                     pr = pruned[chain[-1]] if chain[-1] < g.n else False
                     lev = 0.30 if big else (0.34 if pr else 0.5)
-                    w = (6 if big else 3)
+                    w = (6 if big else float(ctx.p('wbody')))
                     m = cv.mask(); gk.m_line(m, pa, w); 
                     col = gk.tone(P, lev + 0.1 * float(rng.random()))
                     cv.paint(m, col, 0.55 if big else 0.9)
-                    if not big and not pr:
-                        m2 = cv.mask(); gk.m_line(m2, _arc(rng, path, float(ctx.p("arc")) * 0.8), 1.6)
+                    if not big and not pr and float(ctx.p('wcore')) > 0:
+                        m2 = cv.mask(); gk.m_line(m2, _arc(rng, path, float(ctx.p("arc")) * 0.8), float(ctx.p('wcore')))
                         cv.paint(m2, gk.tone(P, 0.9), 0.95)
                         hal.paint(m2, gk.tone(P, 0.62), 1.0)
                         hal.img = hal.img
                 for i in range(g.n):
                     ctr = px[i]
                     k = kinds[i]
-                    rad = (14 if not big else 30) * SIZE.get(k, 1.0) * (tw / 500)
+                    rad = (14 if not big else 30) * SIZE.get(k, 1.0) * (tw / 500) * float(ctx.p('nodescale'))
                     m = cv.mask()
                     if big:
                         gk.m_ring(m, ctr, rad * 0.5, max(2.0, rad * 0.1)); cv.paint(m, gk.tone(P, 0.33), 0.6)
