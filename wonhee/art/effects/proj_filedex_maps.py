@@ -91,7 +91,9 @@ def _layout(node, files, x0, y0, x1, y1, pad, depth, out, top):
 
 @effect("proj-filedex-treemap", family="feature", tags=["filedex", "treemap", "all-over", "real-data", "file-tree"],
         params={"gap": (0.0030, "tile gap, fraction of width"), "bleed": (0.03, "layout overscan beyond the frame"),
-                "round": (0.22, "tile corner radius, fraction of tile"), "paths": (1, "draw the query result path (0 = tiles only)"), "dim": (1.0, "tile lightness multiplier toward canvas")})
+                "round": (0.22, "tile corner radius, fraction of tile"), "paths": (1, "draw the query result path (0 = tiles only)"), "dim": (1.0, "tile lightness multiplier toward canvas"),
+                "max_tiles": (0, "aggregate to this many tiles by size (0 = every file a tile); tiles are files or whole directories"),
+                "n_paths": (2, "aggregated mode: how many query paths"), "path_w": (1.0, "query path width multiplier"), "pad": (0.0, "inner tile inset, fraction of width (thick borders)")})
 def proj_filedex_treemap(ctx):
     W, H = ctx.size; pal = ctx.palette; rng = ctx.rng
     d = ctx.data if isinstance(ctx.data, dict) and "files" in ctx.data else _synthetic(rng)
@@ -99,6 +101,9 @@ def proj_filedex_treemap(ctx):
     bl = float(ctx.p("bleed"))
     X0, Y0, X1, Y1 = -bl * W, -bl * H, (1 + bl) * W, (1 + bl) * H
     out = []
+    mt = int(ctx.p("max_tiles"))
+    if mt > 0:
+        return _aggregated(ctx, d, files, mt)
     # order top-level groups deterministically: seed shuffles which siblings sit where only via weights; real layout otherwise.
     _layout(_tree(files), files, X0, Y0, X1, Y1, W * 0.004, 0, out, "")
     tops = sorted({o[5] for o in out}); ng = max(len(tops), 1)
@@ -223,4 +228,81 @@ def proj_filedex_embedding(ctx):
             gk.m_ring(hb.mask(gk.tone(pal, 0.8), 1.0, 2), pts[j], W * 0.0185, max(2, W * 0.0025))
     if any_:
         hb.flush(); cv.glow(hm, pal.accent, W * 0.012, 0.55)
+    return cv.out()
+
+
+def _members(node):
+    if isinstance(node, int):
+        return [node]
+    return [i for c in node.values() for i in _members(c)]
+
+
+def _aggregated(ctx, d, files, mt):
+    """Top ~mt tiles by size: the heaviest directory is split until mt tiles exist (a tile is a file or a whole directory).
+    Query result files are mapped to the tile that holds them, so the glowing paths still join the real result files."""
+    W, H = ctx.size; pal = ctx.palette
+    tree = _tree(files)
+    front = [(k, v, k) for k, v in tree.items()]
+    while len(front) < mt:
+        cand = [t for t in front if not isinstance(t[1], int)]
+        if not cand:
+            break
+        big = max(cand, key=lambda t: _weight(t[1], files))
+        front.remove(big)
+        front += [(k, v, big[2] if big[2] else k) for k, v in big[1].items()]
+    front.sort(key=lambda t: -_weight(t[1], files))
+    front = front[:max(mt, 1)] if False else front
+    ws = np.array([_weight(t[1], files) for t in front])
+    ws = np.maximum(ws, 0.45 * np.median(ws)) ** 0.7     # floor: no sliver tiles, every tile stays >= a few px at thumb size
+    items = [(ws[i] / ws.sum() * W * H, i) for i in range(len(front))]
+    cells = []
+    _squarify(items, 0, 0, W, H, cells)
+    rect = {i: (a, b, c, dd) for i, a, b, c, dd in cells}
+    tops = sorted({t[2] for t in front})
+    owner = {}
+    for ti, t in enumerate(front):
+        for f in _members(t[1]):
+            owner[f] = ti
+    cv = gk.Canvas((W, H), pal.canvas)
+    gap = W * float(ctx.p("gap")) * 2.2
+    inset = W * float(ctx.p("pad"))
+    b = gk.Batch(cv)
+    for ti, (a, bb, c, dd) in rect.items():
+        h = (hash_str(front[ti][0]) % 997) / 997.0
+        base = 0.30 + 0.20 * (tops.index(front[ti][2]) % 4) / 3.0
+        col = gk.tone(pal, float(ctx.p("dim")) * np.clip(base + 0.10 * (h - 0.5) * 2, 0.22, 0.62))
+        r = min(c - a, dd - bb) * float(ctx.p("round"))
+        gk.m_rrect(b.mask(col, 1.0, 0), a + gap / 2, bb + gap / 2, c - gap / 2, dd - gap / 2, r)
+        if inset > 0 and min(c - a, dd - bb) > inset * 5 and not isinstance(front[ti][1], int):
+            pass
+    b.flush()
+    if not int(ctx.p("paths")):
+        return cv.out()
+    cen = {ti: np.array([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]) for ti, r in rect.items()}
+    hb = gk.Batch(cv); hm = cv.mask(); any_ = False
+    pw = float(ctx.p("path_w"))
+    groups = []
+    for res in _groups(d):
+        tl = []
+        for i in res:
+            if owner[i] not in tl:
+                tl.append(owner[i])
+        if len(tl) >= 3:
+            groups.append(tl)
+    # the most spread-out queries read best: rank by the spread of their tile centres
+    groups.sort(key=lambda tl: -float(np.std([cen[t][0] for t in tl]) + np.std([cen[t][1] * 1.5 for t in tl])))
+    for tl in groups[:int(ctx.p("n_paths"))]:
+        pts = [cen[t] for t in tl]
+        order = _chain(pts)
+        path = np.array([pts[j] for j in order])
+        for j in order:
+            a, bb, c, dd = rect[tl[j]]
+            gk.m_rrect(hb.mask(pal.accent, 1.0, 2), a + gap / 2, bb + gap / 2, c - gap / 2, dd - gap / 2, min(c - a, dd - bb) * float(ctx.p("round")))
+            gk.m_rrect(hm, a, bb, c, dd, 0)
+        line = gk.catmull(path, 10)
+        gk.m_line(hb.mask(pal.canvas, 1.0, 3), line, W * 0.0200 * pw)
+        gk.m_line(hb.mask(gk.tone(pal, 1.0), 1.0, 4), line, W * 0.0110 * pw)
+        gk.m_line(hm, line, W * 0.014 * pw); any_ = True
+    if any_:
+        hb.flush(); cv.glow(hm, pal.accent, W * 0.02, 0.5)
     return cv.out()
