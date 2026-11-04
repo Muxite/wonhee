@@ -26,6 +26,15 @@ starting point.
 **Quality references:** the euglena score heatmap (magma, 38 x 9 cells) and the
 WaveSim interference image. Both are all-over: detail everywhere, no hero spot.
 
+## Grounding (owner preference, 2026-11-04)
+
+An image for a project should be derived from something real in that project: a hash of
+the repo (git HEAD or tree hash) as the seed, the file structure (counts, sizes, depth),
+specific scripts or modules, or real data. It does not have to look like a diagram; heavy
+filters are fine. The point is that the picture and the code stay linked, the choice is
+not random, and the result is likely unique to the project. Record the source in the
+render's provenance (`derived_from`) and say so plainly when no repo or data is available.
+
 ## Rules for every effect
 
 1. **No focal point.** Detail is equal or evenly spread across the frame
