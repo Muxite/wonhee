@@ -49,7 +49,7 @@ def _data(ctx):
                 "col_w": (0.19, "heat: cell width, fraction of frame width"), "row_h": (0.068, "heat: cell height, fraction of frame height"),
                 "x0": (0.6, "heat: first column offset in cells"), "y0": (3.3, "heat: first row offset in cells"),
                 "gap": (2.0, "gap px"), "order": ("data", "data | mean (rows sorted by mean score)"),
-                "grain": (0.03, "per-cell texture")})
+                "grain": (0.03, "per-cell texture"), "floor": (0.0, "skyline: ramp value of the empty band background")})
 def euglena_bench(ctx):
     W, H = ctx.size
     rng = ctx.rng
@@ -89,20 +89,31 @@ def euglena_bench(ctx):
         return np.clip(img + (rng.random((H, W, 1)).astype(np.float32) - 0.5) * 0.02, 0.04, 0.97).astype(np.float32)
     if mode == "skyline":
         order = np.argsort(-S.mean((0, 2)))
-        img = np.zeros((H, W, 3), np.float32) + ramp(rn, 0.0)
+        img = np.zeros((H, W, 3), np.float32) + ramp(rn, float(ctx.p("floor")))
         bandh = H / nc
         nbar = nt * nr
         bw = W / nbar
+        fl = float(ctx.p("floor"))
+        if fl > 0:  # headroom shaded as a vertical wash per band, so it never reads as an empty flat field
+            t = ((np.arange(H) % bandh) / bandh).astype(np.float32)
+            img = np.repeat(ramp(rn, fl * (0.55 + 0.9 * t))[:, None, :], W, 1)
         for k, c in enumerate(order):
             y1 = (k + 1) * bandh
             for t in range(nt):
                 for r in range(nr):
                     s = S[t, c, r]
-                    x0 = int((t * nr + r) * bw); x1 = int((t * nr + r + 1) * bw - 1)
+                    x0 = int((t * nr + r) * bw); x1 = int((t * nr + r + 1) * bw - (6 * W / 1500 if fl > 0 else 1))
                     hh = (0.06 + 0.9 * s) * (bandh - gap * 1.5)
                     ya, yb = int(y1 - gap * 1.5 - hh), int(y1 - gap * 1.5)
                     col = ramp(rn, 0.18 + 0.8 * s)
-                    img[ya:yb, x0:x1] = col
+                    if fl > 0:  # ghost full-height column: the headroom the score did not fill
+                        gt = int(k * bandh + gap * 0.5)
+                        img[gt:int(y1 - gap * 1.5), x0:x1] = ramp(rn, fl * 1.35) * np.linspace(0.85, 1.1, int(y1 - gap * 1.5) - gt, dtype=np.float32)[:, None, None]
+                    if fl > 0 and yb > ya:  # soft vertical shading so wide bars carry detail (compact variants)
+                        g = np.linspace(1.12, 0.82, yb - ya, dtype=np.float32)[:, None, None]
+                        img[ya:yb, x0:x1] = np.clip(col * g, 0, 0.97)
+                    else:
+                        img[ya:yb, x0:x1] = col
             img[int(y1 - gap * 1.5):int(y1)] = ramp(rn, 0.0) * 0.7
         return np.clip(img, 0.04, 0.97)
     # scatter
