@@ -23,7 +23,9 @@ def _lerp3(L, c0, c1, c2):
 
 @effect("proj-moeka-traffic", family="graph", tags=["graph", "light", "all-over", "project", "moeka", "long-exposure"],
         params={"max_nodes": (110, "cap for real data"), "walks": (170, "message walks"), "steps": (9, "edges per walk"),
-                "exposure": (0.28, "light exposure"), "spread": (0.85, "rank-equalisation of the force layout (even density)")})
+                "exposure": (0.28, "light exposure"), "thick": (2, "message trail line width (px at 1500 wide, x8 subpixel)"), "wire": (1.0, "wire width multiplier"), "node": (1.0, "node disc multiplier"),
+                "longest": (1.0, "gain of the longest-chain trail"),
+                "spread": (0.85, "rank-equalisation of the force layout (even density)")})
 def moeka_traffic(ctx):
     W, H = ctx.size; pal = ctx.palette; rng = ctx.rng
     aspect = W / H
@@ -34,7 +36,7 @@ def moeka_traffic(ctx):
     nb = [[] for _ in range(g.n)]
     for a, b in g.edges:
         nb[a].append(b); nb[b].append(a)
-    ew = max(2.0, W * 0.0016)
+    ew = max(2.0, W * 0.0016) * float(ctx.p("wire"))
     # curved wire per edge, cached (both directions)
     wire = {}
     for a, b in g.edges:
@@ -70,17 +72,17 @@ def moeka_traffic(ctx):
                 break
             nxt = int(rng.choice(opts)); prev, cur = cur, nxt; path.append(cur)
         if len(path) > 1:
-            trail(path, 0.34 * ctx.p("exposure"), 2)
+            trail(path, 0.34 * ctx.p("exposure"), int(ctx.p("thick") * W / 1500))
     try:
         lp = gk.longest_path(g)
         if len(lp) > 1:
-            trail(lp, 1.6 * ctx.p("exposure"), 3)
+            trail(lp, 1.6 * ctx.p("exposure") * float(ctx.p("longest")), int(ctx.p("thick") * 1.5 * W / 1500))
     except Exception:
         pass
     # nodes: small, even
     nm = cv.mask()
     for i in range(g.n):
-        gk.m_disc(nm, px[i], W * 0.0055)
+        gk.m_disc(nm, px[i], W * 0.0055 * float(ctx.p("node")))
     cv.paint(nm, gk.tone(pal, 0.46), 1.0)
     L = 1 - np.exp(-light * 1.1)
     wide = cv2.GaussianBlur(L, (0, 0), W * 0.006)
