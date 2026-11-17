@@ -15,6 +15,7 @@ To list live capability: `uv run wonhee --help`, `uv run wonhee node list`, `uv 
 | Look at footage | node `contact_sheet` (timestamped real frames, CPU) | `wonhee/analyze/contact.py` | Do this before trusting any event time you guessed. |
 | Search your own footage by description | `uv run wonhee shots index <video>` then `shots search "bus at sunset"` | `wonhee/analyze/shots.py` (SigLIP2, GPU) | Take the GPU lock. |
 | Instagram insights screenshots into a post-game analysis (numbers, rates, deltas, registry row) | `uv run wonhee postgame ingest <slug> shots... --posted DATE` (wonhee reads them; one ~$0.005 vision call, cached) or `postgame add file.json` (caller read them; `postgame schema`) · MCP `postgame_ingest` / `postgame_add` · node `postgame_read` · skill `.claude/skills/postgame-insights` | `wonhee/postgame.py`, `wonhee/nodes/postgame.py` | Refuses to write when the numbers contradict each other. Never writes PGA §3 (why it worked). No moeka needed. **Caveat:** the reader is checked on one reel's screenshots only (matched a manual read, 2026-11-16); it takes local file paths, not remote images; tabs cut off in a screenshot stay empty, not guessed. Spot-check the first few readings against the screenshots. |
+| Have a vision model watch a video or listen to audio (what is happening, on-screen text, rough timeline) | moeka's `viewer` preset: `google/gemini-3.5-flash-lite` through OpenRouter, key in `/home/muk/projects/moeka/keys.env` (moeka has no direct Gemini key). Send a ~360 px copy as a `video_url` data URL, or audio as `input_audio`, with a fixed JSON question list; about $0.005 a clip | `data/stash/larp-drive/watch.py` (raw answers in `gemini/`) | Trust it for what and why, never for when: its timestamps drift between runs and it invents scenes. Get cut times with ffmpeg scene detection (`select='gt(scene,0.25)'`) and check them on a `contact_sheet`. moeka's own `view_media` samples 8 stills, so it cannot judge motion, pacing or speech. |
 | Download a public Google Drive file or folder | `uv run wonhee download <drive-url> <dest>` · node `drive_download` | `wonhee/drive.py` | Drive only, not Instagram. |
 | Scout trends from a request | `uv run wonhee scout` / `ask` / `go` | `wonhee/scout/` | Discovery by hashtag/Brave search, then fetch, analyse, shot list. |
 
@@ -43,13 +44,15 @@ Reference sets already grabbed and what they showed: [production/references.md](
 
 ## Not in git yet (find it before you rebuild it)
 
-The plane skit tooling lives under `data/plane/`, which is gitignored, so it is easy to lose:
+Tooling under gitignored `data/` is easy to lose. The plane skit:
 
 - `data/plane/tools/render_skit.py`: spec-driven short-form renderer (per-segment speed, boomerang, word-timed captions,
   `fx` list, `ig` caption style, loop-friendly output). Usage in `data/plane/RESUME.md`.
 - `data/plane/tools/check_timing.py`: caption vs voice timing check.
 - `data/plane/voice/` (Kokoro voice build, whisper word timing, `treat.sh`), `data/plane/PLAYBOOK.md` and `REPORT.md`
   (process lessons), `data/plane/cells/BRIEF.md` + `slot.sh` (parallel cell agents with a render cap).
+- `data/lastday-project/cuts/`: `keytype.py` (synthetic loud typing audio, `keytype.py out.wav seconds [seed]`), `seam.py` (nudges hard cuts to the least visible frame pair), `build_v2.py` (terminal + webcam + caption bar, measured loudness), notes in `data/lastday-project/notes/RESUME.md`.
+- `data/stash/larp-drive/build_cut_v6.py`: cut of a Story screen recording (owner's own Story, UI kept): linear stepping, jump from 3/4 back to 1/3 and replay, speed ramp, real re-encode degradation (1080 to 216 px wide). Knobs at the top of the file; v1 to v5 kept for the earlier variants. See [production/projects/2026-11-10-pretending-swe-story.md](production/projects/2026-11-10-pretending-swe-story.md) (local note).
 
 Moving the renderer into `wonhee/edit/` as a proper node (with tests) needs an owner decision (M lane): see the drift
 row in DESIGN.md.
