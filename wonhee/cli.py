@@ -208,6 +208,21 @@ def _cmd_inspire(a, settings) -> int:
     return 0
 
 
+def _cmd_postgame(a, settings) -> int:
+    try:
+        if a.pg == "schema":
+            print(service.postgame_schema())
+        elif a.pg == "ingest":
+            print(service.postgame_ingest(_open(settings), settings, a.images, a.slug, a.posted, a.taken, a.clip_seconds,
+                                          a.dry_run, a.force))
+        else:
+            print(service.postgame_add(a.snapshot, a.pga, a.dry_run, a.force))
+    except (ValueError, FileNotFoundError) as e:
+        print(f"postgame: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _cmd_ideate(a, settings) -> int:
     text, _ = service.ideate(_open(settings), settings, build_deps(settings), n=a.n, focus=a.focus, engine=a.engine,
                              content_ids=a.ids or None, since=a.since, relation=a.relation, progress=_progress)
@@ -474,6 +489,21 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")
     s.add_argument("--relation", choices=["ours", "friend", "external"]); s.set_defaults(fn=_cmd_inspire)
+    s = sub.add_parser("postgame", help="write an Instagram insights snapshot (JSON read off the 9 screenshots) into its "
+                                        "post-game analysis and the registry; `postgame schema` prints the JSON shape")
+    pg = s.add_subparsers(dest="pg", required=True)
+    pa = pg.add_parser("add"); pa.add_argument("snapshot", help="path to the JSON, or the JSON text")
+    pa.add_argument("--pga", help="PGA file (default docs/postgame/<slug>.md)")
+    pa.add_argument("--dry-run", action="store_true", help="print the section, write nothing")
+    pa.add_argument("--force", action="store_true", help="write even when the consistency check warns")
+    pi = pg.add_parser("ingest", help="read the screenshots with the vision model (one paid call), then write like `add`")
+    pi.add_argument("slug", help="the PGA file stem, e.g. 2026-11-11-workin-on-a-weekend")
+    pi.add_argument("images", nargs="+", help="the Reel insights screenshots, any order")
+    pi.add_argument("--posted", required=True, metavar="YYYY-MM-DD")
+    pi.add_argument("--taken", metavar="YYYY-MM-DD[ HH:MM]", help="screenshot date and phone clock (default today)")
+    pi.add_argument("--clip-seconds", type=float, help="override the clip length read off the retention graph")
+    pi.add_argument("--dry-run", action="store_true"); pi.add_argument("--force", action="store_true")
+    pg.add_parser("schema"); s.set_defaults(fn=_cmd_postgame)
     s = sub.add_parser("ideate", help="ideas for posts and the b-roll to film, from saved posts + your brief "
                                       "(data/brief/*.md), each tagged with where it came from")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="inspiration posts (default: all stored)")

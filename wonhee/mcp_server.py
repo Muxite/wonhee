@@ -259,6 +259,39 @@ def slop_render(dossier: str, script: dict) -> str:
 
 @mcp.tool()
 @_guard
+def postgame_add(snapshot: str, dry_run: bool = False, force: bool = False) -> str:
+    """Write one Instagram "Reel insights" snapshot into its post-game analysis (docs/postgame/<slug>.md) and the
+    registry. `snapshot` is the JSON text (shape: the example from `postgame_schema`) that the caller already read off
+    the screenshots; unreadable numbers are null, never guessed. Computes rates and deltas against the previous snapshot
+    and refuses to write when the numbers contradict each other (force overrides). It does not write PGA section 3
+    (why it worked): that needs judgement."""
+    return service.postgame_add(snapshot, None, dry_run, force)
+
+
+@mcp.tool()
+@_guard
+def postgame_ingest(slug: str, posted: str, images: list[str], taken: str | None = None, clip_seconds: float | None = None,
+                    dry_run: bool = False, force: bool = False) -> str:
+    """Screenshots in, post-game numbers out. `images` are file paths on this machine to the Instagram Reel insights
+    screenshots (Overview, Engagement, Audience; any order). wonhee reads them with its own vision model (one paid call,
+    about a cent), checks the numbers against each other, then writes the PGA like `postgame_add`. Use this when the
+    caller cannot or should not read the images itself. `slug` is the PGA file stem, `posted` the post date."""
+    conn, settings = _open()
+    try:
+        return service.postgame_ingest(conn, settings, images, slug, posted, taken, clip_seconds, dry_run, force)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
+def postgame_schema() -> str:
+    """The JSON shape postgame_add takes, as an example snapshot."""
+    return service.postgame_schema()
+
+
+@mcp.tool()
+@_guard
 def inspire(content_ids: list[int] | None = None, since: str | None = None, relation: str | None = None) -> str:
     """Tear down stored inspiration posts (cached per post; ~$0.001 each, translation on-box) and write a report:
     formats, text/footage coupling, what to build, best to replicate, a shoot list and a line bank."""

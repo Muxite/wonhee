@@ -14,6 +14,7 @@ To list live capability: `uv run wonhee --help`, `uv run wonhee node list`, `uv 
 | Subtitles, on-screen text, translation of a stored reel | chain `docs/chains/translate_reel.json`; nodes `speech_subs`, `screen_text`, `translate`, `burn_subtitles` | `wonhee/nodes/subs.py`, `analyze/speech.py` | See USAGE › Nodes and chains. |
 | Look at footage | node `contact_sheet` (timestamped real frames, CPU) | `wonhee/analyze/contact.py` | Do this before trusting any event time you guessed. |
 | Search your own footage by description | `uv run wonhee shots index <video>` then `shots search "bus at sunset"` | `wonhee/analyze/shots.py` (SigLIP2, GPU) | Take the GPU lock. |
+| Instagram insights screenshots into a post-game analysis (numbers, rates, deltas, registry row) | `uv run wonhee postgame ingest <slug> shots... --posted DATE` (wonhee reads them; one ~$0.005 vision call, cached) or `postgame add file.json` (caller read them; `postgame schema`) · MCP `postgame_ingest` / `postgame_add` · node `postgame_read` · skill `.claude/skills/postgame-insights` | `wonhee/postgame.py`, `wonhee/nodes/postgame.py` | Refuses to write when the numbers contradict each other. Never writes PGA §3 (why it worked). No moeka needed. **Caveat:** the reader is checked on one reel's screenshots only (matched a manual read, 2026-11-16); it takes local file paths, not remote images; tabs cut off in a screenshot stay empty, not guessed. Spot-check the first few readings against the screenshots. |
 | Download a public Google Drive file or folder | `uv run wonhee download <drive-url> <dest>` · node `drive_download` | `wonhee/drive.py` | Drive only, not Instagram. |
 | Scout trends from a request | `uv run wonhee scout` / `ask` / `go` | `wonhee/scout/` | Discovery by hashtag/Brave search, then fetch, analyse, shot list. |
 
@@ -32,6 +33,7 @@ Reference sets already grabbed and what they showed: [production/references.md](
 | Text/captions on photo or video | nodes `text_image`, `text_video`, `compose_video`, `burn_subtitles` | `wonhee/nodes/text.py`, `compose.py` |
 | Layouts, collage, carousel, poster | nodes `compose`, `carousel`, `poster`, `grid_plan` | [USAGE › Layouts](USAGE.md#layouts-meme-frame-sticker-frame-collage-pop-art) |
 | Transitions, montage, sound effects | nodes `join_videos`, `video_fx`, `montage`, `sfx` | `wonhee/nodes/montage.py` |
+| A subject as a grid of text glyphs (red-on-black terminal look) with a motion smear, still or video | `uv run python -m wonhee.art render dots-glyph --source img --palette hue:18:dark:analogous`; video `uv run python -m wonhee.art.glyphvideo in.mp4 out.mp4` | `wonhee/art/glyphkit.py`, [art/dots.md](art/dots.md#glyph-grid-wonheeartglyphkitpy-effect-dots-glyph-video-python--m-wonheeartglyphvideo) |
 | Image effects, backdrops, covers (200+) | `uv run python -m wonhee.art list` | [ART.md](ART.md) |
 | Pictures from data (dependency graph, treemap, commit heatmap) | `uv run wonhee viz ...`, then `publish muksite` | [USAGE › viz](USAGE.md#pictures-from-data-viz-and-publishing-to-muksite) |
 | GitHub repo card set | `wonhee slop pick` / `slop render` | `.claude/skills/github-slop/SKILL.md` |

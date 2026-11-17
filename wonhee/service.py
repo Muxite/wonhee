@@ -1539,3 +1539,43 @@ def drive_download(conn, settings, deps, url: str, dest: Path) -> dict:
         raise ValueError(text)
     result = json.loads(media.path_for(settings.media_dir, outputs['manifest']).read_text())
     return {**result, 'run_id': run_id, 'manifest_ref': outputs['manifest']}
+
+
+def postgame_add(snapshot: str, pga: str | None = None, dry_run: bool = False, force: bool = False) -> str:
+    """Write one owner-reported Instagram insights snapshot (a JSON path or the JSON text) into its PGA and the registry."""
+    from pathlib import Path
+    from wonhee import postgame
+    return postgame.add(snapshot, pga=Path(pga) if pga else None, write=not dry_run, force=force)
+
+
+def postgame_ingest(conn, settings, images: list[str], slug: str, posted: str, taken: str | None = None,
+                    clip_seconds: float | None = None, dry_run: bool = False, force: bool = False) -> str:
+    """Screenshots in, PGA numbers out: the `postgame_read` node reads them (one paid vision call, cached by content),
+    then plain code checks the numbers and writes like postgame_add."""
+    import json
+    from pathlib import Path
+
+    from wonhee import postgame
+    from wonhee.media import path_for
+
+    paths = [Path(i).expanduser().resolve() for i in images]
+    if missing := [str(p) for p in paths if not p.is_file()]:
+        raise FileNotFoundError(f"screenshot not found: {', '.join(missing)}")
+    listing = settings.home / "postgame" / "inbox" / f"_{slug}-screenshots.json"
+    listing.parent.mkdir(parents=True, exist_ok=True)
+    listing.write_text(json.dumps([str(p) for p in paths]))
+    run_id, text = node_run(conn, settings, None, "postgame_read", {"images": str(listing)})
+    if queries.run_row(conn, run_id)["status"] not in ("done", "weak"):
+        raise ValueError(f"reading the screenshots failed (run {run_id}):\n{text}")
+    step = [st for st in queries.run_steps(conn, run_id) if st["status"] in ("ok", "weak")][-1]
+    reading = path_for(settings.media_dir, queries.step_outputs(conn, step["id"])["reading"]["ref"]).read_text()
+    snap = postgame.snapshot_from_reading(reading, slug=slug, posted=posted, taken=taken, clip_seconds=clip_seconds)
+    keep = postgame.keep_reading(snap)
+    out = postgame.commit(snap, write=not dry_run, force=force)
+    return f"read {len(paths)} screenshots (run {run_id}); reading kept in {keep}\n{out}"
+
+
+def postgame_schema() -> str:
+    import json
+    from wonhee import postgame
+    return json.dumps(postgame.SCHEMA_EXAMPLE, indent=1)

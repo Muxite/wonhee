@@ -262,6 +262,8 @@ def test_mcp_server_tools_and_call(settings):
         "post_status": {"project_id"},
         "outbox_list": {"project_id"}, "delivery_show": {"delivery_id"}, "delivery_retry": {"delivery_id"},
         "stagecraft_schema": set(),
+        "postgame_add": {"snapshot", "dry_run", "force"},
+        "postgame_ingest": {"slug", "posted", "images", "taken", "clip_seconds", "dry_run", "force"}, "postgame_schema": set(),
         "stagecraft_list": {"limit"},
         "stagecraft_benchmarks": {"limit"},
         "stagecraft_dataset": {"title", "paragraph_count", "trials", "seed"},

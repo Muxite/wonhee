@@ -16,7 +16,9 @@ go to the memory/playbook the same day, and to [TOOLS.md](../TOOLS.md) when a to
 1. `uv run wonhee grab --mine "<clean url>"` adds a metric snapshot (paid Apify call, so one per sitting). It
    gives plays, likes, comments (shares are often empty from the scraper).
 2. Owner-reported Instagram insights (views, viewers, watch time, follows, shares, saves, reposts, the views-over-time
-   curve) are the better source. Paste them in; record what time after posting they were taken.
+   curve) are the better source. Send the screenshots and run `uv run wonhee postgame ingest <slug> shots... --posted DATE`
+   (it reads them, checks them, writes the Result section and the registry row; skill `postgame-insights`). Record what time
+   after posting they were taken.
 3. Our posts and their snapshot history:
 
 ```bash
