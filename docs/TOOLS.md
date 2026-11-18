@@ -29,6 +29,7 @@ Reference sets already grabbed and what they showed: [production/references.md](
 |---|---|---|
 | A styled reel from a talking clip | `uv run wonhee reel clip.mp4 --style <name>` (`reel styles` lists them) | [production/reels.md](production/reels.md) |
 | Key out a plain wall, put a backdrop behind a person | node `chroma_key` | `wonhee/edit/chroma.py`, [USAGE › Chroma key](USAGE.md#chroma-key-no-real-green-screen-needed) |
+| Put a title behind the person in a video (they walk in front of the text; optional over-then-behind reveal) | `uv run wonhee node run text_behind --in video=take.mp4 --param text="..." [--param front_until=2.0]` | node `text_behind`, `wonhee/edit/textbehind.py`, [USAGE › Text behind you](USAGE.md#text-behind-you) |
 | Colour grade video or photo | nodes `look`, `look_image`; `wonhee filter list\|apply\|make`; `wonhee vibe <photos> --like <refs>` | `wonhee/nodes/look.py`, `wonhee/filterstore.py`, [production/photo-looks.md](production/photo-looks.md). Filters export to .cube. |
 | Clean or measure audio (-14 LUFS, denoise, voice isolation) | `uv run wonhee audio <clip> [--check] [--isolate]` | `wonhee/edit/` audio, nodes `audio_check`, `audio_clean` |
 | Text/captions on photo or video | nodes `text_image`, `text_video`, `compose_video`, `burn_subtitles` | `wonhee/nodes/text.py`, `compose.py` |

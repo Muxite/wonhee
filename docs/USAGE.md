@@ -339,6 +339,22 @@ backdrop touches the frame edge, and the person mask (CPU, same as `mask_cutout`
 wall. Read the `report` output: `BACKDROP_UNEVEN` means add light or even out the wall. Light the wall evenly, keep it
 brighter than you, and stay a hand's width off it. Spec: [chroma key](specs/2026-11-01-chroma-key-design.md).
 
+## Text behind you
+
+```bash
+uv run wonhee node run text_behind --in video=take.mp4 --param text="2.1 TERABYTES\n96 GB"
+uv run wonhee node run text_behind --in video=take.mp4 --param text="FOUNDERS NIGHT" --param front_until=2.0
+```
+
+Draws a title between the background and the person, so you walk in front of the letters. `front_until=2.0` draws the
+text over you for the first 2 s and then switches it behind (the reveal beat of the reference reel). Other knobs:
+`position` (upper, center, lower) or `at=[x,y]`, `size_frac`, `colour`, `stroke`, `preset`, `start`, `end`. The person
+mask is the CPU u2net model run every `every`-th frame (default 3) and blended between, so a moving person does not
+lag. Cost: about 30 s for a 6 s 1080x1920 clip on this box (most of it the mask and the encode). Read the `report`:
+`PERSON_NOT_FOUND` means the model saw nobody; `TEXT_NOT_OCCLUDED` means you never cross the text, so it will look like
+plain text (move it with `position` or `at`). Shoot with the camera locked off and the text area where you will stand.
+Not tuned on hair or fast hands: check the edges on a frame before posting.
+
 ## Art effects (backdrops, cards, covers)
 
 ```bash
