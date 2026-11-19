@@ -6,10 +6,10 @@ swipe differently but each game is still goal-directed. A game is a pure functio
 no wall clock and no global RNG, so the video can be a replay of the recorded log.
 
 Measured on this box (CPU, n=4, 11 levels, seeds 0-9, 2026-11-19):
-- depth 3 (default): 7/10 seeds reach level 10 on the first try; play() with tries=20 reached on 10/10 (seeds 0-9 ended
+- depth 3: 7/10 seeds reach level 10 on the first try; play() with tries=20 reached on 10/10 (seeds 0-9 ended
   on seeds 0,2,2,3,4,5,8,8,8,9). A game is 940-1070 steps; one play() call took 9.6-28 s (median 11 s), about 11 ms per
   step, and one try is about 10 s.
-- depth 2: about 1.4 s per try but only 3/10 first-try, because the lookahead is too short.
+- depth 2 (default, faster overall with retries, ~5 s vs ~16 s expected): about 1.4 s per try but only 3/10 first-try, because the lookahead is too short.
 - depth 3 with every empty cell sampled (_SAMPLES=16) took 16-22 s per try and did not win more (4/10), so not kept.
 - levels=7 (a 64) is about 140 steps and well under 1 s."""
 from __future__ import annotations
@@ -99,7 +99,7 @@ def _best(b: Board, depth: int, corner: int) -> float:
     return best                                  # no move: a dead end
 
 
-def choose(b: Board, rng: np.random.Generator, corner: int, depth: int = 3, noise: float = 0.05) -> int | None:
+def choose(b: Board, rng: np.random.Generator, corner: int, depth: int = 2, noise: float = 0.05) -> int | None:
     """The swipe to play, or None when no swipe changes the board. Never returns a no-op move."""
     best, best_d = None, None
     if len(_MEMO) > 200_000:
@@ -144,7 +144,7 @@ def _play_once(seed: int, n: int, levels: int, max_steps: int, depth: int) -> Ga
     return Game(seed, n, levels, moves, spawns, start, top(b) >= levels - 1, len(moves))
 
 
-def play(*, seed: int, n: int = 4, levels: int = 11, max_steps: int = 5000, tries: int = 20, depth: int = 3) -> Game:
+def play(*, seed: int, n: int = 4, levels: int = 11, max_steps: int = 5000, tries: int = 20, depth: int = 2) -> Game:
     """Play to the top level. On failure retry seed+1, ... up to `tries`; return the best game, `reached` set honestly."""
     best: Game | None = None
     for t in range(max(1, tries)):
