@@ -238,7 +238,8 @@ def test_mcp_server_tools_and_call(settings):
                                          "overwrite"},
                      "larp": {"task", "image", "video", "pick", "engine", "register"},
                      "reel": {"video", "style", "title", "cta", "items", "insets", "set"}, "reel_styles": set(),
-                     "slop_next": {"n", "engine"}, "slop_pick": {"repo"}, "slop_render": {"dossier", "script"}}
+                     "slop_next": {"n", "engine"},
+                     "picmerge": {"series", "levels", "n", "seed", "max_steps", "tries", "seconds", "ramp", "out"}, "slop_pick": {"repo"}, "slop_render": {"dossier", "script"}}
     expected.update({
         "creative_project_create": {"name"},
         "creative_project_brief_save": {"content", "project_id", "source"},

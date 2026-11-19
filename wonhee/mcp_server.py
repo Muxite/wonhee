@@ -221,6 +221,18 @@ def larp(task: str, image: str | None = None, video: str | None = None, pick: in
 
 @mcp.tool()
 @_guard
+def picmerge(series: str = "smiley", levels: int = 11, n: int = 4, seed: int = 0, max_steps: int = 5000,
+             tries: int = 20, seconds: float = 7.0, ramp: bool = False, out: str | None = None) -> str:
+    """Picmerge: a bot plays 2048 with pictures (series "smiley" or a folder of ordered images) to the top level and the
+    replay is rendered to a 9:16 video. Writes picmerge-<seed>.mp4 and game.json into out (default data/picmerge/<date>/)."""
+    ok, text = service.picmerge(get_settings(), series=series, levels=min(max(levels, 2), 16), n=min(max(n, 2), 8),
+                                seed=seed, max_steps=max_steps, tries=min(max(tries, 1), 100),
+                                seconds=min(max(seconds, 2.0), 60.0), out=out, ramp=ramp)
+    return text
+
+
+@mcp.tool()
+@_guard
 def slop_next(n: int = 2, engine: str = "local") -> str:
     """GitHub slop: pick N unseen public repos, have a model write the voice lines (engine local|remote), render a
     credited 4:5 card set for each into data/slop/<date>/. Returns the output folders."""

@@ -325,6 +325,13 @@ def _cmd_slop(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_picmerge(a, settings) -> int:
+    ok, text = service.picmerge(settings, series=a.series, levels=a.levels, n=a.n, seed=a.seed, max_steps=a.max_steps,
+                                tries=a.tries, seconds=a.seconds, out=a.out, ramp=a.ramp)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_publish(a, settings) -> int:
     if not a.yes:
         print(f"This uploads to muksite's public image storage as projects/{a.slug}/{a.name}. Add --yes to go ahead.")
@@ -485,6 +492,17 @@ def _parser() -> argparse.ArgumentParser:
         n = sl.add_parser(name, help="serve the endless feed page on 127.0.0.1")
         n.add_argument("--port", type=int, default=8765)
     s.set_defaults(fn=_cmd_slop)
+    s = sub.add_parser("picmerge", help="2048 with pictures: a bot plays an ordered picture series, rendered to video")
+    s.add_argument("--series", default="smiley", metavar="smiley|DIR", help="built-in smiley or a folder of ordered images")
+    s.add_argument("--levels", type=int, default=11)
+    s.add_argument("--n", type=int, default=4, help="board size")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--seconds", type=float, default=7.0)
+    s.add_argument("--max-steps", type=int, default=5000)
+    s.add_argument("--tries", type=int, default=20, help="retry seed+1, ... if the bot does not reach the top level")
+    s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
+    s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
+    s.set_defaults(fn=_cmd_picmerge)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")

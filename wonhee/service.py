@@ -1579,3 +1579,28 @@ def postgame_schema() -> str:
     import json
     from wonhee import postgame
     return json.dumps(postgame.SCHEMA_EXAMPLE, indent=1)
+
+
+def picmerge(settings, *, series: str = "smiley", levels: int = 11, n: int = 4, seed: int = 0, max_steps: int = 5000,
+             tries: int = 20, seconds: float = 7.0, out: str | None = None, ramp: bool = False) -> tuple[bool, str]:
+    """Picmerge: a bot plays 2048 with pictures to the top level, then the replay is rendered to video.
+
+    series is "smiley" or a folder of ordered images. Writes picmerge-<seed>.mp4 and game.json (the move log) into `out`
+    (default data/picmerge/<date>/). ok is False when the bot did not reach the top level; the video is still written."""
+    import datetime
+    import json
+
+    from wonhee.edit.picmerge import play, render
+    from wonhee.edit.picmerge.series import from_dir, smiley
+
+    pics = smiley(levels) if series == "smiley" else from_dir(series, levels)
+    game = play(seed=seed, n=n, levels=levels, max_steps=max_steps, tries=tries)
+    dst = Path(out) if out else settings.home / "picmerge" / datetime.date.today().isoformat()
+    dst.mkdir(parents=True, exist_ok=True)
+    mp4 = dst / f"picmerge-{game.seed}.mp4"
+    info = render(game, pics, str(mp4), seconds=seconds, ramp=ramp)
+    write_atomic(dst / "game.json", json.dumps({
+        "seed": game.seed, "n": game.n, "levels": game.levels, "series": series, "steps": game.steps,
+        "reached": game.reached, "start": game.start.tolist(), "moves": game.moves,
+        "spawns": [list(s) for s in game.spawns], "video": info}))
+    return game.reached, f"reached={game.reached} steps={game.steps} seed={game.seed} -> {mp4}"
