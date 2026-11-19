@@ -68,6 +68,7 @@ These hold everywhere; breaking one is a defect.
 | Teardown and inspire | Creator-blind teardown of each stored post (closed vocabularies), cached per post. `inspire` aggregates them into a report: what to build, what to shoot, a line bank, looks | [workers.md](production/workers.md) row `teardown` | built |
 | Shot search | `shots index` cuts footage into shots and embeds the keyframes (SigLIP2). `shots search` finds shots by description | workers.md row 6 | built |
 | GitHub slop machine | Endless feed of public repos, each turned into a credited 4:5 card set (`gh_pick` → `slop_script` → `slop_cards`); voice lines from an AI, facts from code; local infinite-scroll page; an agent skill writes scripts | [github slop spec](specs/2026-10-20-github-slop-design.md) | built (aligned 2026-10-20) |
+| Picmerge | 2048 with pictures: tiles are levels of an ordered picture series (no smile to biggest smile), a seeded bot plays by expectimax, the game is rendered to a 9:16 video. Input: series (`smiley` or a folder), levels, board size, seed, max steps, tries. Output: mp4 plus `game.json` (move log, spawns, `reached`). Stops at the top level or max steps; retries `seed+1 …` up to `--tries` and returns the best game with `reached` set honestly. The video is a replay of the recorded log, not a live game | [plan](plans/2026-11-19-picmerge.md) | approved, not built |
 
 ### Stage 2: plan
 
