@@ -29,11 +29,28 @@ center_bias <= 1.6, focal_ratio <= 3.0) and renders in 0.1-1.3 s at 1500x1000.
 | dots-rings | polar dot ring systems, Voronoi-tiled, several centres | centers, pitch, pulse, shape | data: (n,2) centres in 0..1 |
 | dots-bitmatrix | a matrix as dots (size+colour = value, zero = dim off dot), tiled edge to edge | cell, layout (repeat/fit), gap, shape, max_cells | data: 2D array or {"matrix","mask"}; default = block-structured adjacency matrix |
 | dots-word | dot-matrix lettering marquee, staggered bands over off dots | text, cols, gap, shape, bands | data: str or list of str (per band) |
+| dots-glyph | a picture as a grid of text glyphs: dim `+` `*`, mid `x` `X` `8`, solid squares at the top; optional one-sided motion smear | cell, floor, gamma, block, trail_len, trail_angle, trail_amount, tint, glow, gain, local, isolate | source = the picture (required for a real result; without one it draws the synthetic stand-in) |
 | dots-circuit | BGA ring-pad arrays, jogged dotted buses, chips | cols, blocks, hot | data 2D: read at pads, high = accent |
 | dots-gradient-sweeps | patchwork of dot gradients, lattice and shape per panel | panels, pitch, cycles | source modulates alternate panels |
 | dots-dash-flow | needle/hatch field oriented by a wave gradient | pitch, sources, wavelength, shape | data 2D / source = potential field |
 
 Tie-in recipes: euglena -> `dots-bitmatrix` with `data=score_matrix_38x9` (tiled; use `layout: "fit"` for one copy); NEXUS / a project name -> `dots-word` `data="NEXUS"`; a photo -> `dots-stipple` / `dots-pixel-waves` / `dots-halftone-lines` with `source`; wave/physics projects -> `dots-hex-field`, `dots-pixel-waves`; telemetry/benchmarks -> `dots-led-wall` with `data=[series, ...]`; hardware/infra -> `dots-circuit`.
+
+## Glyph grid (`wonhee/art/glyphkit.py`, effect `dots-glyph`, video `python -m wonhee.art.glyphvideo`)
+
+The terminal / ASCII look: a subject on black drawn in characters. Cell brightness (half max-channel, half luma, so a
+dark saturated red still registers) is normalised by percentile, shaped by `gamma`, and cut into bands. The bands give
+most of the body to dim `+`/`*`, keep `x`/`X`/`8` for the mid tones and turn only the top few percent into solid squares
+(`block`). The colour ramp is built from the palette's own hue (dark hue, hue, tan, near-white), so
+`--palette hue:18:dark:analogous` is the red-on-black version. `trail_*` adds a one-sided smear behind the subject
+(angle 0 = to its right, for a subject heading left). Glyph choice uses only cell position and seed, so video does not
+shimmer. Video runs at about 7 frames/s for 816x453 on CPU.
+
+    uv run python -m wonhee.art render dots-glyph --source fish.png --size 816x453 --palette hue:18:dark:analogous --out a.png
+    uv run python -m wonhee.art.glyphvideo fish.mp4 out.mp4 --palette hue:18:dark:analogous --params '{"trail_len":0.25}'
+
+It is a single subject on black by design, so `python -m wonhee.art check` reports a focal point and low coverage
+(the same exception the photo effects take). It wants one subject with clear tonal separation. For dark or busy photos use `local` (about 0.85) and a low `glow` and `trail_amount`; `isolate` draws whatever differs from the border colour (dark subject on a white ground), and is weak when other dark areas touch the frame edge. Tune `floor` for the black level and `gamma` to keep `8`s and blocks rare.
 
 ## Strongest and weakest
 

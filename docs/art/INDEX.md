@@ -1,6 +1,6 @@
 # Art effect index
 
-Total: 201 effects.
+Total: 202 effects.
 
 Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art.catalog --out docs/art/INDEX.md`
 
@@ -12,7 +12,7 @@ Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art
 | contour | 5 |
 | data | 6 |
 | dither | 4 |
-| dots | 16 |
+| dots | 17 |
 | feature | 18 |
 | grade | 36 |
 | graph | 28 |
@@ -98,6 +98,7 @@ Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art
 | dots-bitmatrix | dots, matrix, data, adjacency, heatmap, all-over | dots-bitmatrix: a data matrix as dots. Cell value drives dot size AND colour | cell=0.024 — dot pitch, fraction of width; layout='repeat' — repeat \| fit; gap=2 — gap cells between tiles; shape='round' — round \| square \| diamond; max_cells=80 — block-average larger matrices to this many rows/cols | data |
 | dots-circuit | dots, circuit, pcb, pads, traces, all-over | dots-circuit: pad arrays and traces. The frame is split into blocks; | cols=66 — grid cells across; blocks=13 — number of blocks; hot=0.1 — share of pads in accent | data |
 | dots-dash-flow | dots, line, flow, hatch, wave, all-over | dots-dash-flow: a needle / dash field. Every site of a square lattice holds | pitch=0.022 — lattice pitch, fraction of width; sources=6 — wave sources; wavelength=0.24 — wavelength, fraction of width; shape='line' — line \| plus \| diamond | source, data |
+| dots-glyph | dots, glyph, ascii, terminal, source, video-ready, motion | dots-glyph: a picture drawn as a grid of text glyphs (+ * x X 8 and solid blocks), with an optional motion smear. | cell=0 — glyph cell in px (0 = width / 90); floor=0.05 — normalised brightness below this stays empty (black); gamma=1.25 — tone curve on cell brightness; higher keeps blocks and 8s rare; block=0.93 — normalised brightness at which a cell becomes a solid square; trail_len=0.2 — motion smear length as a fraction of width (0 = off); trail_angle=0.0 — direction the smear extends, degrees: 0 = to the right of the subject, 90 = below; trail_amount=0.6 — smear strength; tint=0.0 — 0..1 pull glyph colour toward the picture's own colour; glow=0.3 — bloom on the glyph layer; gain=1.0 — exposure on the picture before glyph choice; local=0.0 — 0..1 local contrast (CLAHE) on the cell grid; use ~0.8 for dark or busy photos; isolate=False — any ground colour: draw what differs from the picture's border colour (dark subject on white, etc.) | source |
 | dots-gradient-sweeps | dots, gradient, halftone, panels, all-over | dots-gradient-sweeps: a patchwork of dot gradients. Each BSP panel is its | panels=10 — number of panels; pitch=0.016 — base dot pitch, fraction of width; cycles=1.0 — sweeps per panel | source |
 | dots-halftone-lines | dots, halftone, lines, engraving, all-over | dots-halftone-lines: a line-screen halftone. Parallel lines whose width | pitch=0.012 — line spacing, fraction of width; angle=18.0 — screen angle, degrees; warp=1.6 — line bend in line-spacings; mode='line' — line \| round \| hex; gamma=1.0 — tone gamma | source, data |
 | dots-hex-field | dots, hex, wave, interference, all-over | dots-hex-field: a hexagonal dot lattice driven by a wave-interference | pitch=0.018 — dot pitch, fraction of width; sources=7 — wave sources; wavelength=0.16 — wavelength, fraction of width; shape='round' — round \| diamond \| square; angle=0.0 — lattice rotation, degrees | source, data |
