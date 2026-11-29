@@ -202,6 +202,7 @@ line of what was and was not checked. The owner replies in words; the agent edit
 | F2 | sound-locked list (A, B, C ... X on the beat; payoff or static no-payoff loop) | wakeup / Trndsttr |
 | F3 | switch-cut: own take → meme clip at a beat, the meme's audio continues, caption stays | lcs-snap, cutaway |
 | F4 | POV reaction text over a reaction clip, optional black-card hold | content-farm teardown |
+| F7 | POV text over one loopable take (+ a late second line like "(READ CAPTION)") | reference videos 2026-11-29 (1, 2, 6): the cheapest format there |
 | F5 | hook + walkthrough: a hook line, then a screen recording or repo tour with auto zoom to the cursor | owner, 2026-11-29 |
 | F6 | hook + shill: a hook line, then the tool's demo, with the credit and link card; most posts stay non-paid | owner, 2026-11-29 |
 
@@ -221,8 +222,9 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
 ## 5. Sprints (each ends with a real post, merged to main)
 
 1. **Measure and caption** (started 2026-11-29): `wonhee beats` ✓ (commit 0da24bf); `formats/` folder with the import
-   rule enforced by a test ✓; caption slot + preview (merged label); timeline v0 renderer; formats
-   `list_loop` and `switch_cut`, accepted on the wakeup and lcs-snap projects.
+   rule enforced by a test ✓; caption slot + preview (merged label) ✓; timeline v0 renderer ✓; formats
+   `list_loop` and `switch_cut` ✓, accepted as storyboards on the wakeup and lcs-snap material (placeholder for the
+   owner's shots). Left: a real post through them; loop finder (reference videos 1, 2, 6 want it).
 2. **See before sending:** atlas command; gates; viewer; review packet; library table with the four seed components.
 3. **Get the joke:** joke card step; voice rules file from the correction log; idea matrix and ranking.
 4. **Beyond memes:** F5 walkthrough (screen recording zoom-follow, code highlight) and F6 shill (demo + credit card).

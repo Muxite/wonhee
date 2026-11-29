@@ -62,7 +62,7 @@ def _font(style: str, scale: float = 1.0) -> ImageFont.FreeTypeFont:
 
 def wrap(text: str, style: str, width: int = 1080, scale: float = 1.0) -> list[str]:
     """Greedy word wrap at the style's width, keeping explicit line breaks (how Instagram wraps a text box)."""
-    f = _font(style, scale)
+    f = _font(style, width / 1080 * scale)
     limit = STYLES[style].max_width * width
     lines: list[str] = []
     for para in text.split("\n"):

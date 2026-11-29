@@ -231,6 +231,7 @@ def test_mcp_server_tools_and_call(settings):
                      "vibe": {"like", "photos", "name", "engine", "guide", "guide_engine", "set"},
                      "beats": {"file", "out", "window_start", "window_end", "bpm"},
                      "caption": {"file", "text", "style", "mode", "at", "start", "end", "out", "preview"},
+                     "make_reel": {"format", "spec", "out", "final"},
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out"},
                      "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k"}, "workers": set(),
                      "filter_make": {"description", "photos", "name", "start", "rounds", "engine"},

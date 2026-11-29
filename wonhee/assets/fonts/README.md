@@ -10,3 +10,7 @@ caption_round, soft_serif, marker, marker_alt, hand, autocaption, pixel, sans, m
 fonts (Inter, Inter Tight, Figtree, Fraunces, Arimo) are used at a named instance or fixed axes. Barlow Condensed
 SemiBold, Tinos Bold, Instrument Serif (Regular, Italic), Poppins SemiBold, Caveat Brush, Gochi Hand, Mansalva,
 Press Start 2P are static. OFL-Tinos.txt is the OFL text with Tinos's copyright line (google/fonts ships none for it).
+
+Instagram lookalikes (docs/specs/2026-11-29-reel-engine-redesign.md › 3.4): Oswald (variable, OFL, `OFL-Oswald.txt`)
+is the Modern preview face, role `ig_modern`; Classic uses Inter at weight 800, role `ig_classic`. Picked by measured
+row widths against the owner's Instagram screenshots: Inter 800 ~4% off, Oswald 400 ~6% off.

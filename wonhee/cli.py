@@ -270,6 +270,12 @@ def _cmd_audio(a, settings) -> int:
     return 0
 
 
+def _cmd_make(a, settings) -> int:
+    print(service.make(a.format, Path(a.spec) if a.spec else None, out_dir=Path(a.out) if a.out else None,
+                       final=a.final))
+    return 0
+
+
 def _cmd_caption(a, settings) -> int:
     print(service.caption(Path(a.file), a.text.replace("\\n", "\n"), style=a.style, mode=a.mode, at=a.at, start=a.start, end=a.end,
                           out_dir=Path(a.out) if a.out else None, preview=a.preview,
@@ -586,6 +592,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--isolate", action="store_true", help="GPU: split the voice from music / street noise first")
     s.add_argument("--music-db", type=float, metavar="DB", help="with --isolate: keep the music this many dB down, e.g. -15")
     s.set_defaults(fn=_cmd_audio)
+    s = sub.add_parser("make", help="build a reel of one kind from a short JSON spec (wonhee make list; "
+                                    "wonhee make <kind> shows its keys); drafts at 540 px unless --final")
+    s.add_argument("format", help="a kind from `wonhee make list`, or list")
+    s.add_argument("spec", nargs="?", help="the spec JSON file (omit to read the kind's README)")
+    s.add_argument("--out", help="output folder (default: <spec folder>/<kind>-out)")
+    s.add_argument("--final", action="store_true", help="full 1080x1920 render instead of the draft")
+    s.set_defaults(fn=_cmd_make)
     s = sub.add_parser("caption", help="plan a native Instagram caption: text, Classic/Modern, label mode for the "
                                        "background, and where it goes; writes <stem>.slot.json and .slot.png")
     s.add_argument("file", help="the video (or a still) the caption goes over")

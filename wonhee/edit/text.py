@@ -55,6 +55,9 @@ ROLES: dict[str, FontRole] = {
     "hand": FontRole("Mansalva-Regular.ttf"),
     "autocaption": FontRole("Arimo-VF.ttf", name="Regular"),
     "pixel": FontRole("PressStart2P-Regular.ttf"),
+    # Instagram text-style lookalikes (edit/igtext.py; measured 2026-11-29): Classic = Inter at 800, Modern = Oswald.
+    "ig_classic": FontRole("Inter-VF.ttf", name="ExtraBold"),
+    "ig_modern": FontRole("Oswald-VF.ttf", name="Regular"),
 }
 
 

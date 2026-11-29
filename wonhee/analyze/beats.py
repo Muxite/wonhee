@@ -37,6 +37,11 @@ class BeatMap:
     body: tuple[float, float] = (0.0, 0.0)  # the span treated as the song (leading/trailing gaps trimmed)
 
     @property
+    def inner_gaps(self) -> list[tuple[float, float]]:
+        """Gaps inside the song body: not the silence before it starts or the end screen after it."""
+        return [(a, b) for a, b in self.gaps if a > self.body[0] + 0.01 and b < self.body[1] - 0.01]
+
+    @property
     def period(self) -> float | None:
         return float(np.median(np.diff(self.beats))) if len(self.beats) > 1 else None
 
@@ -50,6 +55,7 @@ class BeatMap:
     def to_dict(self) -> dict:
         d = asdict(self)
         d["period"] = self.period
+        d["inner_gaps"] = self.inner_gaps
         return d
 
 
@@ -177,13 +183,19 @@ def analyze_beats(path: str | Path | None = None, *, y: np.ndarray | None = None
             bpm = round(tempo, 2)
             beats = [round(float(t) + a * HOP / sr, 4) for t in bt]
 
+    if len(beats) > 1:
+        # A pause between two hits is not a gap: a real pre-drop gap outlasts the beat (Trndsttr: 0.66 s gap, 0.46 s
+        # beat). Gaps touching either end of the file stay; they mark the song body.
+        per = float(np.median(np.diff(beats)))
+        gaps = [(i, j) for i, j in gaps if (j - i) / fps >= 0.75 * per or i <= 1 or j >= m - 2]
     t_of = lambda i: round(float(i * HOP / sr), 4)
     return BeatMap(
         duration=round(dur, 4), bpm=bpm, beats=beats,
         onsets=[(t_of(i), round(float(env[i]), 3)) for i in on if i < m],
         kicks=[t_of(i) for i in kicks], gaps=[(t_of(i), t_of(j)) for i, j in gaps],
         # A drop is part of the song: candidates outside the body (an end screen's burst) are not drops.
-        drops=[d for d in _drops(db, low, fps, gaps, beats) if t_of(a) <= d[0] < t_of(b)], body=(t_of(a), t_of(b)))
+        # The song's own start is not a drop, even though it follows silence.
+        drops=[d for d in _drops(db, low, fps, gaps, beats) if t_of(a) + 0.1 < d[0] < t_of(b)], body=(t_of(a), t_of(b)))
 
 
 def strip_png(bm: BeatMap, y: np.ndarray, out: str | Path, sr: int = SR, width: int = 1800) -> Path:

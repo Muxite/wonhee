@@ -28,6 +28,9 @@ Reference sets already grabbed and what they showed: [production/references.md](
 | You want | Run | Code / doc |
 |---|---|---|
 | A styled reel from a talking clip | `uv run wonhee reel clip.mp4 --style <name>` (`reel styles` lists them) | [production/reels.md](production/reels.md) |
+| Beat grid, pre-drop gap and drop of a sound (cut times from the waveform, never from a vision model) | `uv run wonhee beats <file> [--window A B] [--bpm N]` · MCP `beats` | `wonhee/analyze/beats.py`; writes `.beats.json` + a `.beats.png` strip to check by eye |
+| Where a native Instagram caption goes, Classic or Modern, which label mode, plus a preview | `uv run wonhee caption <video> --text "..." [--preview]` · MCP `caption` | `wonhee/edit/igtext.py`; the owner types the text in the app; warns when the subject fills the frame |
+| A whole reel of a known kind from a short spec (switch-cut to a meme; list on the beat, static or payoff) | `uv run wonhee make list` · `wonhee make <kind>` (its README) · `wonhee make <kind> spec.json [--final]` · MCP `make_reel` | `wonhee/formats/<kind>/`, renderer `wonhee/edit/edl.py`; no footage yet = placeholder cards (a storyboard) |
 | Key out a plain wall, put a backdrop behind a person | node `chroma_key` | `wonhee/edit/chroma.py`, [USAGE › Chroma key](USAGE.md#chroma-key-no-real-green-screen-needed) |
 | Put a title behind the person in a video (they walk in front of the text; optional over-then-behind reveal) | `uv run wonhee node run text_behind --in video=take.mp4 --param text="..." [--param front_until=2.0]` | node `text_behind`, `wonhee/edit/textbehind.py`, [USAGE › Text behind you](USAGE.md#text-behind-you) |
 | Colour grade video or photo | nodes `look`, `look_image`; `wonhee filter list\|apply\|make`; `wonhee vibe <photos> --like <refs>` | `wonhee/nodes/look.py`, `wonhee/filterstore.py`, [production/photo-looks.md](production/photo-looks.md). Filters export to .cube. |

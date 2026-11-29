@@ -578,6 +578,25 @@ def _db(x) -> str:
     return "-" if x is None else f"{x:.0f}"
 
 
+def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False) -> str:
+    """Build a reel of one kind (wonhee/formats/<fmt>) from a short spec; `fmt` "list" names the kinds, and a format
+    with no spec returns its README (joke shape and keys)."""
+    import json
+
+    from wonhee import formats
+
+    if fmt == "list":
+        return "\n".join(formats.describe(n).splitlines()[0].lstrip("# ") for n in formats.names())
+    if spec is None:
+        return formats.describe(fmt)
+    base = None
+    if isinstance(spec, (str, Path)):
+        base = Path(spec).expanduser().parent
+        spec = json.loads(Path(spec).expanduser().read_text(encoding="utf-8"))
+    out_dir = Path(out_dir) if out_dir else (base or Path.cwd()) / f"{fmt}-out"
+    return formats.run(fmt, spec, out_dir, draft=not final)
+
+
 def caption(src: Path, text: str, *, style: str | None = None, mode: str | None = None, at: str = "auto",
             start: float = 0.0, end: float | None = None, out_dir: Path | None = None, preview: bool = False,
             models_dir: Path | None = None) -> str:
