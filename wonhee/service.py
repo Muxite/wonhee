@@ -578,6 +578,36 @@ def _db(x) -> str:
     return "-" if x is None else f"{x:.0f}"
 
 
+def beats(src: Path, *, out_dir: Path | None = None, window: tuple[float, float] | None = None,
+          bpm_hint: float | None = None) -> str:
+    """Measure a sound's beats, gaps and drops; write <stem>.beats.json and <stem>.beats.png (the strip to check).
+
+    No DB: a beat map is a pure measurement of a file, cheap to redo (about 0.2 s after librosa's first-call warm-up).
+    """
+    import json
+
+    from wonhee.analyze.beats import analyze_beats, load_audio, strip_png
+
+    src = Path(src).expanduser()
+    y = load_audio(src)
+    bm = analyze_beats(y=y, window=window, bpm_hint=bpm_hint)
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    js = out_dir / f"{src.stem}.beats.json"
+    write_atomic_bytes(js, json.dumps(bm.to_dict(), indent=1).encode())
+    png = strip_png(bm, y, out_dir / f"{src.stem}.beats.png")
+    per = f"{bm.period:.4f} s" if bm.period else "n/a"
+    lines = [f"{src.name}: {bm.duration:.2f} s, bpm {bm.bpm} (beat {per}), {len(bm.beats)} beats, "
+             f"song body {bm.body[0]:.2f}-{bm.body[1]:.2f} s",
+             "beats: " + " ".join(f"{t:.2f}" for t in bm.beats[:24]) + (" ..." if len(bm.beats) > 24 else ""),
+             "gaps: " + (", ".join(f"{a:.2f}-{b:.2f}" for a, b in bm.gaps) or "none"),
+             "drop candidates (best first, check them on the strip): "
+             + (", ".join(f"{t:.2f} ({sc:.2f})" for t, sc in bm.drops) or "none"),
+             "for speech, cut on whisper word times instead; the tempo of speech means nothing",
+             f"-> {js}", f"-> {png}"]
+    return "\n".join(lines)
+
+
 def audio(conn, settings, deps, src: Path, *, preset: str = "voice", check_only: bool = False,
           dest: Path | None = None, isolate: bool = False, music_db: float | None = None, progress=None) -> str:
     """Measure a clip's audio (loudness, peaks, noise) and, unless check_only, clean it with audio_clean."""

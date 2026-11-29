@@ -466,6 +466,21 @@ def filter_calibrate(photos: list[str], n: int = 40, engine: str = "local") -> s
 
 @mcp.tool()
 @_guard
+def beats(file: str, out: str | None = None, window_start: float | None = None, window_end: float | None = None,
+          bpm: float | None = None) -> str:
+    """Measure a sound's beats, gaps (pre-drop silences) and drop candidates from the waveform, so cut and caption
+    times come from measurement, never from a vision model's guess. Writes <stem>.beats.json and <stem>.beats.png (a
+    strip: loudness, numbered beats, gaps shaded, drops in red) next to the file or in out (a folder under the
+    wonhee data home); look at the png before trusting a drop. window_start/window_end: seconds treated as the
+    song. bpm: known tempo for clips under ~6 s. For speech use word times (speech_subs), not beats."""
+    src = _in_path(file)
+    dest = _out_path(out) if out else None
+    win = (window_start, window_end) if window_start is not None and window_end is not None else None
+    return service.beats(src, out_dir=dest, window=win, bpm_hint=bpm)
+
+
+@mcp.tool()
+@_guard
 def audio(file: str, preset: str = "voice", check: bool = False, isolate: bool = False,
           music_db: float | None = None, out: str | None = None) -> str:
     """Measure a clip's audio (LUFS, true peak, range, speech-to-noise) and, unless check, clean it on the box:

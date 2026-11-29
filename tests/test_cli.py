@@ -229,6 +229,7 @@ def test_mcp_server_tools_and_call(settings):
                      "chain_run": {"chain", "wait", "no_cache"}, "chain_show": {"run_id"}, "export": {"ref", "dest"}, "inspire": {"content_ids", "since", "relation"},
                      "ideate": {"n", "focus", "engine", "content_ids", "since"},
                      "vibe": {"like", "photos", "name", "engine", "guide", "guide_engine", "set"},
+                     "beats": {"file", "out", "window_start", "window_end", "bpm"},
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out"},
                      "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k"}, "workers": set(),
                      "filter_make": {"description", "photos", "name", "start", "rounds", "engine"},

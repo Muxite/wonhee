@@ -270,6 +270,12 @@ def _cmd_audio(a, settings) -> int:
     return 0
 
 
+def _cmd_beats(a, settings) -> int:
+    print(service.beats(Path(a.file), out_dir=Path(a.out) if a.out else None,
+                        window=tuple(a.window) if a.window else None, bpm_hint=a.bpm))
+    return 0
+
+
 def _cmd_reel(a, settings) -> int:
     if a.video == "styles":
         print(service.reel_styles())
@@ -573,6 +579,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--isolate", action="store_true", help="GPU: split the voice from music / street noise first")
     s.add_argument("--music-db", type=float, metavar="DB", help="with --isolate: keep the music this many dB down, e.g. -15")
     s.set_defaults(fn=_cmd_audio)
+    s = sub.add_parser("beats", help="measure a sound's beats, gaps and drops (cut times from the waveform, not a "
+                                     "guess); writes <stem>.beats.json and a .beats.png strip to check")
+    s.add_argument("file", help="any audio or video file")
+    s.add_argument("--out", help="folder for the json and png (default: next to the file)")
+    s.add_argument("--window", nargs=2, type=float, metavar=("START", "END"),
+                   help="seconds treated as the song, e.g. to skip a screen recording's end screen")
+    s.add_argument("--bpm", type=float, help="known tempo (short clips: take it from the parent track)")
+    s.set_defaults(fn=_cmd_beats)
     s = sub.add_parser("viz", help="pictures from data: a repo's dependency graph, disk treemap, commit heatmap or "
                                    "language mix, or a WaveSim shader still; optional --then finishing")
     s.add_argument("kind", choices=["depgraph", "diskviz", "history", "wavegen"])
