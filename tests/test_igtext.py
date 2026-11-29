@@ -80,3 +80,18 @@ def test_caption_service_on_video(tiny_video, tmp_path):
     stem = tiny_video.stem
     assert (tmp_path / f"{stem}.slot.json").exists() and (tmp_path / f"{stem}.slot.png").exists()
     assert (tmp_path / f"{stem}.preview.mp4").stat().st_size > 1000
+
+
+def test_plan_slot_centres_on_an_empty_band():
+    """A stacked layout (busy screen, black band, busy face) gets its caption centred in the band."""
+    rng = np.random.default_rng(0)
+    frames = []
+    for _ in range(3):
+        f = rng.integers(0, 255, (1920, 1080, 3), dtype=np.uint8)
+        f[860:1150] = 0
+        frames.append(f)
+    assert igtext.find_band(frames) == (860, 1150)
+    slot = igtext.plan_slot(frames, "POV: designing\ndatabase for app\nwith 2 users", style="classic")
+    y0, y1 = slot.box[1], slot.box[3]
+    assert "band" in slot.why.split(":")[0] and abs((y0 + y1) / 2 - 1005) <= 2
+    assert slot.mode == "plain_white"

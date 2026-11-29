@@ -283,6 +283,12 @@ def _cmd_caption(a, settings) -> int:
     return 0
 
 
+def _cmd_watch(a, settings) -> int:
+    print(service.watch(Path(a.file), intended=a.intended, context=a.context or "",
+                        out_dir=Path(a.out) if a.out else None, model=a.model))
+    return 0
+
+
 def _cmd_beats(a, settings) -> int:
     print(service.beats(Path(a.file), out_dir=Path(a.out) if a.out else None,
                         window=tuple(a.window) if a.window else None, bpm_hint=a.bpm))
@@ -619,6 +625,14 @@ def _parser() -> argparse.ArgumentParser:
                    help="seconds treated as the song, e.g. to skip a screen recording's end screen")
     s.add_argument("--bpm", type=float, help="known tempo (short clips: take it from the parent track)")
     s.set_defaults(fn=_cmd_beats)
+    s = sub.add_parser("watch", help="a cheap vision model watches a draft as a stranger would (the joke it gets, "
+                                     "dead stretches, the ending, one fix); about half a cent")
+    s.add_argument("file", help="the draft video")
+    s.add_argument("--intended", help="the joke you meant; it is checked after the viewer says what it got")
+    s.add_argument("--context", help="extra framing for the viewer, e.g. the account's niche")
+    s.add_argument("--model", help="OpenRouter model id (default: gemini flash-lite)")
+    s.add_argument("--out", help="folder for <stem>.watch.json (default: next to the file)")
+    s.set_defaults(fn=_cmd_watch)
     s = sub.add_parser("viz", help="pictures from data: a repo's dependency graph, disk treemap, commit heatmap or "
                                    "language mix, or a WaveSim shader still; optional --then finishing")
     s.add_argument("kind", choices=["depgraph", "diskviz", "history", "wavegen"])

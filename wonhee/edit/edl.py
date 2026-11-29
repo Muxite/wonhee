@@ -13,7 +13,9 @@ Spec (JSON), all times in seconds or event references, resolved against `clock` 
      "audio": [{"src": "song.m4a", "at": 0, "slices": [[1, 3], [3, 5], [3, 5]], "gain_db": 0}],
      "images": [{"src": "card.png", "at": 0, "until": "end", "xy": [0, 0]}],
      "text": [{"text": "hello", "style": "classic", "mode": "label_white", "at": 0, "until": "end",
-               "y": 0.25, "x": "center"}]}
+               "y": 0.25, "x": "center", "scale": 1.0}]}   # or "cy": centre line; scale = IG pinch size
+
+`make timeline spec.json` renders a raw spec like this one (one-off layouts that are not a reel kind yet).
 
 `slices` are [from, to) in beat references of that audio's own beat map (re-sequencing: the never-drop loop);
 "+0.1" / "-0.05" offsets work on any reference ("beat:4-0.026"). Draft renders at half size; `resolved` is written
@@ -186,14 +188,20 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
                          [int(c * s) for c in im.get("xy", [0, 0])], True))
         resolved["images"].append([overlays[-1][0], round(overlays[-1][1], 4), round(overlays[-1][2], 4)])
     for k, t in enumerate(spec.get("text", [])):
-        blk = igtext.render(t["text"], t.get("style", "classic"), t.get("mode", "label_white"), width=w)
+        # scale is Instagram's pinch size (1 = the size text gets when typed); "cy" centres the block on a line,
+        # which is what a caption band wants, "y" puts its top edge there
+        blk = igtext.render(t["text"], t.get("style", "classic"), t.get("mode", "label_white"), width=w,
+                            scale=float(t.get("scale", 1.0)))
         png = tmp / f"text{k}.png"
         blk.image.save(png)
         x = (w - blk.image.width) // 2 if t.get("x", "center") == "center" else int(float(t["x"]) * w)
-        y = int(float(t.get("y", 0.14)) * h)
+        y = (int(float(t["cy"]) * h - blk.image.height / 2) if t.get("cy") is not None
+             else int(float(t.get("y", 0.14)) * h))
         at, until = R(t.get("at", 0), dur), R(t.get("until", "end"), dur)
         overlays.append((str(png), at, until, [x, y], False))  # already rendered at output size
-        resolved["text"].append({"text": t["text"], "at": round(at, 4), "until": round(until, 4), "y": t.get("y", 0.14)})
+        resolved["text"].append({"text": t["text"], "at": round(at, 4), "until": round(until, 4),
+                                 "lines": blk.lines, "box": [round(v / s) for v in (x, y, blk.image.width,
+                                                                                     blk.image.height)]})
     for k, (src, at, until, (x, y), rescale) in enumerate(overlays):
         idx = add_input(["-loop", "1", "-t", f"{dur:.4f}", "-i", src])
         if rescale:

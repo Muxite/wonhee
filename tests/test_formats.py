@@ -89,3 +89,24 @@ def test_make_service_lists_and_describes():
     from wonhee import service
     assert "switch_cut" in service.make("list") and "list_loop" in service.make("list")
     assert "Joke shape" in service.make("switch_cut")
+
+
+def test_timeline_text_scale_and_band_centre(tiny_video, tmp_path):
+    """A pinched caption is smaller; cy centres the block on a band line; the log says how it wrapped."""
+    spec = {"duration": 0.5, "video": [{"src": str(tiny_video), "at": 0, "until": 0.5}],
+            "text": [{"text": "POV: designing database\nfor app with 2 users", "cy": 0.5},
+                     {"text": "POV: designing database\nfor app with 2 users", "cy": 0.5, "scale": 0.78}]}
+    r = edl.render(spec, tmp_path / "t.mp4", draft=True)
+    big, small = r["text"]
+    assert len(big["lines"]) == 3 and len(small["lines"]) == 2   # default size wraps the long first line
+    for t in (big, small):
+        x, y, w, h = t["box"]
+        assert abs(y + h / 2 - 960) <= 4
+
+
+def test_make_timeline_renders_a_raw_spec(tiny_video, tmp_path):
+    from wonhee import service
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"duration": 0.5, "video": [{"src": str(tiny_video), "at": 0, "until": 0.5}]}))
+    msg = service.make("timeline", p, out_dir=tmp_path / "o")
+    assert "timeline.draft.mp4" in msg and (tmp_path / "o" / "timeline.draft.mp4").exists()

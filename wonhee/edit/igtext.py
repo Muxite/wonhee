@@ -209,6 +209,26 @@ CROWDED = 0.3  # share of the slot over the subject above which no in-frame plac
 BIAS = {"top": 0.0, "upper": 0.0, "middle": 0.05, "lower": 0.10}
 
 
+def find_band(frames: list[np.ndarray], min_frac: float = 0.06) -> tuple[int, int] | None:
+    """The tallest flat, still horizontal strip (a caption band a layout left empty), as (y0, y1) rows, or None.
+
+    A row is flat when it barely varies across the width in every frame and does not change between frames; stacked
+    layouts (screen, band, face) and meme frames have one, real footage almost never does."""
+    h = frames[0].shape[0]
+    g = np.stack([f.astype(np.float32).mean(axis=2) for f in frames])          # (n, h, w)
+    flat = (g.std(axis=2).max(axis=0) < 6) & (np.ptp(g.mean(axis=2), axis=0) < 4)
+    best, run0 = None, None
+    for y in range(int(0.10 * h), int(0.76 * h) + 1):
+        if y < int(0.76 * h) and flat[y]:
+            run0 = y if run0 is None else run0
+            continue
+        if run0 is not None and (best is None or y - run0 > best[1] - best[0]):
+            best = (run0, y)
+        run0 = None
+    # a plain background is not a band: it needs footage on both sides and to be at most a third of the frame
+    return best if best and min_frac * h <= best[1] - best[0] <= 0.35 * h else None
+
+
 def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mode: str | None = None,
               at: str = "auto", start: float = 0.0, end: float | None = None,
               subject: list[np.ndarray] | None = None) -> Slot:
@@ -224,8 +244,11 @@ def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mod
     bw, bh = blk.image.size
     x0 = max(0, (w - bw) // 2)
     scores, parts = {}, {}
-    for name, top in PLACES.items():
-        y0 = int(top * h)
+    tops = {name: int(top * h) for name, top in PLACES.items()}
+    band = find_band(frames)
+    if band:   # an empty band the layout made for a caption: centre the block on it and prefer it
+        tops["band"] = max(0, (band[0] + band[1]) // 2 - bh // 2)
+    for name, y0 in tops.items():
         if y0 + bh > 0.76 * h:
             continue
         g = [f[y0:y0 + bh, x0:x0 + bw].astype(np.float32).mean(axis=2) for f in frames]
@@ -233,11 +256,11 @@ def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mod
         motion = float(np.mean([np.abs(a - b).mean() for a, b in zip(g, g[1:])])) / 255 if len(g) > 1 else 0.0
         cover = float(np.mean([m[y0:y0 + bh, x0:x0 + bw].mean() for m in subject])) if subject else 0.0
         parts[name] = {"subject": round(cover, 3), "busy": round(busy, 3), "motion": round(motion, 3)}
-        scores[name] = 3 * cover + busy + 2 * motion + BIAS[name]
+        scores[name] = 3 * cover + busy + 2 * motion + BIAS.get(name, -0.1)
     if not scores:
         scores, parts = {"top": 0.0}, {"top": {}}
-    place = at if at != "auto" and at in PLACES else min(scores, key=scores.get)
-    y0 = int(PLACES[place] * h)
+    place = at if at != "auto" and at in tops else min(scores, key=scores.get)
+    y0 = tops[place]
     region = np.concatenate([f[y0:y0 + bh, x0:x0 + bw] for f in frames], axis=0)
     chosen, facts = choose_mode(region)
     mode = mode or chosen

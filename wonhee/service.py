@@ -580,7 +580,7 @@ def _db(x) -> str:
 
 def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False) -> str:
     """Build a reel of one kind (wonhee/formats/<fmt>) from a short spec; `fmt` "list" names the kinds, and a format
-    with no spec returns its README (joke shape and keys)."""
+    with no spec returns its README (joke shape and keys). `fmt` "timeline" renders a raw timeline spec (edit/edl.py)."""
     import json
 
     from wonhee import formats
@@ -594,7 +594,38 @@ def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = No
         base = Path(spec).expanduser().parent
         spec = json.loads(Path(spec).expanduser().read_text(encoding="utf-8"))
     out_dir = Path(out_dir) if out_dir else (base or Path.cwd()) / f"{fmt}-out"
+    if fmt == "timeline":   # a raw timeline spec: one-off layouts that are not a reel kind (yet)
+        from wonhee.edit import edl
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / ("timeline.mp4" if final else "timeline.draft.mp4")
+        r = edl.render(spec, out, draft=not final, silent_copy=bool(spec.get("silent_copy")), base=base)
+        return f"{out} ({r['duration']:.2f} s)"
     return formats.run(fmt, spec, out_dir, draft=not final)
+
+
+def watch(src: Path, *, intended: str | None = None, context: str = "", out_dir: Path | None = None,
+          model: str | None = None) -> str:
+    """Have a cheap vision model watch a draft as a scrolling stranger (what it sees, the joke it gets, when, dead
+    stretches, the ending, one fix). With intended, it is told the intended joke only after answering, to say if the
+    reel delivers it. Writes <stem>.watch.json. Timing answers are pointers to check, never measurements."""
+    import json
+
+    from wonhee.review import viewer
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    r = viewer.ask(src, viewer.COLD, context=context, intended=intended, model=model or viewer.MODEL)
+    out = out_dir / f"{src.stem}.watch.json"
+    out.write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
+    cost = r["usage"].get("cost")
+    lines = [f"viewer ({r['model']}) on {src.name}" + (f", ${cost:.4f}" if cost else "") + ":"]
+    for k, v in r["answers"].items():
+        lines.append(f"  {k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}")
+    lines.append("timing answers drift between runs: check them on a contact sheet")
+    lines.append(f"-> {out}")
+    return "\n".join(lines)
 
 
 def caption(src: Path, text: str, *, style: str | None = None, mode: str | None = None, at: str = "auto",

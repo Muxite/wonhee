@@ -482,6 +482,18 @@ def make_reel(format: str, spec: str | None = None, out: str | None = None, fina
 
 @mcp.tool()
 @_guard
+def watch(file: str, intended: str | None = None, context: str = "", out: str | None = None,
+          model: str | None = None) -> str:
+    """Have a cheap vision model (gemini flash-lite, ~$0.005) watch a draft as a scrolling stranger: what it sees,
+    on-screen text and readability, the joke it gets and by when, dead stretches, the ending and loop, one fix. With
+    intended, it then says whether the reel delivers that joke. Writes <stem>.watch.json. Its timestamps drift: check
+    them on a contact sheet before acting on them. Run it on every draft before sending it to the owner."""
+    return service.watch(_in_path(file), intended=intended, context=context,
+                         out_dir=_out_path(out) if out else None, model=model)
+
+
+@mcp.tool()
+@_guard
 def caption(file: str, text: str, style: str | None = None, mode: str | None = None, at: str = "auto",
             start: float = 0.0, end: float | None = None, out: str | None = None, preview: bool = False) -> str:
     """Plan a native Instagram caption the owner will type in the app: picks Classic (short line) or Modern (long
