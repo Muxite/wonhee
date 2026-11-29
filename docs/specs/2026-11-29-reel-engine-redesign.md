@@ -27,8 +27,11 @@ multi-track audio, no music analysis, no component library, no render review, tw
 
 ## 2. Principles
 
-1. **A reel is a spec, not a script.** One JSON timeline per variant; one renderer. A correction becomes a one-number
-   edit ("cut at beat 5, not 4"), never a new `build_v7.py`.
+0. **A big kit for a few kinds of reel, not one pipeline for every reel** (owner, 2026-11-29). New kinds of reel get new
+   code (the ER/UML diagram reel needed its own diagram generator, and that is fine). What we want is clear boundaries
+   and heavy reuse, so each new kind is small. See §3.0.
+1. **Corrections are data edits.** Where a reel is a sequence of clips, sounds and text, it is a JSON timeline that a
+   shared renderer plays; a correction is a one-number edit ("cut at beat 5, not 4"), never a new `build_v7.py`.
 2. **Measure *when*, ask *what*.** Times come from the waveform, word timestamps, scene cuts and motion energy.
    Vision and language models describe what happens and judge the joke; they never set a cut time.
 3. **Look before sending.** Every render passes automatic gates and a model viewing, and ships with a review packet
@@ -40,6 +43,36 @@ multi-track audio, no music analysis, no component library, no render review, tw
 7. **Spend money where it buys rounds.** Strong models for jokes and review, cheap ones for watching, $0 for measuring.
 
 ## 3. Architecture
+
+### 3.0 Kit and formats: the boundaries
+
+```
+the kit = the engine layers that already exist      wonhee/formats/<kind>/ (one folder per kind of reel)
+  wonhee/analyze/  measure: beats, words, shots,      list_loop/     Trndsttr-style A, B, C ... X on the beat
+                   motion, space, VLM log (atlas)     switch_cut/    own take -> meme at a beat, meme audio continues
+  wonhee/edit/     timeline renderer, caption slot,   diagram/       ER / UML / component diagrams drawn on screen
+                   previews, burn-in, fx, chroma ...  ...            each: README (the joke shape), make.py, tests
+  wonhee/library/  memes and sounds with anchors
+  wonhee/review/   gates, viewer, packet (new)
+  + service / cli / mcp (thin, as today)           data/posts/<date>-<slug>/  the one reel: specs, takes, renders
+```
+
+The kit is not a new folder: AGENTS.md already defines `edit/` and `analyze/` as plain file-in, file-out engines with no
+DB access. The redesign adds `formats/` beside them and the rules below.
+
+Rules that keep it from bogging down:
+
+1. **Kit never imports a format; formats never import each other.** A format may import anything in the kit.
+   `tests/test_boundaries.py` enforces both.
+2. **Kit functions are file in, file out** (plus JSON), with no project state, so any format or a one-off script can use them.
+3. **Rule of two for promotion.** Code written for one post lives in that post's folder. When a second post needs it,
+   it moves to `wonhee/formats/` (with a test). When two formats need the same piece, that piece moves to the kit.
+4. **A format is small:** a README with the joke shape it serves and its knobs, a `make.py` that turns a short spec into
+   files (often a timeline JSON for the kit renderer, sometimes its own drawing code), and tests on a tiny input.
+   Formats get a CLI and MCP entry through one generic `wonhee make <format> <spec>` command, not one command each.
+5. **The timeline renderer is a tool, not a requirement.** A format that is mostly its own drawing (diagram, picmerge)
+   can render itself and use only `caption`, `review` and `project` from the kit.
+6. **Delete freely.** A format that stops being used is deleted after its last post's PGA; the kit is what persists.
 
 ```
 idea / reference reel / clip
@@ -99,24 +132,32 @@ the turn-toward and turn-away walk pair. Third-party media stays in `data/`, nev
   overlays are pre-rendered PNG states (the existing `compose` approach), so the renderer stays one graph.
 - `compose_video`, `montage` and `join_videos` keep working; templates move to the timeline over time.
 
-### 3.4 Captions that look like Instagram
+### 3.4 Captions: a slot you fill in Instagram, previews and burn-in only when needed
 
-Measured from the owner's screenshots (Samsung, Reels editor, 2026-11-29; full write-up in
-`docs/production/ig-text.md` when built):
+Owner decision 2026-11-29: only Classic and Modern matter; and the owner can type the caption in Instagram before
+posting. So the default is **native text**: wonhee decides the words, the style and where they go, and the owner pastes
+them in the app, where they come out in the real font and label. wonhee writes, per reel, a **caption slot**:
 
-| style | look | open lookalike (by width ratios + eye) | cap height / line pitch |
+- the exact text (with line breaks if they matter), the style (Classic or Modern) and the label mode (none, white label,
+  black label, outline), chosen for the background behind the slot (contrast measured, not guessed);
+- the place: a box in the frame that the edit keeps clear (no face, no action, outside the safe-zone margins), and the
+  time span; as a picture of the first frame with the box drawn on it, so placing it in the app takes seconds;
+- a **preview overlay** in every draft so the review packet looks like the post.
+
+**Burn-in** stays for what native text cannot do cheaply: text that changes on every beat (the list format), counters,
+or more than a couple of timed changes.
+
+What the previews and burn-in use, measured from the owner's screenshots (Samsung, Reels editor, 2026-11-29) and a
+font package the owner supplied (inspected in a container; no licence text inside, provenance unverified, kept out of git):
+
+| style | look | best match we have | cap height / line pitch |
 |---|---|---|---|
-| Classic | heavy grotesque, very tall x-height (0.755 of cap) | Inter 800 or Schibsted Grotesk 700 (within ~3–4% on 9 row widths) | pitch 1.70 × cap |
-| Modern | condensed grotesque, medium weight | not matched yet (best fixed weight Oswald 400 at ~6%); next: fit a variable font's width and weight | pitch 1.55 × cap |
+| Classic | Instagram Sans family (same spiral `@`, flagged `1`), heavier and wider than the package's Bold | open: Inter 800 (~4% off on 9 row widths); the package's Bold is the right shapes but ~9% narrow | pitch 1.70 × cap |
+| Modern | a condensed cut of the family; not in the package | none yet (Oswald 400 ~6% off); good enough for a preview | pitch 1.55 × cap |
 
 - **Label shape:** one merged outline, not a box per line. Each line gets a rounded rectangle, the rectangles touch
-  with no gap, and every step between lines of different widths gets a concave rounded fillet. Four modes per style:
-  none, white label with black text, black label with white text, outline (text with a contrasting stroke).
-- **Emoji are baked from the creator's phone** (Samsung glyphs in the screenshots), so a Noto or Apple emoji in
-  our render is what a viewer would see on someone else's reel, not ours. Use Samsung-like rendering or avoid emoji.
-- Box drawing, blocks and "fancy Unicode" fall back to the phone's system font: fine as a look, not for alignment.
-- Styles are named (`ig.classic`, `ig.modern`, ...) with the measured size, pitch, padding and radius as numbers, so a
-  render can be compared against a screenshot in a test.
+  with no gap, and every step between lines of different widths gets a concave rounded fillet.
+- **Emoji are baked from the creator's phone** (Samsung glyphs), another reason to leave emoji to native text.
 
 ### 3.5 Joke card and taste memory
 
@@ -179,8 +220,9 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
 
 ## 5. Sprints (each ends with a real post, merged to main)
 
-1. **Measure and caption** (started 2026-11-29): `wonhee beats` ✓ (commit 0da24bf); IG Classic and Modern styles with the
-   merged label; timeline v0 renderer with F2 and F3, accepted on the wakeup and lcs-snap projects.
+1. **Measure and caption** (started 2026-11-29): `wonhee beats` ✓ (commit 0da24bf); `formats/` folder with the import
+   rule enforced by a test ✓; caption slot + preview (merged label); timeline v0 renderer; formats
+   `list_loop` and `switch_cut`, accepted on the wakeup and lcs-snap projects.
 2. **See before sending:** atlas command; gates; viewer; review packet; library table with the four seed components.
 3. **Get the joke:** joke card step; voice rules file from the correction log; idea matrix and ranking.
 4. **Beyond memes:** F5 walkthrough (screen recording zoom-follow, code highlight) and F6 shill (demo + credit card).
@@ -189,7 +231,7 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
 ## 6. Decisions for the owner
 
 1. Approve the direction (spec, not scripts; joke card before building; the review packet), or change it.
-2. Can you get the real Instagram Sans files? Meta publishes them for brand use; whether a creator may use them in
-   their own reels is a licence question for you. Without them we ship the open lookalikes above.
+2. ~~Instagram Sans files~~: answered 2026-11-29. Native text by default; the supplied package is used only for local
+   previews if you are fine with that (it has no licence text), otherwise Inter 800.
 3. Which first real post should sprint 1 be judged on: the wakeup static loop (F2) or the lcs snap (F3)?
 4. Budget: is "up to $5 a reel, about $1 typical, logged per call" right?
