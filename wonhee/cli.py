@@ -270,6 +270,13 @@ def _cmd_audio(a, settings) -> int:
     return 0
 
 
+def _cmd_caption(a, settings) -> int:
+    print(service.caption(Path(a.file), a.text.replace("\\n", "\n"), style=a.style, mode=a.mode, at=a.at, start=a.start, end=a.end,
+                          out_dir=Path(a.out) if a.out else None, preview=a.preview,
+                          models_dir=settings.home / "models"))
+    return 0
+
+
 def _cmd_beats(a, settings) -> int:
     print(service.beats(Path(a.file), out_dir=Path(a.out) if a.out else None,
                         window=tuple(a.window) if a.window else None, bpm_hint=a.bpm))
@@ -579,6 +586,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--isolate", action="store_true", help="GPU: split the voice from music / street noise first")
     s.add_argument("--music-db", type=float, metavar="DB", help="with --isolate: keep the music this many dB down, e.g. -15")
     s.set_defaults(fn=_cmd_audio)
+    s = sub.add_parser("caption", help="plan a native Instagram caption: text, Classic/Modern, label mode for the "
+                                       "background, and where it goes; writes <stem>.slot.json and .slot.png")
+    s.add_argument("file", help="the video (or a still) the caption goes over")
+    s.add_argument("--text", required=True, help="the caption; \\n for a forced line break")
+    s.add_argument("--style", choices=["classic", "modern"], help="default: classic for short lines, modern for long")
+    s.add_argument("--mode", choices=["plain_white", "plain_black", "label_white", "label_black", "outline"],
+                   help="default: chosen from the background's brightness and busyness")
+    s.add_argument("--at", choices=["auto", "top", "upper", "middle", "lower"], default="auto")
+    s.add_argument("--start", type=float, default=0.0); s.add_argument("--end", type=float)
+    s.add_argument("--out", help="folder for the outputs (default: next to the file)")
+    s.add_argument("--preview", action="store_true", help="also write a 540 px draft with the caption burned in")
+    s.set_defaults(fn=_cmd_caption)
     s = sub.add_parser("beats", help="measure a sound's beats, gaps and drops (cut times from the waveform, not a "
                                      "guess); writes <stem>.beats.json and a .beats.png strip to check")
     s.add_argument("file", help="any audio or video file")

@@ -466,6 +466,21 @@ def filter_calibrate(photos: list[str], n: int = 40, engine: str = "local") -> s
 
 @mcp.tool()
 @_guard
+def caption(file: str, text: str, style: str | None = None, mode: str | None = None, at: str = "auto",
+            start: float = 0.0, end: float | None = None, out: str | None = None, preview: bool = False) -> str:
+    """Plan a native Instagram caption the owner will type in the app: picks Classic (short line) or Modern (long
+    jargon wall), the label mode for the background (plain_white, plain_black, label_white, label_black, outline) and
+    the calmest place (top, upper, middle, lower) inside the safe zone, unless given. Writes <stem>.slot.json and
+    <stem>.slot.png (frame with the preview drawn in the slot) next to the file or in out; preview=True also writes a
+    540 px draft mp4 with the caption burned in. Use \\n in text for a forced line break."""
+    src = _in_path(file)
+    dest = _out_path(out) if out else None
+    return service.caption(src, text.replace("\\n", "\n"), style=style, mode=mode, at=at, start=start, end=end,
+                           out_dir=dest, preview=preview, models_dir=get_settings().home / "models")
+
+
+@mcp.tool()
+@_guard
 def beats(file: str, out: str | None = None, window_start: float | None = None, window_end: float | None = None,
           bpm: float | None = None) -> str:
     """Measure a sound's beats, gaps (pre-drop silences) and drop candidates from the waveform, so cut and caption

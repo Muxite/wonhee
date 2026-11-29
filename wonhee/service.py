@@ -578,6 +578,82 @@ def _db(x) -> str:
     return "-" if x is None else f"{x:.0f}"
 
 
+def caption(src: Path, text: str, *, style: str | None = None, mode: str | None = None, at: str = "auto",
+            start: float = 0.0, end: float | None = None, out_dir: Path | None = None, preview: bool = False,
+            models_dir: Path | None = None) -> str:
+    """Plan a native Instagram caption over a video or image: the words, Classic or Modern, the label mode for the
+    background, and the box to keep clear. Writes <stem>.slot.json and <stem>.slot.png (the frame with the preview drawn
+    in the slot); with preview, also <stem>.preview.mp4 (540 px draft with the caption burned in over its span)."""
+    import json
+    import subprocess
+    import tempfile
+
+    import numpy as np
+    from PIL import Image
+
+    from wonhee.analyze.frames import extract_frame
+    from wonhee.edit import igtext
+    from wonhee.media import probe
+    from wonhee.procenv import clean_env
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    is_image = src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+    frames: list[np.ndarray] = []
+
+    def load(p: Path) -> np.ndarray:
+        im = Image.open(p).convert("RGB")
+        return np.asarray(im.resize((1080, round(im.height * 1080 / im.width))))  # style metrics are per 1080 px
+
+    if is_image:
+        frames = [load(src)]
+    else:
+        dur = (probe(src).duration_ms or 0) / 1000
+        a, b = start, min(end, dur) if end else dur
+        with tempfile.TemporaryDirectory() as td:
+            # Stop short of the end: a container's duration can run past its last video frame (screen recordings).
+            for i, t in enumerate(np.linspace(a, max(a, b - 0.3), 6)):
+                try:
+                    frames.append(load(extract_frame(src, int(t * 1000), Path(td) / f"{i}.jpg")))
+                except (RuntimeError, subprocess.CalledProcessError):
+                    continue
+        if not frames:
+            raise RuntimeError(f"no frames could be read from {src}")
+    subject = None
+    if models_dir is not None:
+        try:  # CPU u2net person mask (as text_behind uses); placement still works without it, just blind to faces
+            from wonhee.edit import mask as mk
+            subject = [mk.subject(np.ascontiguousarray(f[..., ::-1]), models_dir, "person", 0.0) for f in frames]
+        except Exception as e:  # noqa: BLE001 - a missing model must not stop a caption plan
+            print(f"(person mask unavailable: {e})")
+    slot = igtext.plan_slot(frames, text, style=style, mode=mode, at=at, start=start, end=end, subject=subject)
+    js = out_dir / f"{src.stem}.slot.json"
+    write_atomic_bytes(js, json.dumps(slot.to_dict(), indent=1).encode())
+    png = out_dir / f"{src.stem}.slot.png"
+    igtext.slot_picture(frames[0], slot).save(png)
+    lines = [f"caption slot for {src.name}: {slot.style}, {slot.mode}, {slot.why}",
+             f"box (fraction of frame): x {slot.box_frac[0]:.2f}-{slot.box_frac[2]:.2f}, "
+             f"y {slot.box_frac[1]:.2f}-{slot.box_frac[3]:.2f}; from {start:g} s"
+             + (f" to {end:g} s" if end else " to the end"),
+             "under it: " + ", ".join(f"{k} {v}" for k, v in slot.background.items()),
+             "paste this text in Instagram:", *[f"  {ln}" for ln in slot.lines], f"-> {js}", f"-> {png}"]
+    if preview and not is_image:
+        blk = igtext.render(slot.text, slot.style, slot.mode, width=540).image
+        bp = out_dir / f"{src.stem}.slot-block.png"
+        blk.save(bp)
+        x, y = round(slot.box_frac[0] * 540), round(slot.box_frac[1] * 540 * slot.frame[1] / slot.frame[0])
+        span = f"between(t,{start},{end})" if end else f"gte(t,{start})"
+        mp4 = out_dir / f"{src.stem}.preview.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-i", str(bp), "-filter_complex",
+                        f"[0:v]scale=540:-2[v];[v][1:v]overlay={x}:{y}:enable='{span}'", "-c:v", "libx264",
+                        "-crf", "28", "-preset", "veryfast", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+                        str(mp4)], check=True, env=clean_env())
+        bp.unlink(missing_ok=True)
+        lines.append(f"-> {mp4}")
+    return "\n".join(lines)
+
+
 def beats(src: Path, *, out_dir: Path | None = None, window: tuple[float, float] | None = None,
           bpm_hint: float | None = None) -> str:
     """Measure a sound's beats, gaps and drops; write <stem>.beats.json and <stem>.beats.png (the strip to check).
