@@ -1,6 +1,6 @@
 # Reel engine redesign: fewer rounds per reel (2026-11-29)
 
-Status: **proposed** (L lane, needs the owner's approval section by section; built in sprints, merged often).
+Status: **in progress**: sprint 1 done, sprint 2 half built (L lane, needs the owner's approval section by section; built in sprints, merged often).
 Builds the approved-not-built "Video timeline + `render`" row in DESIGN.md › Stage 4, and absorbs the proposed
 "Meme reel styles" row. Owner brief, 2026-11-29: bring human time per reel down, at up to about $5 of API spend a
 reel; get the joke, the beat and the loop right without rounds of correction; Instagram-like captions; meme and
@@ -224,8 +224,11 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
 1. **Measure and caption** (started 2026-11-29): `wonhee beats` ✓ (commit 0da24bf); `formats/` folder with the import
    rule enforced by a test ✓; caption slot + preview (merged label) ✓; timeline v0 renderer ✓; formats
    `list_loop` and `switch_cut` ✓, accepted as storyboards on the wakeup and lcs-snap material (placeholder for the
-   owner's shots). Left: a real post through them; loop finder (reference videos 1, 2, 6 want it).
-2. **See before sending:** atlas command; gates; viewer; review packet; library table with the four seed components.
+   owner's shots). Loop finder ✓ (be819d1). First real post through the kit: the ER diagram reel, posted 2026-11-30
+   (timeline renderer, caption slot with band pinch, loudness master, loop finder on the face cam).
+2. **See before sending:** viewer ✓ (986dc0c); gates ✓ (`wonhee check`, ff03e3d); timeline dry run ✓; face-tracked
+   caption slots ✓ (f859848). Left: atlas command; review packet (frames at timeline events, after ghost-editor's
+   approval sheet); library table with the four seed components.
 3. **Get the joke:** joke card step; voice rules file from the correction log; idea matrix and ranking.
 4. **Beyond memes:** F5 walkthrough (screen recording zoom-follow, code highlight) and F6 shill (demo + credit card).
 5. Promote or delete every script under `data/*/tools`; move F1/F4 and the old reel styles onto the timeline.

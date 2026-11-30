@@ -187,9 +187,29 @@ uv run wonhee profile run wonhee.speech_subs clip_s=30
 How it works, and the results so far: `docs/profiling/GUIDE.md` and `profiling/report/shared-gpu-node.html`.
 Data goes to `data/gauge/` (gitignored).
 
+## Reel kit: timeline, formats, checks
+
+The redesign ([spec](specs/2026-11-29-reel-engine-redesign.md)): a reel is a JSON timeline that one ffmpeg graph
+renders, a few kinds of reel sit on top as small packages, and every draft is measured before anyone watches it.
+
+```bash
+uv run wonhee beats sound.mp3                     # tempo, beats, pre-drop gap, drop (+ a strip picture)
+uv run wonhee make list                           # kinds of reel: switch_cut, list_loop
+uv run wonhee make list_loop spec.json            # 540 px draft; --final for 1080; missing footage = placeholder cards
+uv run wonhee make timeline spec.json --plan      # resolved times + the ffmpeg command, nothing rendered
+uv run wonhee loop take.mp4 --length 12           # in-point where the end frame matches the start
+uv run wonhee caption draft.mp4 --text "..." --preview   # where the native IG caption goes, Classic or Modern
+uv run wonhee check draft.mp4                     # format, black, frozen, silence, loudness, loop seam, safe zones
+uv run wonhee watch draft.mp4 --intended "..."    # a stranger's read from a cheap vision model (~$0.001)
+```
+
+Order for a new reel: beats (if there is a sound) → spec → `--plan` → draft → `check` → `caption` → `watch` → send.
+`check` FAIL means fix before sending; trust `watch` for what and why, never for timing. Each command has an MCP
+twin (`beats`, `make_reel`, `loop`, `caption`, `check_reel`, `watch`); see [TOOLS.md](TOOLS.md).
+
 ## Producing reels fast
 
-`docs/production/` has the rules for agent-planned video DAGs. The target design is that edit nodes write a timeline and one `render` encodes it (approved, not built yet: see DESIGN.md › Stage 4). It also covers lanes and concurrency limits, which workers to build next from what's already on this machine, and the pitfalls found so far. All numbers are measured.
+`docs/production/` has the rules for agent-planned video DAGs. New reels go through the timeline renderer above (`wonhee make`); the older per-node reel styles still work. It also covers lanes and concurrency limits, which workers to build next from what's already on this machine, and the pitfalls found so far. All numbers are measured.
 
 Photos and audio, all on the box except the optional shooting guide:
 
