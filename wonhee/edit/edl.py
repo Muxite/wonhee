@@ -51,30 +51,43 @@ def master(path: Path, lufs: float = -9.0, tp: float = -1.0) -> dict:
     lowpass before the limiter and a ceiling 2 dB under `tp` keep the encoded peak under it."""
     path = Path(path)
     before, _ = _loudness(path)
-    lim = 10 ** ((tp - 2.0) / 20)
     tmp = path.with_suffix(".master" + path.suffix)
-    best, lo, hi = None, -12.0, 36.0
-    for _ in range(7):
-        g = (lo + hi) / 2
+
+    def enc(g, ceiling):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-c:v", "copy", "-af",
                         f"aresample=192000,volume={g:.2f}dB,asoftclip=type=tanh:threshold=0.5,aresample=48000,"
-                        f"lowpass=f=15000,alimiter=limit={lim:.4f}:attack=1:release=40:level=0",
+                        f"lowpass=f=15000,alimiter=limit={10 ** (ceiling / 20):.4f}:attack=1:release=40:level=0",
                         "-c:a", "aac", "-b:a", "256k", str(tmp)], check=True, env=clean_env())
-        i, pk = _loudness(tmp)
-        if pk > tp + 0.05 or i > lufs + 0.3:
-            hi = g
-        else:
-            lo = g
-            if best is None or i > best[1]:
-                best = (g, i, pk)
-                tmp.replace(path.with_suffix(".best" + path.suffix))
-        if best and abs(best[1] - lufs) <= 0.3:
+        return _loudness(tmp)
+
+    # loudness rises with gain (the clip and limiter only flatten it), so search gain for loudness alone. AAC overshoots
+    # the limiter more the harder it is driven, so a lower ceiling just loses loudness; instead, if the encoded peak is
+    # over tp, turn the encoded file down by exactly that much (a linear trim adds no new overshoot)
+    lo, hi, g, i, pk = -24.0, 36.0, 0.0, before, 0.0
+    for _ in range(9):
+        g = (lo + hi) / 2
+        i, pk = enc(g, tp - 2.0)
+        if abs(i - lufs) <= 0.2:
             break
-    tmp.unlink(missing_ok=True)
-    if best is None:
-        return {"before": before, "after": before, "note": "no gain kept the true peak under the ceiling"}
-    path.with_suffix(".best" + path.suffix).replace(path)
-    return {"before": before, "after": best[1], "true_peak": best[2], "gain_db": round(best[0], 1)}
+        lo, hi = (g, hi) if i < lufs else (lo, g)
+    # driving less hard overshoots less, so a lower gain can end louder after its trim: try a few, keep the loudest
+    best = (i - max(0.0, pk - tp + 0.1), g)
+    for k in range(1, 6):
+        gi = g - 2.0 * k
+        ii, pki = enc(gi, tp - 2.0)
+        best = max(best, (ii - max(0.0, pki - tp + 0.1), gi))
+    g = best[1]
+    i, pk = enc(g, tp - 2.0)
+    trim = 0.0
+    if pk > tp:
+        trim = pk - tp + 0.1
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp), "-c:v", "copy", "-af", f"volume={-trim:.2f}dB",
+                        "-c:a", "aac", "-b:a", "256k", str(path)], check=True, env=clean_env())
+        tmp.unlink()
+        i, pk = _loudness(path)
+    else:
+        tmp.replace(path)
+    return {"before": before, "after": i, "true_peak": pk, "gain_db": round(g, 1), "trim_db": round(trim, 1)}
 
 
 @lru_cache(maxsize=16)
