@@ -604,6 +604,18 @@ def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = No
     return formats.run(fmt, spec, out_dir, draft=not final)
 
 
+def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:
+    """Find where a take loops best: the in-point of a `length` s window whose last frame looks like its first, with
+    the picture still around both ends. Measured on pixels, no model."""
+    from wonhee.analyze.loops import loop_in_take
+
+    lp = loop_in_take(Path(src).expanduser(), length, earliest=earliest, latest=latest)
+    feel = "invisible" if lp.seam < 0.02 else "slight" if lp.seam < 0.04 else "visible"
+    alts = ", ".join(f"{s:.1f} s" for s, _ in lp.others) or "none"
+    return (f"loop {lp.start:.2f}-{lp.end:.2f} s: seam {lp.seam:.3f} ({feel} jump), motion {lp.motion:.3f}\n"
+            f"also good: {alts}\nuse it as a clip's \"in\": {lp.start:.2f} with \"out\": {lp.end:.2f}")
+
+
 def watch(src: Path, *, intended: str | None = None, context: str = "", out_dir: Path | None = None,
           model: str | None = None) -> str:
     """Have a cheap vision model watch a draft as a scrolling stranger (what it sees, the joke it gets, when, dead

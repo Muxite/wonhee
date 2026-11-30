@@ -482,6 +482,14 @@ def make_reel(format: str, spec: str | None = None, out: str | None = None, fina
 
 @mcp.tool()
 @_guard
+def loop(file: str, length: float, earliest: float = 0.0, latest: float | None = None) -> str:
+    """Find the in-point of a `length` s window of a take whose last frame matches its first and is still around both
+    ends, so the Reels restart is invisible (pixels only, $0). Use it for POV-over-one-take reels and looping faces."""
+    return service.loop(_in_path(file), length, earliest=earliest, latest=latest)
+
+
+@mcp.tool()
+@_guard
 def watch(file: str, intended: str | None = None, context: str = "", out: str | None = None,
           model: str | None = None) -> str:
     """Have a cheap vision model (gemini flash-lite, ~$0.005) watch a draft as a scrolling stranger: what it sees,
