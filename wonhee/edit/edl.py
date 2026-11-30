@@ -216,6 +216,8 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
 
     for k, a in enumerate(spec.get("audio", [])):
         src = P(a["src"])
+        if not _has_audio(src):
+            raise ValueError(f"audio[{k}]: {a['src']} has no audio stream")
         at = R(a.get("at", 0), dur)
         g = 10 ** (float(a.get("gain_db", 0)) / 20)
         idx = add_input(["-i", src])

@@ -120,3 +120,11 @@ def test_timeline_master_loudness(tmp_path):
     r = edl.render(spec, tmp_path / "l.mp4", draft=True)
     lo = r["loudness"]
     assert lo["before"] < -25 and lo["after"] > lo["before"] + 15 and lo["true_peak"] <= -0.95
+
+
+def test_audio_track_without_sound_names_the_file(tmp_path):
+    silent = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", str(silent)],
+                   check=True)
+    with pytest.raises(ValueError, match="no audio stream"):
+        edl.render({"duration": 1.0, "audio": [{"src": str(silent)}]}, tmp_path / "o.mp4")
