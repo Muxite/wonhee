@@ -110,3 +110,13 @@ def test_make_timeline_renders_a_raw_spec(tiny_video, tmp_path):
     p.write_text(json.dumps({"duration": 0.5, "video": [{"src": str(tiny_video), "at": 0, "until": 0.5}]}))
     msg = service.make("timeline", p, out_dir=tmp_path / "o")
     assert "timeline.draft.mp4" in msg and (tmp_path / "o" / "timeline.draft.mp4").exists()
+
+
+def test_timeline_master_loudness(tmp_path):
+    noise = tmp_path / "n.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=3:a=0.1:c=pink", str(noise)],
+                   check=True)
+    spec = {"duration": 3.0, "loudness": {"lufs": -10, "tp": -1}, "audio": [{"src": str(noise), "at": 0}]}
+    r = edl.render(spec, tmp_path / "l.mp4", draft=True)
+    lo = r["loudness"]
+    assert lo["before"] < -25 and lo["after"] > lo["before"] + 15 and lo["true_peak"] <= -0.95

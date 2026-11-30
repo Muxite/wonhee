@@ -6,7 +6,7 @@ these specs; this module only plays them. Design: docs/specs/2026-11-29-reel-eng
 
 Spec (JSON), all times in seconds or event references, resolved against `clock` (a sound whose beats are measured):
 
-    {"canvas": [1080, 1920], "fps": 30, "bg": "#111b1e", "duration": "beat:9",
+    {"canvas": [1080, 1920], "fps": 30, "bg": "#111b1e", "duration": "beat:9", "loudness": {"lufs": -9, "tp": -1},  # loudness: searched soft-clip master
      "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop, drop:K, gap:N.start/.end
      "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,
                 "fit": "cover", "box": [0, 700, 1080, 962], "crop": [x, y, w, h], "audio": "keep", "gain_db": 0,
@@ -34,6 +34,47 @@ from pathlib import Path
 from wonhee.procenv import clean_env
 
 _REF = re.compile(r"^(?P<name>[a-z]+)(?::(?P<arg>[0-9]+)(?:\.(?P<edge>start|end))?)?(?P<off>[+-][0-9.]+)?$")
+
+
+def _loudness(p: Path) -> tuple[float, float]:
+    err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(p), "-af", "ebur128=peak=true", "-f", "null",
+                          "-"], capture_output=True, text=True, env=clean_env()).stderr
+    return (float(re.findall(r"I:\s+(-?[0-9.]+) LUFS", err)[-1]), float(re.findall(r"Peak:\s+(-?[0-9.]+) dBFS", err)[-1]))
+
+
+def master(path: Path, lufs: float = -9.0, tp: float = -1.0) -> dict:
+    """Make a render loud in place: gain, tanh soft clip at 4x oversampling, lowpass, limiter; video is copied.
+    The gain is searched until the encoded file measures `lufs` (or its true peak would pass `tp`).
+
+    Why not loudnorm: on transient material (typing, clicks) two-pass loudnorm cannot go linear and its dynamic
+    fallback came out quieter; a bare limiter let AAC overshoot by 2-4 dB. Measured on the ER reel, 2026-11-30:
+    lowpass before the limiter and a ceiling 2 dB under `tp` keep the encoded peak under it."""
+    path = Path(path)
+    before, _ = _loudness(path)
+    lim = 10 ** ((tp - 2.0) / 20)
+    tmp = path.with_suffix(".master" + path.suffix)
+    best, lo, hi = None, -12.0, 36.0
+    for _ in range(7):
+        g = (lo + hi) / 2
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-c:v", "copy", "-af",
+                        f"aresample=192000,volume={g:.2f}dB,asoftclip=type=tanh:threshold=0.5,aresample=48000,"
+                        f"lowpass=f=15000,alimiter=limit={lim:.4f}:attack=1:release=40:level=0",
+                        "-c:a", "aac", "-b:a", "256k", str(tmp)], check=True, env=clean_env())
+        i, pk = _loudness(tmp)
+        if pk > tp + 0.05 or i > lufs + 0.3:
+            hi = g
+        else:
+            lo = g
+            if best is None or i > best[1]:
+                best = (g, i, pk)
+                tmp.replace(path.with_suffix(".best" + path.suffix))
+        if best and abs(best[1] - lufs) <= 0.3:
+            break
+    tmp.unlink(missing_ok=True)
+    if best is None:
+        return {"before": before, "after": before, "note": "no gain kept the true peak under the ceiling"}
+    path.with_suffix(".best" + path.suffix).replace(path)
+    return {"before": before, "after": best[1], "true_peak": best[2], "gain_db": round(best[0], 1)}
 
 
 @lru_cache(maxsize=16)
@@ -233,6 +274,8 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
     p = subprocess.run(cmd, capture_output=True, text=True, env=clean_env())
     if p.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {p.stderr.strip()[-1500:]}")
+    if spec.get("loudness") and audio_labels:
+        resolved["loudness"] = master(out, **spec["loudness"])
     if silent_copy:
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(out), "-an", "-c:v", "copy",
                         str(out.with_name(out.stem + ".silent.mp4"))], check=True, env=clean_env())
