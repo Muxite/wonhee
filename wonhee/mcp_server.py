@@ -565,6 +565,20 @@ def joke_card(action: str, folder: str, fields: dict | None = None) -> str:
 
 @mcp.tool()
 @_guard
+def ideas(topic: str, n: int = 24, top: int = 5, out: str | None = None, model: str | None = None) -> str:
+    """Idea matrix for a topic: n joke cards across the four kinds (trend, subvert, hook_explain, absurd) and the
+    formats, ranked by a second model call against the owner's voice rules and past results; captions breaking a voice
+    rule are marked down. Writes ideas.json and ideas.md. Paid: about $0.05-0.50. Show the top cards to the owner, then
+    joke_card(new, folder, {"idea": "<ideas.json>:<n>"}) for the one they pick."""
+    conn, s = _open()
+    try:
+        return service.ideas(conn, s, topic, n=n, top=top, out_dir=_out_path(out) if out else None, model=model)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
 def review_packet(file: str, out: str | None = None, watch: bool = False, intended: str | None = None) -> str:
     """The packet that goes to the owner with a draft: a contact sheet of frames at the timeline's events (each cut,
     caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about

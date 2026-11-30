@@ -700,6 +700,30 @@ def resolve_library(conn, spec):
     return walk(spec)
 
 
+def ideas(conn, settings, topic: str, *, n: int = 24, top: int = 5, out_dir: Path | None = None,
+          model: str | None = None, results: Path | None = None) -> str:
+    """The idea matrix: n joke cards for a topic across the four kinds and the formats, written by one model call and
+    ranked by a second against the voice rules and past results; captions that break a voice rule are marked down by
+    code. Writes ideas.json (all) and ideas.md (the best `top`). Costs about $0.05-0.50 with a strong model."""
+    from wonhee import formats
+    from wonhee.config import REPO_ROOT
+    from wonhee.review import ideas as ix
+
+    if model:
+        settings = settings.model_copy(update={"llm_model": model})
+    reg = Path(results) if results else REPO_ROOT / "docs" / "postgame" / "REGISTRY.md"
+    res = reg.read_text(encoding="utf-8") if reg.exists() else None
+    fm = {f: formats.describe(f).splitlines()[0].lstrip("# ") for f in formats.names()}
+    out = Path(out_dir) if out_dir else settings.home / "ideas" / re.sub(r"[^a-z0-9]+", "-", topic.lower())[:40]
+    got, cost = ix.matrix(conn, settings, topic, n=n, formats=fm, results=res)
+    js, md = ix.write(got, out, top, topic, cost)
+    lines = [f"ideas: {len(got)} for {topic!r}, ${cost:.3f} ({settings.llm_model})"
+             + ("" if res else "; no results registry found, ranked without past posts")]
+    for k, x in enumerate(got[:top]):
+        lines.append(f"  {k}. {x['score']:.1f} [{x['kind']}/{x['format']}] {x['caption'][:90]}")
+    return "\n".join(lines + [f"-> {md}", f"-> {js}"])
+
+
 def voice_check(text: str, *, kind: str = "", doc: Path | None = None) -> str:
     """Check a caption against the voice rules (docs/production/voice.md): the checkable lines, by program. Prints the
     prose rules too, for whoever writes the next version. kind: the post's kind (trend, subvert, larp ...), so rules
@@ -723,6 +747,11 @@ def joke(action: str, folder: Path, fields: dict | None = None) -> str:
 
     folder = Path(folder).expanduser()
     if action == "new":
+        if fields and fields.get("idea"):   # "ideas.json:3": start from an idea in a matrix
+            import json
+            src, _, k = str(fields.pop("idea")).rpartition(":")
+            picked = json.loads(Path(src).expanduser().read_text(encoding="utf-8"))["ideas"][int(k)]
+            fields = {**{f: picked.get(f) for f in jk.FIELDS}, **fields}
         p = jk.new(folder, **(fields or {}))
         return f"{p}\n" + jk.render(jk.load(p))
     card = jk.load(folder)

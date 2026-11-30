@@ -193,6 +193,7 @@ The redesign ([spec](specs/2026-11-29-reel-engine-redesign.md)): a reel is a JSO
 renders, a few kinds of reel sit on top as small packages, and every draft is measured before anyone watches it.
 
 ```bash
+uv run wonhee ideas "<topic>" --n 24              # ranked joke cards for a topic (paid, about $0.01)
 uv run wonhee joke new post/ --fields '{...}'     # the joke card first; build after the owner's OK
 uv run wonhee voice check "caption"               # the owner's voice rules (docs/production/voice.md)
 uv run wonhee atlas take.mp4                      # cuts, still/busy stretches, face boxes, beats: measured, cached

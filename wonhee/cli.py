@@ -319,7 +319,16 @@ def _cmd_voice(a, settings) -> int:
 
 def _cmd_joke(a, settings) -> int:
     import json
-    print(service.joke(a.action, Path(a.folder), json.loads(a.fields) if a.fields else None))
+    fields = json.loads(a.fields) if a.fields else {}
+    if a.idea:
+        fields["idea"] = a.idea
+    print(service.joke(a.action, Path(a.folder), fields or None))
+    return 0
+
+
+def _cmd_ideas(a, settings) -> int:
+    print(service.ideas(_open(settings), settings, a.topic, n=a.n, top=a.top, out_dir=Path(a.out) if a.out else None,
+                        model=a.model, results=Path(a.results) if a.results else None))
     return 0
 
 
@@ -710,7 +719,14 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("joke", help="the joke card (joke.json) to agree before building: new, check, show")
     s.add_argument("action", choices=["new", "check", "show"]); s.add_argument("folder")
     s.add_argument("--fields", help="new: JSON of the fields already known")
+    s.add_argument("--idea", help="new: start from an idea, ideas.json:N")
     s.set_defaults(fn=_cmd_joke)
+    s = sub.add_parser("ideas", help="idea matrix: many joke cards for a topic, ranked against the voice rules and "
+                                     "past results (paid: about $0.05-0.50)")
+    s.add_argument("topic"); s.add_argument("--n", type=int, default=24); s.add_argument("--top", type=int, default=5)
+    s.add_argument("--out"); s.add_argument("--model", help="OpenRouter model id (default: the configured one)")
+    s.add_argument("--results", help="past posts and results (default docs/postgame/REGISTRY.md)")
+    s.set_defaults(fn=_cmd_ideas)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")
