@@ -231,7 +231,8 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
    faces, beats; words and the vision log later). Library ✓ (`wonhee clip`; seeds: arms-up man, wake-up clip, snap guy,
    the walk pair, the Trndsttr sound). Sprint 2 done; its real post is the twin reel. `drop` now means the first strong
    drop (the full Trndsttr has a louder second one at 9.24 s).
-3. **Get the joke:** joke card step; voice rules file from the correction log; idea matrix and ranking.
+3. **Get the joke:** joke card ✓ (`wonhee joke`); voice rules ✓ (`docs/production/voice.md`, mined from 319 owner
+   messages, `wonhee voice check`). Left: idea matrix and ranking.
 4. **Beyond memes:** F5 walkthrough (screen recording zoom-follow, code highlight) and F6 shill (demo + credit card).
 5. Promote or delete every script under `data/*/tools`; move F1/F4 and the old reel styles onto the timeline.
 

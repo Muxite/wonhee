@@ -308,6 +308,21 @@ def _cmd_clip(a, settings) -> int:
     return 0
 
 
+def _cmd_voice(a, settings) -> int:
+    if a.action == "show":
+        from wonhee.review import voice
+        print(voice.DOC.read_text(encoding="utf-8"))
+    else:
+        print(service.voice_check(a.text.replace("\\n", "\n"), kind=a.kind))
+    return 0
+
+
+def _cmd_joke(a, settings) -> int:
+    import json
+    print(service.joke(a.action, Path(a.folder), json.loads(a.fields) if a.fields else None))
+    return 0
+
+
 def _cmd_check(a, settings) -> int:
     print(service.check(Path(a.file), out_dir=Path(a.out) if a.out else None))
     return 0
@@ -688,6 +703,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--tags", default=""); s.add_argument("--credit"); s.add_argument("--source", help="source URL")
     s.add_argument("--notes", default="")
     s.set_defaults(fn=_cmd_clip)
+    s = sub.add_parser("voice", help="the owner's voice rules: check a caption against them, or show them")
+    s.add_argument("action", choices=["check", "show"]); s.add_argument("text", nargs="?", default="")
+    s.add_argument("--kind", default="", help="the post's kind(s), comma separated, for scoped rules")
+    s.set_defaults(fn=_cmd_voice)
+    s = sub.add_parser("joke", help="the joke card (joke.json) to agree before building: new, check, show")
+    s.add_argument("action", choices=["new", "check", "show"]); s.add_argument("folder")
+    s.add_argument("--fields", help="new: JSON of the fields already known")
+    s.set_defaults(fn=_cmd_joke)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")

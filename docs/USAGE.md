@@ -193,6 +193,8 @@ The redesign ([spec](specs/2026-11-29-reel-engine-redesign.md)): a reel is a JSO
 renders, a few kinds of reel sit on top as small packages, and every draft is measured before anyone watches it.
 
 ```bash
+uv run wonhee joke new post/ --fields '{...}'     # the joke card first; build after the owner's OK
+uv run wonhee voice check "caption"               # the owner's voice rules (docs/production/voice.md)
 uv run wonhee atlas take.mp4                      # cuts, still/busy stretches, face boxes, beats: measured, cached
 uv run wonhee clip search "arms up drop"          # the library; in a spec: "src": "lib:bw_arms_up", "in": "lib:bw_arms_up@anchor-0.12"
 uv run wonhee beats sound.mp3                     # tempo, beats, pre-drop gap, drop (+ a strip picture)
@@ -206,7 +208,7 @@ uv run wonhee watch draft.mp4 --intended "..."    # a stranger's read from a che
 uv run wonhee packet draft.mp4 --watch            # contact sheet at every cut + checks + viewer + reply template
 ```
 
-Order for a new reel: atlas each source (beats for a sound) → spec → `--plan` → draft → `check` → `caption` → `packet` (runs the checks again, adds the sheet and the viewer) → send the draft with the packet.
+Order for a new reel: joke card (OK from the owner) → atlas each source (beats for a sound) → spec → `--plan` → draft → `check` → `caption` → `packet` (runs the checks again, adds the sheet and the viewer) → send the draft with the packet.
 `check` FAIL means fix before sending; trust `watch` for what and why, never for timing. Each command has an MCP
 twin (`beats`, `make_reel`, `loop`, `caption`, `check_reel`, `watch`); see [TOOLS.md](TOOLS.md).
 

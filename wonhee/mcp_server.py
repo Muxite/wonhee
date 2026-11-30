@@ -540,6 +540,31 @@ def clip_search(query: str | None = None, kind: str | None = None) -> str:
 
 @mcp.tool()
 @_guard
+def voice_check(text: str, kind: str = "") -> str:
+    """Check a caption against the owner's voice rules before showing it (docs/production/voice.md; checkable lines
+    by program). Read the whole page with voice_rules before writing captions."""
+    return service.voice_check(text, kind=kind)
+
+
+@mcp.tool()
+@_guard
+def voice_rules() -> str:
+    """The owner's voice rules: every caption-writing step reads these first. Corrections become new lines here."""
+    from wonhee.review import voice
+    return voice.DOC.read_text(encoding="utf-8")
+
+
+@mcp.tool()
+@_guard
+def joke_card(action: str, folder: str, fields: dict | None = None) -> str:
+    """The joke card for a new post, agreed before any build. action: new (writes joke.json; fields fill what is
+    known), check (missing fields, unknown format, a landing time the timeline can't resolve, voice rules on the
+    caption), show (the card for the owner). Build only after the owner's OK."""
+    return service.joke(action, _in_path(folder), fields)
+
+
+@mcp.tool()
+@_guard
 def review_packet(file: str, out: str | None = None, watch: bool = False, intended: str | None = None) -> str:
     """The packet that goes to the owner with a draft: a contact sheet of frames at the timeline's events (each cut,
     caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about

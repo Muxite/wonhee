@@ -700,6 +700,41 @@ def resolve_library(conn, spec):
     return walk(spec)
 
 
+def voice_check(text: str, *, kind: str = "", doc: Path | None = None) -> str:
+    """Check a caption against the voice rules (docs/production/voice.md): the checkable lines, by program. Prints the
+    prose rules too, for whoever writes the next version. kind: the post's kind (trend, subvert, larp ...), so rules
+    scoped to it apply."""
+    from wonhee.review import voice
+
+    rules = voice.load(doc or voice.DOC)
+    fs = voice.lint(text, rules, scopes=tuple(k for k in kind.split(",") if k))
+    if not fs:
+        return f"voice: ok ({len(rules)} checkable rules)"
+    worst = "FAIL" if any(f.level == "fail" for f in fs) else "WARN"
+    return "\n".join([f"voice: {worst}"] + [f"  {f.level.upper()} [{f.rule}] {f.message}" for f in fs])
+
+
+def joke(action: str, folder: Path, fields: dict | None = None) -> str:
+    """The joke card (joke.json in a post folder), written before any build: action "new" writes it (fields fill what
+    is known), "check" says what is missing or off (and runs the caption through the voice rules), "show" prints it
+    for the owner. Build after the owner's OK (set "approved" to the date)."""
+    from wonhee import formats
+    from wonhee.review import joke as jk
+
+    folder = Path(folder).expanduser()
+    if action == "new":
+        p = jk.new(folder, **(fields or {}))
+        return f"{p}\n" + jk.render(jk.load(p))
+    card = jk.load(folder)
+    if action == "show":
+        return jk.render(card)
+    if action != "check":
+        raise ValueError("action: new, check or show")
+    res = jk.check(card, formats.names())
+    worst = "FAIL" if any(lv == "fail" for lv, _, _ in res) else "WARN" if any(lv == "warn" for lv, _, _ in res) else "OK"
+    return "\n".join([f"joke card: {worst}"] + [f"  {lv.upper()} {k}: {m}" for lv, k, m in res])
+
+
 def check(src: Path, *, out_dir: Path | None = None) -> str:
     """Automatic checks on a render (format, black / frozen / silent stretches, loudness, loop seam, text inside
     Instagram's safe zones; reads <stem>.resolved.json and <stem>.slot.json if present). Writes <stem>.check.json.

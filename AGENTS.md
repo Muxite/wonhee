@@ -97,6 +97,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 |---|---|
 | find an existing tool before building one (download/grab a reel, analyse, grade, key, caption, art) | [docs/TOOLS.md](docs/TOOLS.md) |
 | know what a run did, or why it failed | `wonhee show run <id>` / `wonhee chain show <id>`, then [Usage › Debugging](docs/USAGE.md#debugging-a-bad-result) |
+| write a caption or plan a joke for a post | [docs/production/voice.md](docs/production/voice.md) (the owner's corrections; `wonhee voice check`), then a joke card (`wonhee joke new`) the owner OKs before any build. A new correction becomes a line in voice.md |
 | decide what runs where, or how many at once | `docs/production/policies.md` |
 | pick the next thing to build | `docs/VISION.md` › Where it's going, then `docs/DESIGN.md` (rows `approved, not built`) and `docs/production/workers.md` › Build next |
 | decide whether the code or the design is wrong | `docs/PROCESS.md` §2 |
