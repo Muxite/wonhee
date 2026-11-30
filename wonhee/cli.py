@@ -283,6 +283,12 @@ def _cmd_caption(a, settings) -> int:
     return 0
 
 
+def _cmd_packet(a, settings) -> int:
+    print(service.packet(Path(a.file), out_dir=Path(a.out) if a.out else None, watch_too=a.watch,
+                         intended=a.intended))
+    return 0
+
+
 def _cmd_check(a, settings) -> int:
     print(service.check(Path(a.file), out_dir=Path(a.out) if a.out else None))
     return 0
@@ -641,6 +647,12 @@ def _parser() -> argparse.ArgumentParser:
                                      "loudness, loop seam, text in Instagram's safe zones")
     s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.check.json")
     s.set_defaults(fn=_cmd_check)
+    s = sub.add_parser("packet", help="the review packet for a draft: contact sheet at every cut and caption change "
+                                      "plus the loop seam, checks, the viewer's read, a reply template")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.packet.png/.md")
+    s.add_argument("--watch", action="store_true", help="also run the viewer (about $0.001)")
+    s.add_argument("--intended", help="the intended joke, told to the viewer after it answers (runs it if needed)")
+    s.set_defaults(fn=_cmd_packet)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")

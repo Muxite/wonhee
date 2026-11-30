@@ -625,6 +625,61 @@ def check(src: Path, *, out_dir: Path | None = None) -> str:
     return "\n".join(lines + [f"-> {out}"])
 
 
+def packet(src: Path, *, out_dir: Path | None = None, watch_too: bool = False, intended: str | None = None) -> str:
+    """The review packet for a draft: a contact sheet at the timeline's events (every cut, caption on/off, and the
+    loop seam as a last/first pair), the gates, the viewer's read if there is one (or a new one with watch_too, about
+    $0.001), what was not checked, and a reply template. Writes <stem>.packet.png and <stem>.packet.md. Send both with
+    the draft."""
+    import json
+
+    from wonhee.review import gates
+    from wonhee.review import packet as pk
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gs = gates.run_all(src)
+    (out_dir / f"{src.stem}.check.json").write_text(json.dumps(gates.to_json(gs), indent=1, ensure_ascii=False),
+                                                     encoding="utf-8")
+    worst = "fail" if any(g.status == "fail" for g in gs) else "warn" if any(g.status == "warn" for g in gs) else "pass"
+    verdict = " · ".join(f"{st.upper()}: " + ", ".join(g.name for g in gs if g.status == st)
+                         for st in ("fail", "warn") if any(g.status == st for g in gs)) or "PASS: all checks pass"
+    dur = gates.probe(src)["duration"]
+    evs = pk.events(src, dur)
+    sheet = pk.sheet(src, evs, out_dir / f"{src.stem}.packet.png", f"{src.name}  ·  {dur:.2f} s", verdict)
+
+    wj = out_dir / f"{src.stem}.watch.json"
+    if not wj.exists() and src.with_name(f"{src.stem}.watch.json").exists():
+        wj = src.with_name(f"{src.stem}.watch.json")   # a viewer pass already run next to the draft
+    if watch_too or (intended and not wj.exists()):
+        watch(src, intended=intended, out_dir=out_dir)
+        wj = out_dir / f"{src.stem}.watch.json"
+    view = json.loads(wj.read_text()) if wj.exists() else None
+
+    mb = src.stat().st_size / 1e6
+    md = [f"# Review: {src.name}", "", f"- draft: `{src}` ({mb:.1f} MB"
+          + (f", over {pk.MAX_MB:g} MB: send the 540 px draft" if mb > pk.MAX_MB else "") + ")",
+          f"- contact sheet: `{sheet}` ({len(evs)} frames: " + "; ".join(f"{e.t:.2f} s {e.why}" for e in evs) + ")",
+          "", f"## Checks: {worst.upper()}", ""]
+    md += [f"- {g.status.upper()} {g.name}: {g.detail}" for g in gs]
+    md += ["", "## Viewer", ""]
+    if view:
+        md += [f"- {k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+               for k, v in view["answers"].items()]
+        md.append(f"- ({view['model']}; its timings are pointers, the sheet's are measured)")
+    else:
+        md.append("- not run (`wonhee watch` or `--watch`, about $0.001)")
+    md += ["", "## Not checked", "",
+           "- whether the joke is funny, and whether the caption wording is in your voice",
+           "- sound by ear: mix balance and whether cuts sit on the beat (the beat map measures, nobody listened)",
+           "- how it looks under the real Instagram UI on a phone", "", "## Reply", "", pk.REPLY, ""]
+    out = out_dir / f"{src.stem}.packet.md"
+    out.write_text("\n".join(md), encoding="utf-8")
+    return (f"packet {src.name}: {verdict}\n  {len(evs)} frames at timeline events"
+            + ("" if src.with_name(src.stem + ".resolved.json").exists() else " (no timeline log: one a second)")
+            + f"\n  viewer: {'included' if view else 'not run'}\n-> {sheet}\n-> {out}")
+
+
 def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:
     """Find where a take loops best: the in-point of a `length` s window whose last frame looks like its first, with
     the picture still around both ends. Measured on pixels, no model."""

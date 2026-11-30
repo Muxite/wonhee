@@ -495,6 +495,15 @@ def check_reel(file: str, out: str | None = None) -> str:
 
 @mcp.tool()
 @_guard
+def review_packet(file: str, out: str | None = None, watch: bool = False, intended: str | None = None) -> str:
+    """The packet that goes to the owner with a draft: a contact sheet of frames at the timeline's events (each cut,
+    caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about
+    $0.001), what nobody checked, and a reply template. Writes <stem>.packet.png and .md; send both with the draft."""
+    return service.packet(_in_path(file), out_dir=_out_path(out) if out else None, watch_too=watch, intended=intended)
+
+
+@mcp.tool()
+@_guard
 def loop(file: str, length: float, earliest: float = 0.0, latest: float | None = None) -> str:
     """Find the in-point of a `length` s window of a take whose last frame matches its first and is still around both
     ends, so the Reels restart is invisible (pixels only, $0). Use it for POV-over-one-take reels and looping faces."""

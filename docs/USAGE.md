@@ -201,9 +201,10 @@ uv run wonhee loop take.mp4 --length 12           # in-point where the end frame
 uv run wonhee caption draft.mp4 --text "..." --preview   # where the native IG caption goes, Classic or Modern
 uv run wonhee check draft.mp4                     # format, black, frozen, silence, loudness, loop seam, safe zones
 uv run wonhee watch draft.mp4 --intended "..."    # a stranger's read from a cheap vision model (~$0.001)
+uv run wonhee packet draft.mp4 --watch            # contact sheet at every cut + checks + viewer + reply template
 ```
 
-Order for a new reel: beats (if there is a sound) → spec → `--plan` → draft → `check` → `caption` → `watch` → send.
+Order for a new reel: beats (if there is a sound) → spec → `--plan` → draft → `check` → `caption` → `packet` (runs the checks again, adds the sheet and the viewer) → send the draft with the packet.
 `check` FAIL means fix before sending; trust `watch` for what and why, never for timing. Each command has an MCP
 twin (`beats`, `make_reel`, `loop`, `caption`, `check_reel`, `watch`); see [TOOLS.md](TOOLS.md).
 

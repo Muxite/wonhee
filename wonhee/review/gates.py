@@ -54,8 +54,8 @@ def probe(path: Path) -> dict:
 
 
 def gate_format(p: dict) -> Gate:
-    bad = []
-    if (p["w"], p["h"]) != (REELS["w"], REELS["h"]):
+    bad, draft = [], (p["w"], p["h"]) == (REELS["w"] // 2, REELS["h"] // 2)
+    if (p["w"], p["h"]) != (REELS["w"], REELS["h"]) and not draft:
         bad.append(f"{p['w']}x{p['h']} (want 1080x1920)")
     if p["fps"] and p["fps"] > REELS["fps_max"]:
         bad.append(f"{p['fps']} fps")
@@ -63,8 +63,10 @@ def gate_format(p: dict) -> Gate:
         bad.append(f"{p['duration']:.1f} s long")
     if p["vcodec"] not in REELS["codecs"]:
         bad.append(f"codec {p['vcodec']}")
-    return Gate("format", "fail" if bad else "pass", "; ".join(bad) or
-                f"{p['w']}x{p['h']}, {p['fps']} fps, {p['duration']:.2f} s, {p['vcodec']}", p)
+    ok = f"{p['w']}x{p['h']}, {p['fps']} fps, {p['duration']:.2f} s, {p['vcodec']}"
+    if draft and not bad:   # the 540 px draft is the review size; only the final has to be 1080
+        return Gate("format", "warn", ok + " (draft size: render --final before posting)", p)
+    return Gate("format", "fail" if bad else "pass", "; ".join(bad) or ok, p)
 
 
 def gate_content(path: Path, p: dict) -> list[Gate]:

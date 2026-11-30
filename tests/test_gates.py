@@ -36,3 +36,9 @@ def test_check_service_writes_json(tmp_path):
     v = _make(tmp_path / "c.mp4", "null")
     msg = service.check(v)
     assert msg.startswith("check c.mp4") and (tmp_path / "c.check.json").exists()
+
+
+def test_half_size_draft_warns_instead_of_failing(tmp_path):
+    v = _make(tmp_path / "h.mp4", "null", size="540x960")
+    g = {x.name: x for x in gates.run_all(v)}["format"]
+    assert g.status == "warn" and "--final" in g.detail
