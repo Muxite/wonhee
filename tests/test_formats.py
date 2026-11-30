@@ -128,3 +128,9 @@ def test_audio_track_without_sound_names_the_file(tmp_path):
                    check=True)
     with pytest.raises(ValueError, match="no audio stream"):
         edl.render({"duration": 1.0, "audio": [{"src": str(silent)}]}, tmp_path / "o.mp4")
+
+
+def test_plan_resolves_without_rendering(tiny_video, tmp_path):
+    r = edl.render({"duration": 0.5, "video": [{"src": str(tiny_video), "at": 0, "until": 0.5}]},
+                   tmp_path / "p.mp4", plan=True)
+    assert "filter_complex" in r["ffmpeg"] and not (tmp_path / "p.mp4").exists()

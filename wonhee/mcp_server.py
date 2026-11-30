@@ -466,18 +466,31 @@ def filter_calibrate(photos: list[str], n: int = 40, engine: str = "local") -> s
 
 @mcp.tool()
 @_guard
-def make_reel(format: str, spec: str | None = None, out: str | None = None, final: bool = False) -> str:
+def make_reel(format: str, spec: str | None = None, out: str | None = None, final: bool = False,
+              plan: bool = False) -> str:
     """Build a reel of one kind (a format under wonhee/formats) from a short spec. format "list" names the kinds; a
     format with no spec returns its README (the joke shape it serves and its keys). spec is a JSON object as a string,
-    or a path to a JSON file. Renders a 540 px draft unless final. Writes the timeline JSON it rendered beside the mp4."""
+    or a path to a JSON file. Renders a 540 px draft unless final. Writes the timeline JSON it rendered beside the mp4.
+    format "timeline" renders a raw timeline spec; with plan, it only resolves times and returns the ffmpeg command."""
     import json as _json
     if spec and spec.lstrip().startswith("{"):
         sp = _json.loads(spec)
         dest = _out_path(out) if out else None
         if dest is None:
             raise ValueError("out (a folder under the wonhee data home) is required with an inline spec")
-        return service.make(format, sp, out_dir=dest, final=final)
-    return service.make(format, _in_path(spec) if spec else None, out_dir=_out_path(out) if out else None, final=final)
+        return service.make(format, sp, out_dir=dest, final=final, plan=plan)
+    return service.make(format, _in_path(spec) if spec else None, out_dir=_out_path(out) if out else None, final=final,
+                        plan=plan)
+
+
+@mcp.tool()
+@_guard
+def check_reel(file: str, out: str | None = None) -> str:
+    """Automatic checks on a rendered reel ($0, measured): 1080x1920 / fps / length / codec; black (a black last frame
+    flashes at the loop point), frozen and silent stretches; loudness and true peak; the loop seam (last frame vs
+    first); burned text and a planned native caption inside Instagram's safe zones. Run on every draft before sending
+    it to the owner; fix anything marked FAIL."""
+    return service.check(_in_path(file), out_dir=_out_path(out) if out else None)
 
 
 @mcp.tool()

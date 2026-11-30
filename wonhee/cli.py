@@ -272,7 +272,7 @@ def _cmd_audio(a, settings) -> int:
 
 def _cmd_make(a, settings) -> int:
     print(service.make(a.format, Path(a.spec) if a.spec else None, out_dir=Path(a.out) if a.out else None,
-                       final=a.final))
+                       final=a.final, plan=a.plan))
     return 0
 
 
@@ -280,6 +280,11 @@ def _cmd_caption(a, settings) -> int:
     print(service.caption(Path(a.file), a.text.replace("\\n", "\n"), style=a.style, mode=a.mode, at=a.at, start=a.start, end=a.end,
                           out_dir=Path(a.out) if a.out else None, preview=a.preview,
                           models_dir=settings.home / "models"))
+    return 0
+
+
+def _cmd_check(a, settings) -> int:
+    print(service.check(Path(a.file), out_dir=Path(a.out) if a.out else None))
     return 0
 
 
@@ -609,6 +614,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("spec", nargs="?", help="the spec JSON file (omit to read the kind's README)")
     s.add_argument("--out", help="output folder (default: <spec folder>/<kind>-out)")
     s.add_argument("--final", action="store_true", help="full 1080x1920 render instead of the draft")
+    s.add_argument("--plan", action="store_true", help="timeline only: print resolved times and the ffmpeg command, "
+                                                       "render nothing")
     s.set_defaults(fn=_cmd_make)
     s = sub.add_parser("caption", help="plan a native Instagram caption: text, Classic/Modern, label mode for the "
                                        "background, and where it goes; writes <stem>.slot.json and .slot.png")
@@ -630,6 +637,10 @@ def _parser() -> argparse.ArgumentParser:
                    help="seconds treated as the song, e.g. to skip a screen recording's end screen")
     s.add_argument("--bpm", type=float, help="known tempo (short clips: take it from the parent track)")
     s.set_defaults(fn=_cmd_beats)
+    s = sub.add_parser("check", help="automatic checks on a render: format, black/frozen/silent stretches, "
+                                     "loudness, loop seam, text in Instagram's safe zones")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.check.json")
+    s.set_defaults(fn=_cmd_check)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")

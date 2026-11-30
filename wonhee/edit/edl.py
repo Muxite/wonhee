@@ -149,8 +149,10 @@ def _has_audio(path: str) -> bool:
     return bool(out)
 
 
-def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = False, base: Path | None = None) -> dict:
-    """Render a spec to `out`. Returns the resolved spec (numbers only), also written to <out>.resolved.json."""
+def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = False, base: Path | None = None,
+           plan: bool = False) -> dict:
+    """Render a spec to `out`. Returns the resolved spec (numbers only), also written to <out>.resolved.json.
+    plan: resolve every time and build the ffmpeg command, but render and write nothing (catches "beat:5 vs 4")."""
     from wonhee.edit import igtext
 
     base = Path(base) if base else Path(".")
@@ -286,6 +288,10 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
     cmd += ["-t", f"{dur:.4f}", "-r", str(fps), "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-crf", "28" if draft else "18", "-preset", "veryfast" if draft else "medium", "-movflags", "+faststart",
             str(out)]
+    if plan:
+        import shlex
+        resolved["ffmpeg"] = shlex.join(cmd)
+        return resolved
     p = subprocess.run(cmd, capture_output=True, text=True, env=clean_env())
     if p.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {p.stderr.strip()[-1500:]}")

@@ -578,7 +578,8 @@ def _db(x) -> str:
     return "-" if x is None else f"{x:.0f}"
 
 
-def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False) -> str:
+def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False,
+         plan: bool = False) -> str:
     """Build a reel of one kind (wonhee/formats/<fmt>) from a short spec; `fmt` "list" names the kinds, and a format
     with no spec returns its README (joke shape and keys). `fmt` "timeline" renders a raw timeline spec (edit/edl.py)."""
     import json
@@ -599,9 +600,29 @@ def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = No
 
         out_dir.mkdir(parents=True, exist_ok=True)
         out = out_dir / ("timeline.mp4" if final else "timeline.draft.mp4")
-        r = edl.render(spec, out, draft=not final, silent_copy=bool(spec.get("silent_copy")), base=base)
+        r = edl.render(spec, out, draft=not final, silent_copy=bool(spec.get("silent_copy")), base=base, plan=plan)
+        if plan:   # a dry run: the resolved times and the command, nothing rendered
+            return json.dumps(r, indent=1, ensure_ascii=False)
         return f"{out} ({r['duration']:.2f} s)"
     return formats.run(fmt, spec, out_dir, draft=not final)
+
+
+def check(src: Path, *, out_dir: Path | None = None) -> str:
+    """Automatic checks on a render (format, black / frozen / silent stretches, loudness, loop seam, text inside
+    Instagram's safe zones; reads <stem>.resolved.json and <stem>.slot.json if present). Writes <stem>.check.json.
+    Run it on every draft before it goes to the owner; "fail" means fix before sending."""
+    import json
+
+    from wonhee.review import gates
+
+    src = Path(src).expanduser()
+    gs = gates.run_all(src)
+    out = (Path(out_dir) if out_dir else src.parent) / f"{src.stem}.check.json"
+    out.write_text(json.dumps(gates.to_json(gs), indent=1, ensure_ascii=False), encoding="utf-8")
+    mark = {"pass": "ok  ", "warn": "WARN", "fail": "FAIL"}
+    worst = "fail" if any(g.status == "fail" for g in gs) else "warn" if any(g.status == "warn" for g in gs) else "pass"
+    lines = [f"check {src.name}: {worst.upper()}"] + [f"  {mark[g.status]} {g.name}: {g.detail}" for g in gs]
+    return "\n".join(lines + [f"-> {out}"])
 
 
 def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:

@@ -1,0 +1,23 @@
+# Third-party code and ideas
+
+Code copied or ported into wonhee from other projects, with the licence that allows it. Ideas we only mimicked are
+listed too, so the source is findable. Study clones live outside the repo in `~/projects/wonhee-refs/` (2026-11-30).
+
+| wonhee file | from | what | licence |
+|---|---|---|---|
+| `wonhee/review/gates.py` | [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) `scripts/_common/probe.py` (CONTENT_* thresholds, one-pass black/freeze/silence), `scripts/loop.py` (`_measure_seam`), `scripts/_platforms.py` (Reels safe insets) | thresholds and measuring method, re-written | MIT, Copyright (c) 2026 kajisho5 |
+
+## MIT licence text (applies to the rows marked MIT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
