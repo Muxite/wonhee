@@ -50,7 +50,7 @@ def timeline(spec: dict, out_dir: Path) -> dict:
         audio = [{"src": spec["sound"], "at": 0, "slices": slices}]
         video_until, drop, x_at, p_len = dur, None, dur, 0.0
     else:
-        drop = bm.drops[0][0] if bm.drops else None
+        drop = bm.main_drop
         if drop is None:
             raise ValueError("payoff variant needs a measured drop in the sound")
         start = units[0][0]

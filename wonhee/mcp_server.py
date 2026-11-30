@@ -473,14 +473,22 @@ def make_reel(format: str, spec: str | None = None, out: str | None = None, fina
     or a path to a JSON file. Renders a 540 px draft unless final. Writes the timeline JSON it rendered beside the mp4.
     format "timeline" renders a raw timeline spec; with plan, it only resolves times and returns the ffmpeg command."""
     import json as _json
+    conn, _s = _open()
+    try:
+        return _make(format, spec, out, final, plan, conn, _json)
+    finally:
+        conn.close()
+
+
+def _make(format, spec, out, final, plan, conn, _json):
     if spec and spec.lstrip().startswith("{"):
         sp = _json.loads(spec)
         dest = _out_path(out) if out else None
         if dest is None:
             raise ValueError("out (a folder under the wonhee data home) is required with an inline spec")
-        return service.make(format, sp, out_dir=dest, final=final, plan=plan)
+        return service.make(format, sp, out_dir=dest, final=final, plan=plan, conn=conn)
     return service.make(format, _in_path(spec) if spec else None, out_dir=_out_path(out) if out else None, final=final,
-                        plan=plan)
+                        plan=plan, conn=conn)
 
 
 @mcp.tool()
@@ -502,6 +510,32 @@ def atlas(file: str, out: str | None = None, faces: bool = True, force: bool = F
     s = get_settings()
     return service.atlas(_in_path(file), cache_dir=s.home / "atlas", models_dir=s.home / "models" if faces else None,
                          out_dir=_out_path(out) if out else None, force=force)
+
+
+@mcp.tool()
+@_guard
+def clip_add(file: str, name: str, kind: str, anchor: str | None = None, audio: str = "keep", tags: str = "",
+             credit: str | None = None, source_url: str | None = None, notes: str = "") -> str:
+    """Put a reel part in the library (kind: meme, sound, reaction, broll, own) with the moment that matters. anchor:
+    "drop" or "cut" (measured), seconds, or "name=seconds". Timelines then use "lib:<name>" as a src and
+    "lib:<name>@anchor-0.5" as a time. Third-party media stays in data/, never in git."""
+    conn, s = _open()
+    try:
+        return service.clip_add(conn, s.home, _in_path(file), name=name, kind=kind, anchor=anchor, audio=audio,
+                                tags=tags, credit=credit, source_url=source_url, notes=notes)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
+def clip_search(query: str | None = None, kind: str | None = None) -> str:
+    """List the reel library, or search it by words (name, tags, notes, anchor). Each part shows its anchor."""
+    conn, _s = _open()
+    try:
+        return service.clip_find(conn, query, kind=kind)
+    finally:
+        conn.close()
 
 
 @mcp.tool()

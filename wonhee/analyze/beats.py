@@ -42,6 +42,19 @@ class BeatMap:
         return [(a, b) for a, b in self.gaps if a > self.body[0] + 0.01 and b < self.body[1] - 0.01]
 
     @property
+    def strong_drops(self) -> list[float]:
+        """Drops scoring at least half the best, in time order. The first is the drop a meme lands on: ranking by score
+        alone picked a louder second drop on the Trndsttr reference (9.24 s, where the trend hits 4.66 s), 2026-11-30."""
+        if not self.drops:
+            return []
+        best = max(sc for _, sc in self.drops)
+        return sorted(t for t, sc in self.drops if sc >= 0.5 * best)
+
+    @property
+    def main_drop(self) -> float | None:
+        return self.strong_drops[0] if self.drops else None
+
+    @property
     def period(self) -> float | None:
         return float(np.median(np.diff(self.beats))) if len(self.beats) > 1 else None
 

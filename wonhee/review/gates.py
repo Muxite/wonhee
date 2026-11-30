@@ -88,7 +88,11 @@ def gate_content(path: Path, p: dict) -> list[Gate]:
     silences = list(zip(ss, se + [p["duration"]] * (len(ss) - len(se))))
     dur = p["duration"]
     out = []
-    tail_black = any(b >= dur - 0.15 for _, b in blacks)
+    # blackdetect needs MIN_SPAN of black; a fade-out that ends on a single black frame still flashes at the loop,
+    # so the last frame is measured on its own (seen 2026-11-30: a meme clip's fade-out, 0.05 s, passed blackdetect)
+    last = _gray(path, dur - 0.2, 0.3)
+    last_dark = bool(len(last)) and float(last[-1].mean()) < BLACK_PIX_TH * 255
+    tail_black = last_dark or any(b >= dur - 0.15 for _, b in blacks)
     out.append(Gate("black", "fail" if tail_black or any(a <= 0.05 for a, _ in blacks) else
                     "warn" if blacks else "pass",
                     ("black at the end: the loop point will flash black (hold the last frame instead)" if tail_black

@@ -272,7 +272,7 @@ def _cmd_audio(a, settings) -> int:
 
 def _cmd_make(a, settings) -> int:
     print(service.make(a.format, Path(a.spec) if a.spec else None, out_dir=Path(a.out) if a.out else None,
-                       final=a.final, plan=a.plan))
+                       final=a.final, plan=a.plan, conn=_open(settings)))
     return 0
 
 
@@ -293,6 +293,18 @@ def _cmd_atlas(a, settings) -> int:
     print(service.atlas(Path(a.file), cache_dir=settings.home / "atlas",
                         models_dir=None if a.no_faces else settings.home / "models",
                         out_dir=Path(a.out) if a.out else None, force=a.force))
+    return 0
+
+
+def _cmd_clip(a, settings) -> int:
+    conn = _open(settings)
+    if a.action == "add":
+        if not (a.file and a.name and a.kind):
+            raise SystemExit("clip add needs FILE --name NAME --kind KIND")
+        print(service.clip_add(conn, settings.home, Path(a.file), name=a.name, kind=a.kind, anchor=a.anchor,
+                               audio=a.audio, tags=a.tags, credit=a.credit, source_url=a.source, notes=a.notes))
+    else:
+        print(service.clip_find(conn, a.file if a.action == "search" else None, kind=a.kind))
     return 0
 
 
@@ -666,6 +678,16 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--no-faces", action="store_true", help="skip face tracking (faster)")
     s.add_argument("--force", action="store_true", help="measure again even if cached")
     s.set_defaults(fn=_cmd_atlas)
+    s = sub.add_parser("clip", help="the reel library: memes, sounds, reactions and b-roll with the moment that "
+                                    "matters (add, list, search)")
+    s.add_argument("action", choices=["add", "list", "search"])
+    s.add_argument("file", nargs="?", help="add: the file; search: the words")
+    s.add_argument("--name"); s.add_argument("--kind", choices=["meme", "sound", "reaction", "broll", "own"])
+    s.add_argument("--anchor", help="drop | cut (measured) | seconds | name=seconds")
+    s.add_argument("--audio", default="keep", choices=["keep", "replace", "mute"])
+    s.add_argument("--tags", default=""); s.add_argument("--credit"); s.add_argument("--source", help="source URL")
+    s.add_argument("--notes", default="")
+    s.set_defaults(fn=_cmd_clip)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")

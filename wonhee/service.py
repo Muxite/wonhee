@@ -579,7 +579,7 @@ def _db(x) -> str:
 
 
 def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False,
-         plan: bool = False) -> str:
+         plan: bool = False, conn=None) -> str:
     """Build a reel of one kind (wonhee/formats/<fmt>) from a short spec; `fmt` "list" names the kinds, and a format
     with no spec returns its README (joke shape and keys). `fmt` "timeline" renders a raw timeline spec (edit/edl.py)."""
     import json
@@ -594,6 +594,8 @@ def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = No
     if isinstance(spec, (str, Path)):
         base = Path(spec).expanduser().parent
         spec = json.loads(Path(spec).expanduser().read_text(encoding="utf-8"))
+    if conn is not None and "lib:" in json.dumps(spec):   # library parts by name ("lib:bw_man@anchor")
+        spec = resolve_library(conn, spec)
     out_dir = Path(out_dir) if out_dir else (base or Path.cwd()) / f"{fmt}-out"
     if fmt == "timeline":   # a raw timeline spec: one-off layouts that are not a reel kind (yet)
         from wonhee.edit import edl
@@ -605,6 +607,97 @@ def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = No
             return json.dumps(r, indent=1, ensure_ascii=False)
         return f"{out} ({r['duration']:.2f} s)"
     return formats.run(fmt, spec, out_dir, draft=not final)
+
+
+def clip_add(conn, home: Path, src: Path, *, name: str, kind: str, anchor: str | None = None, audio: str = "keep",
+             tags: str = "", credit: str | None = None, source_url: str | None = None, notes: str = "") -> str:
+    """Put a reel part (meme, sound, reaction, b-roll, own footage) in the library under data/library/<kind>/ with the
+    moment that matters. anchor: "drop" or "cut" (measured with the atlas), a time ("0.12"), or a named time
+    ("snap=9.9"). Timelines then use "lib:<name>" as a src and "lib:<name>@anchor-0.5" as a time."""
+    import json
+    import shutil
+
+    from wonhee.analyze import atlas as at
+    from wonhee.db.repo import library
+    from wonhee.media import sha256_file
+
+    src = Path(src).expanduser()
+    a, _ = at.cached(src, home / "atlas")
+    a_name, a_t = None, None
+    if anchor:
+        a_name, _, val = anchor.partition("=")
+        if val:
+            a_t = float(val)
+        elif anchor == "drop":
+            a_t = (a.get("audio") or {}).get("drop")
+            if a_t is None:
+                raise ValueError(f"{src.name}: no drop measured (no audio, or no drop found); give a time instead")
+        elif anchor == "cut":
+            cs = (a.get("video") or {}).get("cuts") or []
+            if not cs:
+                raise ValueError(f"{src.name}: no cut measured; give a time instead")
+            a_t = cs[0]
+        else:
+            try:
+                a_name, a_t = "anchor", float(anchor)
+            except ValueError:
+                raise ValueError(f"anchor {anchor!r}: use drop, cut, a time, or name=time") from None
+    dest = home / "library" / kind / f"{name}{src.suffix.lower()}"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.resolve() != dest.resolve():
+        shutil.copy2(src, dest)
+    library.put(conn, {"name": name, "kind": kind, "path": str(dest), "sha256": sha256_file(dest),
+                       "duration": a["duration"], "anchor_name": a_name, "anchor_t": a_t, "audio_role": audio,
+                       "tags": tags, "credit": credit, "source_url": source_url, "notes": notes,
+                       "atlas_json": json.dumps(a)})
+    where = f", {a_name} at {a_t:.3f} s" if a_t is not None else ""
+    return f"library: {name} ({kind}, {a['duration']:.2f} s{where}, audio {audio}) -> {dest}"
+
+
+def clip_find(conn, query: str | None = None, *, kind: str | None = None) -> str:
+    """List the library, or search it by words (name, tags, notes, anchor)."""
+    from wonhee.db.repo import library
+
+    rows = [(None, c) for c in library.all_(conn, kind)] if not query else library.search(conn, query, kind)
+    if not rows:
+        return "library: nothing" + (f" matches {query!r}" if query else " yet (wonhee clip add)")
+    out = []
+    for score, c in rows:
+        anc = f" · {c['anchor_name']} {c['anchor_t']:.2f} s" if c["anchor_t"] is not None else ""
+        out.append(f"{c['name']:<18} {c['kind']:<8} {c['duration'] or 0:5.2f} s{anc} · audio {c['audio_role']}"
+                   + (f" · {c['tags']}" if c["tags"] else "") + (f" · credit {c['credit']}" if c["credit"] else "")
+                   + (f"  ({score:.2f})" if score is not None else ""))
+    return "\n".join(out)
+
+
+def resolve_library(conn, spec):
+    """Replace "lib:<name>" with the file's path and "lib:<name>@anchor[+-x]" with the anchor time (in the file's own
+    seconds), anywhere in a spec. Unknown names fail with the name."""
+    import re
+
+    from wonhee.db.repo import library
+
+    pat = re.compile(r"^lib:([\w.-]+)(?:@anchor([+-][0-9.]+)?)?$")
+
+    def walk(x):
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [walk(v) for v in x]
+        if isinstance(x, str) and x.startswith("lib:"):
+            m = pat.match(x)
+            if not m:
+                raise ValueError(f"{x!r}: write lib:<name> or lib:<name>@anchor-0.5")
+            c = library.get(conn, m.group(1))
+            if c is None:
+                raise ValueError(f"{x!r}: no library part named {m.group(1)!r} (wonhee clip list)")
+            if "@anchor" not in x:
+                return c["path"]
+            if c["anchor_t"] is None:
+                raise ValueError(f"{x!r}: {m.group(1)} has no anchor")
+            return round(c["anchor_t"] + float(m.group(2) or 0), 4)
+        return x
+    return walk(spec)
 
 
 def check(src: Path, *, out_dir: Path | None = None) -> str:
@@ -844,7 +937,8 @@ def beats(src: Path, *, out_dir: Path | None = None, window: tuple[float, float]
              "beats: " + " ".join(f"{t:.2f}" for t in bm.beats[:24]) + (" ..." if len(bm.beats) > 24 else ""),
              "gaps: " + (", ".join(f"{a:.2f}-{b:.2f}" for a, b in bm.gaps) or "none"),
              "drop candidates (best first, check them on the strip): "
-             + (", ".join(f"{t:.2f} ({sc:.2f})" for t, sc in bm.drops) or "none"),
+             + (", ".join(f"{t:.2f} ({sc:.2f})" for t, sc in bm.drops) or "none")
+             + (f"; the drop (first strong one): {bm.main_drop:.2f}" if bm.drops else ""),
              "for speech, cut on whisper word times instead; the tempo of speech means nothing",
              f"-> {js}", f"-> {png}"]
     return "\n".join(lines)

@@ -194,6 +194,7 @@ renders, a few kinds of reel sit on top as small packages, and every draft is me
 
 ```bash
 uv run wonhee atlas take.mp4                      # cuts, still/busy stretches, face boxes, beats: measured, cached
+uv run wonhee clip search "arms up drop"          # the library; in a spec: "src": "lib:bw_arms_up", "in": "lib:bw_arms_up@anchor-0.12"
 uv run wonhee beats sound.mp3                     # tempo, beats, pre-drop gap, drop (+ a strip picture)
 uv run wonhee make list                           # kinds of reel: switch_cut, list_loop
 uv run wonhee make list_loop spec.json            # 540 px draft; --final for 1080; missing footage = placeholder cards

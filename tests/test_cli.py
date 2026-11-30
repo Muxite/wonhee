@@ -237,6 +237,8 @@ def test_mcp_server_tools_and_call(settings):
                      "check_reel": {"file", "out"},
                      "review_packet": {"file", "out", "watch", "intended"},
                      "atlas": {"file", "out", "faces", "force"},
+                     "clip_add": {"file", "name", "kind", "anchor", "audio", "tags", "credit", "source_url", "notes"},
+                     "clip_search": {"query", "kind"},
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out"},
                      "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k"}, "workers": set(),
                      "filter_make": {"description", "photos", "name", "start", "rounds", "engine"},

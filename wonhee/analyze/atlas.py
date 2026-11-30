@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = 1
+VERSION = 2   # 2: drop is the first strong drop, not the loudest
 FPS = 10.0
 CUT_MIN, CUT_K, CUT_WIN = 0.10, 4.0, 1.0      # a cut: change >= 0.10 and >= 4x the median within +-1 s
 SPAN = 1.5                                     # length of the stillest / busiest stretches reported
@@ -79,7 +79,8 @@ def measure(src: Path, models_dir: Path | None = None) -> dict:
         bm = analyze_beats(src)
         a["audio"] = {"bpm": round(bm.bpm, 1) if bm.bpm else None, "beats": [round(b, 3) for b in bm.beats],
                       "gaps": [[round(x, 3), round(y, 3)] for x, y in bm.inner_gaps],
-                      "drop": round(bm.drops[0][0], 3) if bm.drops else None, "body": [round(x, 3) for x in bm.body]}
+                      "drop": round(bm.main_drop, 3) if bm.drops else None,
+                      "drops": [round(t, 3) for t in bm.strong_drops], "body": [round(x, 3) for x in bm.body]}
     return a
 
 

@@ -7,7 +7,7 @@ these specs; this module only plays them. Design: docs/specs/2026-11-29-reel-eng
 Spec (JSON), all times in seconds or event references, resolved against `clock` (a sound whose beats are measured):
 
     {"canvas": [1080, 1920], "fps": 30, "bg": "#111b1e", "duration": "beat:9", "loudness": {"lufs": -9, "tp": -1},  # loudness: searched soft-clip master
-     "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop, drop:K, gap:N.start/.end
+     "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop (the first strong one), drop:K (in time order), gap:N.start/.end
      "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,
                 "fit": "cover", "box": [0, 700, 1080, 962], "crop": [x, y, w, h], "audio": "keep", "gain_db": 0,
                 "loop": false}],
@@ -118,11 +118,11 @@ def resolve(ref, clock: str | None = None, duration: float | None = None) -> flo
         if not 1 <= i <= len(bm.beats):
             raise ValueError(f"beat {i} out of range (the clock has {len(bm.beats)} beats)")
         return bm.beats[i - 1] + off
-    if name == "drop":
+    if name == "drop":   # drop = drop:1 = the first strong drop; drop:K counts strong drops in time order
         k = int(arg or 1)
-        if len(bm.drops) < k:
+        if len(bm.strong_drops) < k:
             raise ValueError(f"no drop {k} found in {clock}")
-        return bm.drops[k - 1][0] + off
+        return bm.strong_drops[k - 1] + off
     if name == "gap":
         k = int(arg or 1)
         gaps = bm.inner_gaps  # gaps inside the song, not the lead-in silence or an end screen

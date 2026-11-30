@@ -42,3 +42,8 @@ def test_half_size_draft_warns_instead_of_failing(tmp_path):
     v = _make(tmp_path / "h.mp4", "null", size="540x960")
     g = {x.name: x for x in gates.run_all(v)}["format"]
     assert g.status == "warn" and "--final" in g.detail
+
+
+def test_single_black_last_frames_fail_even_under_blackdetect_minimum(tmp_path):
+    v = _make(tmp_path / "f.mp4", "drawbox=c=black:t=fill:enable='gte(t,1.95)'")
+    assert {x.name: x for x in gates.run_all(v)}["black"].status == "fail"

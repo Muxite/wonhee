@@ -52,3 +52,16 @@ def test_strip_png(tmp_path):
     out = strip_png(analyze_beats(y=y), y, tmp_path / "s.png")
     from PIL import Image
     assert Image.open(out).size == (1800, 360)
+
+
+def test_main_drop_is_the_first_strong_one_not_the_loudest():
+    from wonhee.analyze.beats import BeatMap
+    bm = BeatMap(duration=12, bpm=130, drops=[(9.24, 1.98), (9.06, 1.37), (4.66, 1.2), (2.0, 0.4)])
+    assert bm.main_drop == 4.66 and bm.strong_drops == [4.66, 9.06, 9.24]   # 2.0 is under half the best
+
+
+def test_trndsttr_like_two_drops_resolve_to_the_first(tmp_path):
+    y1 = _track(dur=9.0, gap=(4.0, 4.5))
+    y2 = _track(dur=6.0, gap=(2.5, 3.0), seed=1) * 1.6           # a later, louder second drop at 9 + 3.0 = 12.0
+    bm = analyze_beats(y=np.concatenate([y1, y2]))
+    assert bm.main_drop == pytest.approx(4.5, abs=0.12), bm.drops
