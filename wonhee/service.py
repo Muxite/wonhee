@@ -710,7 +710,17 @@ def caption(src: Path, text: str, *, style: str | None = None, mode: str | None 
             subject = [mk.subject(np.ascontiguousarray(f[..., ::-1]), models_dir, "person", 0.0) for f in frames]
         except Exception as e:  # noqa: BLE001 - a missing model must not stop a caption plan
             print(f"(person mask unavailable: {e})")
-    slot = igtext.plan_slot(frames, text, style=style, mode=mode, at=at, start=start, end=end, subject=subject)
+    faces = None
+    if models_dir is not None and not is_image:
+        try:  # face boxes across the whole span (5 fps), scaled to the 1080 px planning frame
+            from wonhee.analyze import faces as fz
+            found, (fw, _) = fz.track(src, models_dir, fps=5.0, start=start, end=end)
+            k = 1080 / fw
+            faces = [tuple(int(v * k) for v in f.box) for f in found]
+        except Exception as e:  # noqa: BLE001
+            print(f"(face tracking unavailable: {e})")
+    slot = igtext.plan_slot(frames, text, style=style, mode=mode, at=at, start=start, end=end, subject=subject,
+                            faces=faces)
     js = out_dir / f"{src.stem}.slot.json"
     write_atomic_bytes(js, json.dumps(slot.to_dict(), indent=1).encode())
     png = out_dir / f"{src.stem}.slot.png"

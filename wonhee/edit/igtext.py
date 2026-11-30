@@ -232,12 +232,16 @@ def find_band(frames: list[np.ndarray], min_frac: float = 0.06) -> tuple[int, in
 
 def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mode: str | None = None,
               at: str = "auto", start: float = 0.0, end: float | None = None,
-              subject: list[np.ndarray] | None = None) -> Slot:
+              subject: list[np.ndarray] | None = None,
+              faces: list[tuple[int, int, int, int]] | None = None) -> Slot:
     """Choose where the caption goes over these sample frames (RGB arrays, same size) and how it should look.
 
     Score per place (lower is better) = 3 x share of the block over the subject (person masks, 0..1, one per frame,
     optional) + edge density + 2 x motion under the block + a small bias toward the usual places. A caption over the
     subject's face is the first thing a viewer notices, so covering the subject costs the most.
+    faces: face boxes (x0, y0, x1, y1, frame px) sampled across the caption's whole span; the worst moment counts
+    (6 x the largest share of the block any face covers), so a face that passes through the slot for a second rules it
+    out even if the stills missed it.
     """
     h, w = frames[0].shape[:2]
     style = style or choose_style(text)
@@ -267,8 +271,11 @@ def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mod
         # a band is flat pixels, so nothing is under it; saliency masks bleed into empty bands next to a face
         cover = float(np.mean([m[y0:y0 + bh, x0:x0 + bw].mean() for m in subject])) if subject and name != "band" \
             else 0.0
-        parts[name] = {"subject": round(cover, 3), "busy": round(busy, 3), "motion": round(motion, 3)}
-        scores[name] = 3 * cover + busy + 2 * motion + BIAS.get(name, -0.1)
+        face = max((max(0, min(x0 + bw, fx1) - max(x0, fx0)) * max(0, min(y0 + bh, fy1) - max(y0, fy0)) / (bw * bh)
+                    for fx0, fy0, fx1, fy1 in faces), default=0.0) if faces else 0.0
+        parts[name] = {"subject": round(cover, 3), "face": round(face, 3), "busy": round(busy, 3),
+                       "motion": round(motion, 3)}
+        scores[name] = 3 * cover + 6 * face + busy + 2 * motion + BIAS.get(name, -0.1)
     if not scores:
         scores, parts = {"top": 0.0}, {"top": {}}
     place = at if at != "auto" and at in tops else min(scores, key=scores.get)
@@ -281,14 +288,15 @@ def plan_slot(frames: list[np.ndarray], text: str, style: str | None = None, mod
     facts.update(parts.get(place, {}))
     lines = render(text, style, mode, width=w, scale=scale).lines
     ranked = sorted(scores.items(), key=lambda kv: kv[1])
-    crowded = bool(subject) and parts.get(place, {}).get("subject", 0) > CROWDED
+    crowded = (bool(subject) and parts.get(place, {}).get("subject", 0) > CROWDED) or parts.get(place, {}).get("face", 0) > 0.02
     why = (f"{place}: best of {', '.join(f'{k} {v:.2f}' for k, v in ranked)}"
            + ("" if subject else " (no subject mask: faces not avoided)") if at == "auto" else f"{place}: asked for")
     if scale < 1:
         why += f"; pinch the text to about {scale:.0%} of its typed size so it fits the band"
     if crowded:
-        why += (f"; WARNING: the subject fills the frame (covers {parts[place]['subject']:.0%} of the slot), so no place "
-                "is clear: use a layout with a caption band above the footage (switch_cut / meme frame) instead")
+        why += (f"; WARNING: no place is clear of the person (slot covers subject {parts[place]['subject']:.0%}, face "
+                f"{parts[place].get('face', 0):.0%} at worst): shorten the caption's span, reframe the shot, or use a layout "
+                "with a caption band (switch_cut / meme frame)")
     return Slot(text=text, style=style, mode=mode, lines=lines, box=(x0, y0, x0 + bw, y0 + bh),
                 box_frac=(round(x0 / w, 4), round(y0 / h, 4), round((x0 + bw) / w, 4), round((y0 + bh) / h, 4)),
                 frame=(w, h), start=start, end=end, background=facts, why=why, scale=scale)

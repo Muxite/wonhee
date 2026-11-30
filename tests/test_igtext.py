@@ -107,3 +107,11 @@ def test_plan_slot_pinches_text_to_fit_a_thin_band():
     slot = igtext.plan_slot(frames, "POV: designing database for app with 2 users", style="classic")
     assert slot.why.startswith("band") and 0.6 <= slot.scale < 1 and "pinch" in slot.why
     assert slot.box[1] >= 1000 and slot.box[3] <= 1176 and len(slot.lines) == 2
+
+
+def test_plan_slot_avoids_a_face_that_passes_through_once():
+    """Stills are calm everywhere; a face crosses the top slot for one sample. Top must lose."""
+    h, w = 1920, 1080
+    calm = np.full((h, w, 3), 120, np.uint8)
+    slot = igtext.plan_slot([calm, calm], "hello world", faces=[(400, 250, 700, 520)])
+    assert not slot.why.startswith("top") and slot.background.get("face", 0) == 0
