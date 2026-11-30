@@ -701,7 +701,7 @@ def caption(src: Path, text: str, *, style: str | None = None, mode: str | None 
              "under it: " + ", ".join(f"{k} {v}" for k, v in slot.background.items()),
              "paste this text in Instagram:", *[f"  {ln}" for ln in slot.lines], f"-> {js}", f"-> {png}"]
     if preview and not is_image:
-        blk = igtext.render(slot.text, slot.style, slot.mode, width=540).image
+        blk = igtext.render(slot.text, slot.style, slot.mode, width=540, scale=slot.scale).image
         bp = out_dir / f"{src.stem}.slot-block.png"
         blk.save(bp)
         x, y = round(slot.box_frac[0] * 540), round(slot.box_frac[1] * 540 * slot.frame[1] / slot.frame[0])

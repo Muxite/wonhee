@@ -95,3 +95,15 @@ def test_plan_slot_centres_on_an_empty_band():
     y0, y1 = slot.box[1], slot.box[3]
     assert "band" in slot.why.split(":")[0] and abs((y0 + y1) / 2 - 1005) <= 2
     assert slot.mode == "plain_white"
+
+
+def test_plan_slot_pinches_text_to_fit_a_thin_band():
+    rng = np.random.default_rng(1)
+    frames = []
+    for _ in range(3):
+        f = rng.integers(0, 255, (1920, 1080, 3), dtype=np.uint8)
+        f[1000:1176] = 0
+        frames.append(f)
+    slot = igtext.plan_slot(frames, "POV: designing database for app with 2 users", style="classic")
+    assert slot.why.startswith("band") and 0.6 <= slot.scale < 1 and "pinch" in slot.why
+    assert slot.box[1] >= 1000 and slot.box[3] <= 1176 and len(slot.lines) == 2

@@ -9,7 +9,8 @@ Spec (JSON), all times in seconds or event references, resolved against `clock` 
     {"canvas": [1080, 1920], "fps": 30, "bg": "#111b1e", "duration": "beat:9",
      "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop, drop:K, gap:N.start/.end
      "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,
-                "fit": "cover", "box": [0, 700, 1080, 962], "audio": "keep", "gain_db": 0, "loop": false}],
+                "fit": "cover", "box": [0, 700, 1080, 962], "crop": [x, y, w, h], "audio": "keep", "gain_db": 0,
+                "loop": false}],
      "audio": [{"src": "song.m4a", "at": 0, "slices": [[1, 3], [3, 5], [3, 5]], "gain_db": 0}],
      "images": [{"src": "card.png", "at": 0, "until": "end", "xy": [0, 0]}],
      "text": [{"text": "hello", "style": "classic", "mode": "label_white", "at": 0, "until": "end",
@@ -141,8 +142,11 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
         fit = v.get("fit", "cover")
         scale = (f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh}" if fit == "cover" else
                  f"scale={bw}:{bh}:force_original_aspect_ratio=decrease,pad={bw}:{bh}:(ow-iw)/2:(oh-ih)/2:color=black")
+        # crop = [x, y, w, h] in source pixels, before fitting: drop an app's sidebar, frame a face, hide a logo
+        crop = "crop={}:{}:{}:{},".format(*[int(c) for c in (v["crop"][2], v["crop"][3], v["crop"][0], v["crop"][1])]) \
+            if v.get("crop") else ""
         fc.append(f"[{idx}:v]trim=start={i0:.4f}:end={o0:.4f},setpts=(PTS-STARTPTS)/{speed}+{at:.4f}/TB,"
-                  f"fps={fps},{scale},setsar=1[v{k}]")
+                  f"fps={fps},{crop}{scale},setsar=1[v{k}]")
         fc.append(f"[{last}][v{k}]overlay={bxx}:{byy}:eof_action=pass:enable='between(t,{at:.4f},{until - 1e-3:.4f})'"
                   f"[o{k}]")
         last = f"o{k}"
