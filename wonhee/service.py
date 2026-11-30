@@ -680,6 +680,24 @@ def packet(src: Path, *, out_dir: Path | None = None, watch_too: bool = False, i
             + f"\n  viewer: {'included' if view else 'not run'}\n-> {sheet}\n-> {out}")
 
 
+def atlas(src: Path, *, cache_dir: Path, models_dir: Path | None = None, out_dir: Path | None = None,
+          force: bool = False) -> str:
+    """What is in a source file, measured once ($0, CPU) and cached by content hash: scene cuts, motion per second,
+    the stillest and busiest stretches, how well the end matches the start, face boxes over time, and with sound the
+    beats, gaps and drop. Writes <stem>.atlas.json. Use its numbers for in/out points instead of guessing."""
+    import json
+
+    from wonhee.analyze import atlas as at
+
+    src = Path(src).expanduser()
+    a, hit = at.cached(src, cache_dir, models_dir, force=force)
+    out = (Path(out_dir) if out_dir else src.parent) / f"{src.stem}.atlas.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(a, indent=1), encoding="utf-8")
+    return "\n".join(at.summary(a) + [f"  not measured: {', '.join(a['not_measured'])}",
+                                      f"-> {out}" + (" (cached)" if hit else "")])
+
+
 def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:
     """Find where a take loops best: the in-point of a `length` s window whose last frame looks like its first, with
     the picture still around both ends. Measured on pixels, no model."""

@@ -289,6 +289,13 @@ def _cmd_packet(a, settings) -> int:
     return 0
 
 
+def _cmd_atlas(a, settings) -> int:
+    print(service.atlas(Path(a.file), cache_dir=settings.home / "atlas",
+                        models_dir=None if a.no_faces else settings.home / "models",
+                        out_dir=Path(a.out) if a.out else None, force=a.force))
+    return 0
+
+
 def _cmd_check(a, settings) -> int:
     print(service.check(Path(a.file), out_dir=Path(a.out) if a.out else None))
     return 0
@@ -653,6 +660,12 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--watch", action="store_true", help="also run the viewer (about $0.001)")
     s.add_argument("--intended", help="the intended joke, told to the viewer after it answers (runs it if needed)")
     s.set_defaults(fn=_cmd_packet)
+    s = sub.add_parser("atlas", help="measure what is in a source: cuts, motion, still/busy stretches, faces, loop "
+                                     "match, beats and drop ($0, cached by content)")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.atlas.json")
+    s.add_argument("--no-faces", action="store_true", help="skip face tracking (faster)")
+    s.add_argument("--force", action="store_true", help="measure again even if cached")
+    s.set_defaults(fn=_cmd_atlas)
     s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
     s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
     s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")

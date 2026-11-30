@@ -495,6 +495,17 @@ def check_reel(file: str, out: str | None = None) -> str:
 
 @mcp.tool()
 @_guard
+def atlas(file: str, out: str | None = None, faces: bool = True, force: bool = False) -> str:
+    """Measure what is in a source file once ($0, CPU, cached by content): scene cuts, motion per second, stillest
+    and busiest stretches, end-vs-start match, face boxes over time, and with sound the beats, gaps and drop. Read
+    in/out points and caption-safe areas from it instead of guessing from frames."""
+    s = get_settings()
+    return service.atlas(_in_path(file), cache_dir=s.home / "atlas", models_dir=s.home / "models" if faces else None,
+                         out_dir=_out_path(out) if out else None, force=force)
+
+
+@mcp.tool()
+@_guard
 def review_packet(file: str, out: str | None = None, watch: bool = False, intended: str | None = None) -> str:
     """The packet that goes to the owner with a draft: a contact sheet of frames at the timeline's events (each cut,
     caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about

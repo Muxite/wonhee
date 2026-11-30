@@ -35,6 +35,10 @@ def track(src: Path, models_dir: Path, *, fps: float = 5.0, start: float = 0.0, 
     left out."""
     import cv2
 
+    try:   # YuNet on OpenCV 5 prints a harmless 'targets are not supported' warning on every create
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+    except AttributeError:
+        pass
     cap = cv2.VideoCapture(str(src))
     vfps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))

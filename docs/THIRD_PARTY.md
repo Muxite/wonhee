@@ -7,6 +7,7 @@ listed too, so the source is findable. Study clones live outside the repo in `~/
 |---|---|---|---|
 | `wonhee/review/gates.py` | [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) `scripts/_common/probe.py` (CONTENT_* thresholds, one-pass black/freeze/silence), `scripts/loop.py` (`_measure_seam`), `scripts/_platforms.py` (Reels safe insets) | thresholds and measuring method, re-written | MIT, Copyright (c) 2026 kajisho5 |
 | `wonhee/analyze/faces.py`, face term in `wonhee/edit/igtext.py` `plan_slot` | [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) `scripts/face_track.py`, `scripts/lib/safezone.mjs` | face boxes over the caption's span, grown for hair and chin; worst moment counts | MIT, Copyright (c) 2026 kurbaitaev |
+| `wonhee/analyze/atlas.py` `cuts` | [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) `scripts/scenes.py` | a cut is a score several times its neighbours' median, not a fixed level (method only) | MIT, Copyright (c) 2026 kajisho5 |
 | `wonhee/review/packet.py` (idea only, code written fresh) | [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) approval sheet | frames picked at the edit's own events rather than evenly spaced | MIT, Copyright (c) 2026 kurbaitaev |
 | model `data/models/face_detection_yunet_2023mar.onnx` (downloaded, not in git) | [opencv/opencv_zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | YuNet face detector | MIT, Copyright (c) 2020 Shiqi Yu |
 

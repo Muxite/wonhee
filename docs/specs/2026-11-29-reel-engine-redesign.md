@@ -227,8 +227,8 @@ The run cost cap (`cost_cap_usd`, default $1) is raised per reel project to $5, 
    owner's shots). Loop finder ✓ (be819d1). First real post through the kit: the ER diagram reel, posted 2026-11-30
    (timeline renderer, caption slot with band pinch, loudness master, loop finder on the face cam).
 2. **See before sending:** viewer ✓ (986dc0c); gates ✓ (`wonhee check`, ff03e3d); timeline dry run ✓; face-tracked
-   caption slots ✓ (f859848); review packet ✓ (`wonhee packet`). Left: atlas command; library table with the four
-   seed components.
+   caption slots ✓ (f859848); review packet ✓ (`wonhee packet`); atlas v0 ✓ (`wonhee atlas`: cuts, motion,
+   faces, beats; words and the vision log later). Left: library table with the four seed components.
 3. **Get the joke:** joke card step; voice rules file from the correction log; idea matrix and ranking.
 4. **Beyond memes:** F5 walkthrough (screen recording zoom-follow, code highlight) and F6 shill (demo + credit card).
 5. Promote or delete every script under `data/*/tools`; move F1/F4 and the old reel styles onto the timeline.
