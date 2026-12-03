@@ -332,6 +332,13 @@ def _cmd_picmerge(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_wrapped(a, settings) -> int:
+    ok, text = service.wrapped(settings, a.spec, example=a.example, video=a.video, seconds=a.seconds, out=a.out,
+                               post=a.post)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_publish(a, settings) -> int:
     if not a.yes:
         print(f"This uploads to muksite's public image storage as projects/{a.slug}/{a.name}. Add --yes to go ahead.")
@@ -503,6 +510,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
     s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
     s.set_defaults(fn=_cmd_picmerge)
+    s = sub.add_parser("wrapped", help="Wrapped-style story cards (any picture, any text) as PNG or a looping video")
+    s.add_argument("spec", nargs="?", metavar="SPEC.json", help="one card or a list; see --example")
+    s.add_argument("--example", metavar="profile|stats|songs|artist", help="print a starter spec and exit")
+    s.add_argument("--video", action="store_true", help="also write a seamless .mp4 loop (the gradient drifts)")
+    s.add_argument("--seconds", type=float, default=6.0)
+    s.add_argument("--post", action="store_true", help="also write a 4:5 feed version of each card (-post.png)")
+    s.add_argument("--out", metavar="DIR", help="default: out/ beside the spec")
+    s.set_defaults(fn=_cmd_wrapped)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")

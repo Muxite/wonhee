@@ -1604,3 +1604,75 @@ def picmerge(settings, *, series: str = "smiley", levels: int = 11, n: int = 4, 
         "reached": game.reached, "start": game.start.tolist(), "moves": game.moves,
         "spawns": [list(s) for s in game.spawns], "video": info}))
     return game.reached, f"reached={game.reached} steps={game.steps} seed={game.seed} -> {mp4}"
+
+
+WRAPPED_EXAMPLES = {
+    "profile": {"template": "profile", "image": "meme.jpg", "accent": "green", "seed": 0,
+                "fields": {"left": ["Listening Age", "37"], "right": ["Sound Status", "It's Complicated"],
+                           "wide": ["Listening Place", "A parking lot after midnight"]},
+                "captions": [{"text": "Tf is ts bruh"}]},
+    "stats": {"template": "stats", "image": "meme.jpg", "accent": "pink", "seed": 0,
+              "fields": {"left_list": ["Top Artists", ["Artist One", "Artist Two", "Artist Three", "Artist Four",
+                                                        "Artist Five"]],
+                         "right_list": ["Top Songs", ["Song One", "Song Two", "Song Three",
+                                                      "Song Four", "A Song With A Very Long Title"]],
+                         "left": ["Minutes Listened", "12,345"], "right": ["Top Genre", "Pop"]},
+              "captions": []},
+    "songs": {"template": "songs", "seed": 0,
+              "fields": {"title": ["My Top Songs"],
+                         "items": [["Song One", "Artist One", "cover1.jpg"], ["Song Two", "Artist Two", None],
+                                   ["A Song With A Longer Title", "Artist Three", None],
+                                   ["SONG FOUR", "Artist Four", None], ["Song Five", "Artist Five", None]]}},
+    "artist": {"template": "artist", "image": "meme.jpg", "seed": 0,
+               "fields": {"title": ["My Top Artist"], "name": ["ARTIST NAME"],
+                          "stats": [["TOP FAN %", "0.5%", ""], ["GLOBAL FAN #", "126,887", "TIED"]],
+                          "side": ["1ST TOP ARTIST", "741"], "year": ["2026WRAPPED"]}},
+}
+
+
+def wrapped(settings, spec: str | None = None, *, example: str | None = None, video: bool = False,
+            seconds: float = 6.0, out: str | None = None, post: bool = False) -> tuple[bool, str]:
+    """Wrapped-style story cards from a JSON spec (one card or a list). Writes <stem>[-i].png, plus .mp4 loops with
+    `video` and 4:5 feed versions (<stem>[-i]-post.png) with `post`, into `out` (default: out/ beside the spec). `example` returns a starter spec instead of rendering.
+    A relative image path is read relative to the spec file first, then the working directory."""
+    import json
+
+    from pydantic import ValidationError
+
+    from wonhee.edit import wrapped as wr
+
+    if example:
+        if example not in WRAPPED_EXAMPLES:
+            return False, f"no example '{example}'; known: {', '.join(WRAPPED_EXAMPLES)}"
+        return True, json.dumps(WRAPPED_EXAMPLES[example], indent=1)
+    if not spec:
+        return False, "give a spec file (or --example profile|stats for a starter)"
+    src = Path(spec)
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    items = raw if isinstance(raw, list) else [raw]
+    try:
+        cards = [wr.Card(**c) for c in items]
+    except ValidationError as e:
+        return False, f"bad spec: {e}"
+    for c in cards:
+        c.resolve(src.parent)
+        missing = [p for p in c.image_paths() if not Path(p).exists()]
+        if missing:
+            return False, f"image not found: {', '.join(missing)}"
+    dst = Path(out) if out else src.parent / "out"  # a set folder keeps its specs, assets/ and out/ together
+    dst.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for i, c in enumerate(cards):
+        stem = src.stem if len(cards) == 1 else f"{src.stem}-{i + 1}"
+        png = dst / f"{stem}.png"
+        story = wr.render(c)
+        story.save(png)
+        lines.append(str(png))
+        if post:
+            wr.to_post(story).save(dst / f"{stem}-post.png")
+            lines.append(str(dst / f"{stem}-post.png"))
+        if video:
+            mp4 = dst / f"{stem}.mp4"
+            wr.render_video(c, mp4, seconds=seconds)
+            lines.append(str(mp4))
+    return True, "\n".join(lines)

@@ -10,3 +10,6 @@ caption_round, soft_serif, marker, marker_alt, hand, autocaption, pixel, sans, m
 fonts (Inter, Inter Tight, Figtree, Fraunces, Arimo) are used at a named instance or fixed axes. Barlow Condensed
 SemiBold, Tinos Bold, Instrument Serif (Regular, Italic), Poppins SemiBold, Caveat Brush, Gochi Hand, Mansalva,
 Press Start 2P are static. OFL-Tinos.txt is the OFL text with Tinos's copyright line (google/fonts ships none for it).
+
+Wrapped cards (`wonhee/edit/wrapped.py`, SIL OFL 1.1, licence beside each): Unbounded-VF.ttf (extended headings, used
+at Bold; role `extended`) and Archivo-VF.ttf (variable width and weight; the artist card uses width 62; role `condensed`).

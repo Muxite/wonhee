@@ -221,6 +221,18 @@ def larp(task: str, image: str | None = None, video: str | None = None, pick: in
 
 @mcp.tool()
 @_guard
+def wrapped(spec: str | None = None, example: str | None = None, video: bool = False, seconds: float = 6.0,
+            out: str | None = None, post: bool = False) -> str:
+    """Wrapped-style 1080x1920 story cards with any picture and text. spec: path to a JSON card (or list of cards);
+    example: "profile", "stats", "songs" or "artist" returns a starter spec. Writes PNGs (and .mp4 loops with video) into out
+    (default: out/ beside the spec) and returns their paths. post: also a 4:5 feed version of each card."""
+    ok, text = service.wrapped(get_settings(), spec, example=example, video=video,
+                               seconds=min(max(seconds, 1.0), 30.0), out=out, post=post)
+    return text
+
+
+@mcp.tool()
+@_guard
 def picmerge(series: str = "smiley", levels: int = 11, n: int = 4, seed: int = 0, max_steps: int = 5000,
              tries: int = 20, seconds: float = 7.0, ramp: bool = False, out: str | None = None) -> str:
     """Picmerge: a bot plays 2048 with pictures (series "smiley" or a folder of ordered images) to the top level and the
