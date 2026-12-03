@@ -1,4 +1,4 @@
-"""MCP server `wonhee` (stdio). Not registered in moeka yet. Run: python -m wonhee.mcp_server"""
+"""MCP server `wonhee`. stdio by default; `--http` for streamable HTTP. Run: python -m wonhee.mcp_server [--http]"""
 from __future__ import annotations
 
 import functools
@@ -718,9 +718,34 @@ def media_info(asset_id: int, analyze: bool = False):
 
 _register_creative_tools()
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    """stdio by default. --http serves streamable HTTP at /mcp for the automax mesh, where a
+    Tailscale sidecar on the same host proxies https://automax-wonhee.<tailnet> to it."""
+    import argparse
+    import os
+
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    p = argparse.ArgumentParser(prog="python -m wonhee.mcp_server")
+    p.add_argument("--http", action="store_true", help="serve streamable HTTP instead of stdio")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=int(os.environ.get("WONHEE_MCP_PORT", "8765")))
+    p.add_argument("--allow-host", action="append", default=[],
+                   help="extra Host header to accept, e.g. automax-wonhee.<tailnet>.ts.net (repeatable); "
+                        "also read from WONHEE_MCP_ALLOWED_HOSTS, comma separated")
+    a = p.parse_args(argv)
     envfile.load_entry_env()
-    mcp.run()
+    if not a.http:
+        mcp.run()
+        return
+    extra = a.allow_host + [h for h in os.environ.get("WONHEE_MCP_ALLOWED_HOSTS", "").split(",") if h]
+    mcp.settings.host, mcp.settings.port = a.host, a.port
+    mcp.settings.transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"] + [h for x in extra for h in (x, f"{x}:*")],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*"] + [f"https://{x}" for x in extra],
+    )
+    mcp.run(transport="streamable-http")
 
 
 if __name__ == "__main__":

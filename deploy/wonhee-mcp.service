@@ -1,0 +1,17 @@
+[Unit]
+Description=Wonhee MCP over streamable HTTP, for the automax mesh (svc:automax-wonhee)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/wonhee
+Environment=WONHEE_HOME=%h/projects/wonhee/data
+# Local only; the automax ts-wonhee sidecar (host network) proxies the tailnet name to it.
+# Set the tailnet name in ~/.config/environment.d or an override: WONHEE_MCP_ALLOWED_HOSTS=automax-wonhee.<tailnet>.ts.net
+ExecStart=%h/projects/wonhee/.venv/bin/python -m wonhee.mcp_server --http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
