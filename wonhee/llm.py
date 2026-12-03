@@ -3,6 +3,8 @@ one retry with the validation error, then SchemaFail. Every attempt is recorded.
 from __future__ import annotations
 
 import atexit
+import contextvars
+import hashlib
 import itertools
 import json
 import os
@@ -47,6 +49,13 @@ def data_block(label: str, text: str) -> str:
 
 _KERNELS: dict[tuple, object] = {}
 _SEQ = itertools.count()
+
+# A per-request gateway key. The automax mesh mints one LiteLLM key per job, capped at the job's budget, and
+# sends it with the MCP call (header X-Automax-LLM-Key); calls made while it is set use it instead of
+# OPENROUTER_API_KEY, so the gateway enforces that job's cap. Unset everywhere else.
+LLM_KEY: contextvars.ContextVar[str | None] = contextvars.ContextVar("wonhee_llm_key", default=None)
+_PER_KEY_MAX = 4  # per-job kernels kept warm; older ones are closed (a job's key dies with the job anyway)
+_PER_KEY: list[tuple] = []
 
 
 def _pid_alive(pid: int) -> bool:
@@ -99,13 +108,25 @@ def _make_provider(settings: Settings, api_key: str):
 
 
 def _kernel(settings: Settings):
-    """One moeka Kernel per (home, model). The key lives only inside the provider object."""
-    key = (str(settings.home), settings.llm_model, settings.llm_base_url)
+    """One moeka Kernel per (home, model, base url, and per-job key if any). The key lives only inside the
+    provider object; the cache holds a hash of it."""
+    job_key = LLM_KEY.get()
+    key = (str(settings.home), settings.llm_model, settings.llm_base_url,
+           hashlib.sha256(job_key.encode()).hexdigest()[:16] if job_key else None)
     if key in _KERNELS:
         return _KERNELS[key]
-    api_key = os.environ.get("OPENROUTER_API_KEY")
+    api_key = job_key or os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise LLMError("OPENROUTER_API_KEY is not set; put it in .env or export it (see wonhee doctor)")
+    if job_key:
+        _PER_KEY.append(key)
+        while len(_PER_KEY) > _PER_KEY_MAX:
+            old = _KERNELS.pop(_PER_KEY.pop(0), None)
+            if old is not None:
+                try:
+                    old.close()
+                except Exception:  # noqa: BLE001 - closing an evicted kernel must not fail the new call
+                    pass
     from moeka import Environment, Kernel, ModelSpec, ProviderSpec
     base = Path(settings.home) / "moeka"
     spec = ModelSpec(name=ALIAS, model=settings.llm_model, provider="openrouter",

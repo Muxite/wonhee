@@ -237,3 +237,36 @@ def test_old_flat_dirs_removed_only_when_empty(tmp_path):
     (base / "state" / "x").write_text("keep")
     llm._instance_root(base)
     assert (base / "state").exists() and not (base / "work").exists() and not (base / "data").exists()
+
+
+def test_job_key_gets_its_own_kernel(monkeypatch, tmp_path):
+    """A per-job gateway key (LLM_KEY, set from X-Automax-LLM-Key over HTTP) is used instead of the env key,
+    in its own kernel, and only while it is set."""
+    keys = []
+
+    class Kernelish:
+        def __init__(self, *a, **kw):
+            self.llm = self
+
+        def register_provider(self, *a):
+            pass
+
+        def close(self):
+            pass
+
+    import moeka
+    monkeypatch.setattr(moeka, "Kernel", Kernelish)
+    monkeypatch.setattr(llm, "_make_provider", lambda settings, key: keys.append(key))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "env-key")
+    llm._KERNELS.clear()
+    s = Settings(home=tmp_path / "h")
+    base = llm._kernel(s)
+    token = llm.LLM_KEY.set("job-key")
+    try:
+        job = llm._kernel(s)
+    finally:
+        llm.LLM_KEY.reset(token)
+    assert job is not base and keys == ["env-key", "job-key"]
+    assert llm._kernel(s) is base
+    assert not any("job-key" in str(k) for k in llm._KERNELS)
+    llm._KERNELS.clear()

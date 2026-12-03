@@ -745,7 +745,29 @@ def main(argv: list[str] | None = None) -> None:
         allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"] + [h for x in extra for h in (x, f"{x}:*")],
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*"] + [f"https://{x}" for x in extra],
     )
+    _bind_job_key()
     mcp.run(transport="streamable-http")
+
+
+def _bind_job_key() -> None:
+    """Over HTTP, a tool call may carry X-Automax-LLM-Key: that job's capped gateway key. Bind it for the call
+    so llm.py uses it (the gateway then enforces the job's budget); without the header nothing changes."""
+    from mcp import types
+    from mcp.server.lowlevel.server import request_ctx
+
+    server = mcp._mcp_server
+    original = server.request_handlers[types.CallToolRequest]
+
+    async def call_tool(req):
+        request = getattr(request_ctx.get(None), "request", None)
+        job_key = request.headers.get("x-automax-llm-key") if request is not None else None
+        token = llm.LLM_KEY.set(job_key or None)
+        try:
+            return await original(req)
+        finally:
+            llm.LLM_KEY.reset(token)
+
+    server.request_handlers[types.CallToolRequest] = call_tool
 
 
 if __name__ == "__main__":
