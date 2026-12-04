@@ -98,6 +98,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 | find an existing tool before building one (download/grab a reel, analyse, grade, key, caption, art) | [docs/TOOLS.md](docs/TOOLS.md) |
 | know what a run did, or why it failed | `wonhee show run <id>` / `wonhee chain show <id>`, then [Usage › Debugging](docs/USAGE.md#debugging-a-bad-result) |
 | decide what runs where, or how many at once | `docs/production/policies.md` |
+| work as the Paperclip `wonhee operator` agent (automax) | [docs/OPERATOR.md](docs/OPERATOR.md) |
 | pick the next thing to build | `docs/VISION.md` › Where it's going, then `docs/DESIGN.md` (rows `approved, not built`) and `docs/production/workers.md` › Build next |
 | decide whether the code or the design is wrong | `docs/PROCESS.md` §2 |
 | profile something | `docs/profiling/GUIDE.md`; experiments in `profiling/sweeps/x/` (run order: `profiling/sweeps/x/round2.sh`) |
