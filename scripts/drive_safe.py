@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""drive-safe: the only way agents touch Muk's Google Drive (promoted from data/projects/2026-12-03-dayinlife). Deterministic guardrails around rclone.
+
+Rules (enforced here, not in prompts):
+  * Everything is rooted at the Drive folder "content" (id below) via --drive-root-folder-id; a path can't escape it
+    (no "..", no absolute paths, no "remote:" prefixes).
+  * Only these rclone verbs run: copy, copyto, lsf, lsjson, size, mkdir. delete/purge/rmdir(s)/move/sync/dedupe and
+    every --delete-* / --backup-dir / --suffix flag are refused (callers can't pass raw flags at all).
+  * Writes (push, mkdir) only land under a path containing an "outputs" folder (e.g. dayinlife/outputs/v2).
+    Footage folders (anything not under outputs/) are read-only.
+  * No overwrites: push refuses if any target file name already exists, and runs with --immutable as a second lock.
+    A new version goes in a new folder (v2, v3, ...).
+  * Every push is dry-run first; size caps per file and per run.
+  * Every call (allowed or refused) is appended to data/logs/drive.log as one JSON line.
+
+Usage:
+  drive_safe.py ls   [PATH] [--json]              list (read)
+  drive_safe.py size PATH
+  drive_safe.py pull PATH LOCAL_DIR [--depth 1]   copy Drive -> local (read; skips outputs/)
+  drive_safe.py push LOCAL_DIR PATH               copy local -> Drive (PATH must be under .../outputs/...)
+  drive_safe.py mkdir PATH                        (PATH must be under .../outputs/...)
+"""
+from __future__ import annotations
+
+import datetime as dt, json, os, pathlib, subprocess, sys
+
+CONTENT_ID = "1MFlfAaFdgzUgTpNsx0LXaozyed8kddpb"  # Drive folder "content"
+REMOTE = "gdrive:"
+LOG = pathlib.Path(os.environ.get("WONHEE_HOME", pathlib.Path(__file__).resolve().parent.parent / "data")) / "logs" / "drive.log"
+MAX_FILE = 1_000 * 1024**2   # 1000 MiB per file
+MAX_RUN = 3 * 1024**3        # 3 GiB per push
+ALLOWED_VERBS = {"copy", "copyto", "lsf", "lsjson", "size", "mkdir"}
+BASE_FLAGS = ["--drive-root-folder-id", CONTENT_ID]
+
+
+class Refused(Exception):
+    pass
+
+
+def log(entry: dict) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), **entry}
+    with LOG.open("a") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
+def clean(path: str) -> str:
+    """A Drive path relative to content/. Refuse anything that could leave it."""
+    p = path.strip().strip("/")
+    if ":" in p or p.startswith("~") or os.path.isabs(path.strip()) and path.strip() != "/":
+        raise Refused(f"path must be relative to content/: {path!r}")
+    parts = [x for x in p.split("/") if x not in ("", ".")]
+    if any(x == ".." for x in parts):
+        raise Refused(f"'..' not allowed: {path!r}")
+    return "/".join(parts)
+
+
+def writable(path: str) -> str:
+    p = clean(path)
+    if "outputs" not in p.split("/"):
+        raise Refused(f"writes only go under an outputs/ folder; {p!r} is read-only (footage)")
+    return p
+
+
+def rclone(verb: str, *args: str, capture: bool = True) -> subprocess.CompletedProcess:
+    if verb not in ALLOWED_VERBS:
+        raise Refused(f"rclone {verb} is not allowed")
+    for a in args:
+        if a.startswith("--delete") or a in ("--backup-dir", "--suffix", "--drive-use-trash=false"):
+            raise Refused(f"flag {a} is not allowed")
+    cmd = ["rclone", verb, *args, *BASE_FLAGS]
+    r = subprocess.run(cmd, capture_output=capture, text=True)
+    return r
+
+
+def remote(p: str) -> str:
+    return REMOTE + p
+
+
+def ls(path: str = "", as_json: bool = False) -> str:
+    p = clean(path)
+    r = rclone("lsjson" if as_json else "lsf", remote(p))
+    log({"op": "ls", "path": p, "rc": r.returncode})
+    if r.returncode:
+        raise Refused(r.stderr.strip()[-500:])
+    return r.stdout
+
+
+def existing_names(p: str) -> set[str]:
+    r = rclone("lsf", remote(p), "-R")
+    return set(r.stdout.split()) if r.returncode == 0 else set()  # missing folder = nothing exists yet
+
+
+def push(local: str, path: str) -> None:
+    src = pathlib.Path(local).expanduser().resolve()
+    if not src.is_dir():
+        raise Refused(f"{src} is not a directory")
+    p = writable(path)
+    files = [f for f in src.rglob("*") if f.is_file()]
+    sizes = {str(f.relative_to(src)): f.stat().st_size for f in files}
+    big = [k for k, v in sizes.items() if v > MAX_FILE]
+    if big:
+        raise Refused(f"over per-file cap {MAX_FILE >> 20} MiB: {big}")
+    if sum(sizes.values()) > MAX_RUN:
+        raise Refused(f"run is {sum(sizes.values()) >> 20} MiB, over cap {MAX_RUN >> 20} MiB")
+    clash = sorted(set(sizes) & existing_names(p))
+    if clash:
+        raise Refused(f"would overwrite existing files in {p}: {clash}; use a new version folder")
+    dry = rclone("copy", str(src), remote(p), "--immutable", "--dry-run", "-v")
+    planned = dry.stderr.count("Skipped copy as --dry-run is set")
+    log({"op": "push-dryrun", "src": str(src), "dst": p, "files": len(sizes), "bytes": sum(sizes.values()),
+         "planned": planned, "rc": dry.returncode})
+    if dry.returncode:
+        raise Refused("dry run failed: " + dry.stderr.strip()[-500:])
+    r = rclone("copy", str(src), remote(p), "--immutable")
+    log({"op": "push", "src": str(src), "dst": p, "files": sorted(sizes), "bytes": sum(sizes.values()), "rc": r.returncode})
+    if r.returncode:
+        raise Refused(r.stderr.strip()[-500:])
+    print(f"pushed {len(sizes)} files ({sum(sizes.values()) >> 20} MiB) to content/{p}")
+
+
+def pull(path: str, local: str, depth: int = 1) -> None:
+    p = clean(path)
+    dst = pathlib.Path(local).expanduser()
+    dst.mkdir(parents=True, exist_ok=True)
+    r = rclone("copy", remote(p), str(dst), "--max-depth", str(depth), "--exclude", "outputs/**", "-v")
+    log({"op": "pull", "src": p, "dst": str(dst), "rc": r.returncode,
+         "copied": r.stderr.count(": Copied (new)")})
+    if r.returncode:
+        raise Refused(r.stderr.strip()[-500:])
+    print(f"pulled content/{p} -> {dst}: {r.stderr.count(': Copied (new)')} new files")
+
+
+def mkdir(path: str) -> None:
+    p = writable(path)
+    r = rclone("mkdir", remote(p))
+    log({"op": "mkdir", "path": p, "rc": r.returncode})
+    if r.returncode:
+        raise Refused(r.stderr.strip()[-500:])
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__); return 0
+    op, rest = argv[0], argv[1:]
+    try:
+        if op == "ls":
+            print(ls(next((a for a in rest if not a.startswith("--")), ""), "--json" in rest), end="")
+        elif op == "size":
+            p = clean(rest[0]); r = rclone("size", remote(p)); log({"op": "size", "path": p, "rc": r.returncode})
+            print(r.stdout, end="")
+        elif op == "pull":
+            depth = int(rest[rest.index("--depth") + 1]) if "--depth" in rest else 1
+            pull(rest[0], rest[1], depth)
+        elif op == "push":
+            push(rest[0], rest[1])
+        elif op == "mkdir":
+            mkdir(rest[0])
+        else:
+            raise Refused(f"unknown or forbidden operation {op!r} (allowed: ls, size, pull, push, mkdir)")
+    except Refused as e:
+        log({"op": op, "args": rest, "refused": str(e)})
+        print(f"drive-safe REFUSED: {e}", file=sys.stderr)
+        return 3
+    except (IndexError, ValueError):
+        print(__doc__, file=sys.stderr); return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

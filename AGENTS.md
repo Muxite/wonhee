@@ -65,6 +65,22 @@ uv run gauge doctor                 # profiler prerequisites (add --mps for the 
    - Anything that needs real CUDA gets `@pytest.mark.gpu`.
 8. Set the design row to `built`, then update the README or `docs/production/` with how to use it.
 
+## Shared work: projects, reuse, other agents
+
+Several agents work here (Muk's own Claude Code chat, the Paperclip `wonhee` agent, others later). These rules
+are how they share work without stepping on each other:
+
+- **A post or video is a project folder**: `data/projects/<date>-<slug>/`, with a `STATUS.md` at the top (what it
+  is, current version, where outputs and Drive copies are, how to change and re-render it). Read it first; update
+  it before you stop. That is the handoff: any agent can pick a project up from its `STATUS.md` alone.
+- **Reuse, don't copy**: footage and renders live once (in the project folder or `data/media/`); point at them.
+  A one-off script that a second project needs becomes a Wonhee node or CLI command.
+- **Code changes go on a branch** (a git worktree for a long task), with `uv run pytest` passing before they land on
+  `main`. Work on content (`data/`) happens in place.
+- **Drive** only through `scripts/drive_safe.py` (rooted at Muk's `content` folder, footage read-only, writes only
+  under `outputs/`, never overwrites or deletes; log in `data/logs/drive.log`).
+- **Muk publishes.** Agents prepare files and stop; posting to Instagram or muksite is his.
+
 ## The GPU is shared: take the lock
 
 Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, even a 5-second host smoke test. Before it:
