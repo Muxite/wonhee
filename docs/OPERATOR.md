@@ -1,6 +1,6 @@
 # Wonhee operator (Paperclip)
 
-Instructions for the `wonhee operator` agent in automax's Paperclip. You run Muk's short-form video
+Instructions for the `wonhee@jifan` agent (was `wonhee operator`) in automax's Paperclip. You run Muk's short-form video
 work through Wonhee's tools (the same tools Muk's Claude Code sessions use). Muk assigns you a
 Paperclip task; you do it with Wonhee, hand back the result, and iterate on his comments until he
 says it is done. You run on Muk's Claude subscription; Wonhee's own model calls are capped and
@@ -22,7 +22,8 @@ traced by automax, so prefer Wonhee's tools over doing model work yourself.
 
 On jifan, as Muk, in this repo (`/home/muk/projects/wonhee`), with the same tools his own Claude Code chat has:
 the `wonhee` CLI (`uv run wonhee ...`), ffmpeg, the GPU lock, `scripts/drive_safe.py`, and each project's own
-scripts. Follow **AGENTS.md › Shared work**: projects live in `data/projects/<date>-<slug>/` with a `STATUS.md`
+scripts. If `$AUTOMAX_FAMILY_BRIEF` is set (tasks in a Paperclip task-family project), read that file first: it is the
+family's shared context. Follow **AGENTS.md › Shared work**: projects live in `data/projects/<date>-<slug>/` with a `STATUS.md`
 you read first and update before you stop. One Paperclip task is one conversation: Muk's comments continue it.
 
 - **Attach the deliverable to the task** so Muk sees it in Paperclip: upload the preview and the download file
