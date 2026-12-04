@@ -115,9 +115,10 @@ def _kernel(settings: Settings):
            hashlib.sha256(job_key.encode()).hexdigest()[:16] if job_key else None)
     if key in _KERNELS:
         return _KERNELS[key]
-    api_key = job_key or os.environ.get("OPENROUTER_API_KEY")
+    # WONHEE_LLM_KEY: this install's own automax gateway key (capped, traced); else the plain OpenRouter key.
+    api_key = job_key or os.environ.get("WONHEE_LLM_KEY") or os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
-        raise LLMError("OPENROUTER_API_KEY is not set; put it in .env or export it (see wonhee doctor)")
+        raise LLMError("OPENROUTER_API_KEY is not set (nor WONHEE_LLM_KEY); put it in .env or export it (see wonhee doctor)")
     if job_key:
         _PER_KEY.append(key)
         while len(_PER_KEY) > _PER_KEY_MAX:

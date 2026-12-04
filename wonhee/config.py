@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 KEY_NAMES = ("OPENROUTER_API_KEY", "BRAVE_API_KEY", "APIFY_API_KEY")
 # Only publish_muksite needs these (muksite's Supabase Storage); doctor reports them as warnings, not failures.
 # Optional keys: a feature works without them (doctor reports info, detached runs still receive them).
-OPTIONAL_KEY_NAMES = ("GITHUB_TOKEN",)
+OPTIONAL_KEY_NAMES = ("GITHUB_TOKEN", "WONHEE_LLM_KEY")
 PUBLISH_KEY_NAMES = ("SUPABASE_URL", "SUPABASE_SERVICE_KEY")
 
 

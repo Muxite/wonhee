@@ -270,3 +270,24 @@ def test_job_key_gets_its_own_kernel(monkeypatch, tmp_path):
     assert llm._kernel(s) is base
     assert not any("job-key" in str(k) for k in llm._KERNELS)
     llm._KERNELS.clear()
+
+
+def test_gateway_key_beats_openrouter_key(monkeypatch, tmp_path):
+    keys = []
+
+    class Kernelish:
+        def __init__(self, *a, **kw):
+            self.llm = self
+
+        def register_provider(self, *a):
+            pass
+
+    import moeka
+    monkeypatch.setattr(moeka, "Kernel", Kernelish)
+    monkeypatch.setattr(llm, "_make_provider", lambda settings, key: keys.append(key))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "env-key")
+    monkeypatch.setenv("WONHEE_LLM_KEY", "gateway-key")
+    llm._KERNELS.clear()
+    llm._kernel(Settings(home=tmp_path / "h"))
+    assert keys == ["gateway-key"]
+    llm._KERNELS.clear()
