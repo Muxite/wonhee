@@ -23,8 +23,8 @@ Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to 
 
 | Agent | Does | Limit |
 |---|---|---|
-| `wonhee-lead` | splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
-| `wonhee-maker` | makes every format, one task per session, in its own git worktree (`~/projects/wonhee-wt/pc/`; `data/`, `.env`, `creator.yaml` are symlinks to the main checkout) | 2 runs |
+| `wonhee-lead` | reports to Muk; keeps the content library (`~/projects/wonhee-hq/library/`: releases, projects, reusable assets) and plans from it; splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
+| `wonhee-maker` | (Sonnet) makes every format, one task per session, in its own git worktree (`~/projects/wonhee-wt/pc/`; `data/`, `.env`, `creator.yaml` are symlinks to the main checkout) | 2 runs |
 | `wonhee-reviewer` | reviews every format, replies `pass` or `fix` with timestamped notes | 1 run |
 
 Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview + file attached) → reviewer →
