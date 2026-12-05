@@ -1,7 +1,7 @@
 # Task family: Wonhee content
 
 Reels, stories, feed posts, carousels and photo sets for Muk's Instagram (and muksite, which Muk
-publishes himself). Every Paperclip task in the `Wonhee content` project is one deliverable in this
+publishes himself). Every Paperclip task in the `Wonhee` project is one deliverable in this
 family. Any agent (Claude Code, Codex, Antigravity, Muk's own chat) starts here, then reads the
 deliverable's `STATUS.md`.
 
@@ -19,6 +19,17 @@ deliverable's `STATUS.md`.
 
 Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to re-render it).
 
+## The team (Paperclip, automax D-019)
+
+| Agent | Does | Limit |
+|---|---|---|
+| `wonhee-lead` | splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
+| `wonhee-maker` | makes every format, one task per session, in its own git worktree (`~/projects/wonhee-wt/pc/`; `data/`, `.env`, `creator.yaml` are symlinks to the main checkout) | 2 runs |
+| `wonhee-reviewer` | reviews every format, replies `pass` or `fix` with timestamped notes | 1 run |
+
+Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview + file attached) → reviewer →
+`wonhee-lead` → Muk (`ready-to-publish`) or back to the maker on `fix`. A content project goes to `wonhee-lead`.
+
 ## How a deliverable runs
 
 1. New task: make `data/projects/<date>-<slug>/STATUS.md` (what, sources, current version, outputs,
@@ -26,8 +37,10 @@ Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to 
 2. Formats: reels and stories 9:16, feed posts and carousels about 4:5, text kept clear of
    Instagram's UI.
 3. Every visual result: a preview to watch and the full file, both attached to the task.
-4. Update `STATUS.md` before you stop. Code changes go on a branch with `uv run pytest` passing
-   (AGENTS.md › Shared work).
+4. Update `STATUS.md` before you stop. Code changes go on the task's worktree branch with `uv run pytest`
+   passing, then fast-forward to `main` (AGENTS.md › Shared work). Never touch another task's project folder.
+5. Done: comment the result and assign the task to `wonhee-lead` with status `in_review`. On a `fix`, the
+   same task comes back to you with the reviewer's notes; on Muk's comments, keep going in the same task.
 
 ## Fixed
 

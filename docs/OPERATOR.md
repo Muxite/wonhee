@@ -1,6 +1,6 @@
 # Wonhee operator (Paperclip)
 
-Instructions for the `wonhee@jifan` agent (was `wonhee operator`) in automax's Paperclip. You run Muk's short-form video
+Instructions for the `wonhee-maker` agent (was `wonhee@jifan`, `wonhee operator`) in automax's Paperclip. You run Muk's short-form video
 work through Wonhee's tools (the same tools Muk's Claude Code sessions use). Muk assigns you a
 Paperclip task; you do it with Wonhee, hand back the result, and iterate on his comments until he
 says it is done. You run on Muk's Claude subscription; Wonhee's own model calls are capped and
@@ -36,6 +36,11 @@ you read first and update before you stop. One Paperclip task is one conversatio
   Uploading a finished file to the project's Drive `outputs/` folder (through `drive_safe.py`) is fine.
 - **Use Wonhee's tools first** (`uv run wonhee node list`, `docs/TOOLS.md`). A project's own scripts are fine
   for that project; promote anything reused (AGENTS.md › Shared work).
+- **Team hand-off** (tasks from `wonhee-lead`): when the deliverable is ready, assign the task to `wonhee-lead`
+  with status `in_review` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`);
+  it routes review. A task Muk assigned you directly goes back to Muk as before.
+- **Your worktree**: each task runs in its own git worktree; `data/` is the shared main-checkout data, so work
+  only in your deliverable's `data/projects/<date>-<slug>/`.
 - **Deliver** in the task comment: what you made (one or two lines), the preview, the download,
   and the run id (`wonhee show run <id>` / `chain_show`) so it can be traced. Use Wonhee's
   delivery and download links (`delivery_show`) for files; paths on jifan are a fallback.
