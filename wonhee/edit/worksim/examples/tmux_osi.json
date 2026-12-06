@@ -1,7 +1,7 @@
 {
  "scene": "tmux",
  "height": 1000,
- "font": 21,
+ "font": 19,
  "seed": 11,
  "model": "fable",
  "repo": "osi-layer-11",
@@ -9,12 +9,11 @@
  "clock": "02:47",
  "start_min": 31,
  "clock_x": 3.0,
- "cost0": 318.4,
- "cost_rate": 5.3,
- "lead_frac": 0.3,
+ "cost0": 1028.0,
+ "lead_frac": 0.2,
  "agents": [
   {
-   "name": "fable-1",
+   "name": "orchestrator",
    "tag": "lead",
    "verb": "Orchestrating",
    "tok0": 88.2,
@@ -52,7 +51,7 @@
    ]
   },
   {
-   "name": "fable-2",
+   "name": "fable-1",
    "verb": "Spelunking",
    "tok0": 61.0,
    "tok_rate": 0.66,
@@ -98,7 +97,7 @@
    ]
   },
   {
-   "name": "fable-3",
+   "name": "fable-2",
    "verb": "Encapsulating",
    "tok0": 74.5,
    "tok_rate": 0.71,
@@ -139,7 +138,7 @@
    ]
   },
   {
-   "name": "fable-4",
+   "name": "fable-3",
    "verb": "Subnetting",
    "tok0": 52.1,
    "tok_rate": 0.58,
@@ -180,7 +179,7 @@
    ]
   },
   {
-   "name": "fable-5",
+   "name": "fable-4",
    "verb": "Handshaking",
    "tok0": 66.8,
    "tok_rate": 0.63,
@@ -219,6 +218,141 @@
     "Test for layer 11 written before layer 11.",
     "All green except reality."
    ]
+  },
+  {
+   "name": "fable-5",
+   "verb": "Triangulating",
+   "tok0": 55.0,
+   "tok_rate": 0.6,
+   "pace": [
+    3,
+    6
+   ],
+   "tools": [
+    [
+     "Read",
+     "spec/presentation.md",
+     "Read 142 lines"
+    ],
+    [
+     "Bash",
+     "openssl s_client -connect osi.dev:443",
+     "Verify return code: 0"
+    ],
+    [
+     "Grep",
+     "\"layer 11\" tls/",
+     "0 matches in 1,203 files"
+    ],
+    [
+     "Write",
+     "notes/tls-dig.md",
+     "Wrote 77 lines"
+    ]
+   ],
+   "thoughts": [
+    "Layer 6 is just JSON with feelings."
+   ]
+  },
+  {
+   "name": "fable-6",
+   "verb": "Brute-forcing",
+   "tok0": 55.0,
+   "tok_rate": 0.6,
+   "pace": [
+    2.5,
+    5
+   ],
+   "tools": [
+    [
+     "Bash",
+     "python3 fuzz.py --layer 11 -n 1e6",
+     "1,000,000 inputs, 0 crashes"
+    ],
+    [
+     "Bash",
+     "python3 fuzz.py --layer 12 -n 1e6",
+     "1,000,000 inputs, 1 crash (ours)"
+    ],
+    [
+     "Read",
+     "fuzz/corpus.txt",
+     "Read 884 lines"
+    ]
+   ],
+   "thoughts": [
+    "Crash found. Blaming layer 11."
+   ]
+  },
+  {
+   "name": "fable-7",
+   "verb": "Cross-referencing",
+   "tok0": 55.0,
+   "tok_rate": 0.6,
+   "pace": [
+    3,
+    6
+   ],
+   "tools": [
+    [
+     "WebFetch",
+     "arxiv.org/abs/2411.08771",
+     "Received 212KB"
+    ],
+    [
+     "WebFetch",
+     "scholar.google.com?q=osi+layer+11",
+     "Received 64KB"
+    ],
+    [
+     "Write",
+     "paper/related-work.md",
+     "Wrote 311 lines"
+    ],
+    [
+     "Grep",
+     "\"seventh layer\" papers/",
+     "412 matches"
+    ]
+   ],
+   "thoughts": [
+    "Citing ourselves. Peer review pending."
+   ]
+  },
+  {
+   "name": "fable-8",
+   "verb": "Ablating",
+   "tok0": 55.0,
+   "tok_rate": 0.6,
+   "pace": [
+    3,
+    6
+   ],
+   "tools": [
+    [
+     "Bash",
+     "python3 ablate.py --drop layer4",
+     "FAIL: 11 tests"
+    ],
+    [
+     "Bash",
+     "python3 ablate.py --drop layer11",
+     "✓ 0 tests affected"
+    ],
+    [
+     "Bash",
+     "python3 plot.py results/",
+     "Wrote figs/ablation.png"
+    ],
+    [
+     "Read",
+     "results/table2.csv",
+     "Read 96 lines"
+    ]
+   ],
+   "thoughts": [
+    "Dropping layer 11 changes nothing. Publishing."
+   ]
   }
  ],
  "script": [
@@ -230,19 +364,23 @@
     [
      0,
      "say",
-     "Dispatching 4 fable agents.",
+     "Dispatching 8 fable agents.",
      1.2
     ],
     [
      0,
      "spawn",
      [
-      "fable-2: dig through every RFC",
-      "fable-3: sniff packets",
-      "fable-4: draft the standard",
-      "fable-5: write the tests",
+      "fable-1: dig through every RFC",
+      "fable-2: sniff packets",
+      "fable-3: draft the standard",
+      "fable-4: write the tests",
       "explore-01: map layers 1-7",
-      "explore-02: map layers 8-10"
+      "explore-02: map layers 8-10",
+      "fable-5: audit the presentation layer",
+      "fable-6: fuzz the stack",
+      "fable-7: cite the literature",
+      "fable-8: run the ablation"
      ],
      2.0
     ],
@@ -269,17 +407,41 @@
      "say",
      "Writing tests for a layer that doesn't exist.",
      4.2
+    ],
+    [
+     5,
+     "say",
+     "Layer 6 is JSON with feelings.",
+     4.4
+    ],
+    [
+     6,
+     "say",
+     "Fuzzing layer 11 a million times.",
+     4.6
+    ],
+    [
+     7,
+     "say",
+     "Writing related work. Citing myself.",
+     4.8
+    ],
+    [
+     8,
+     "say",
+     "Ablating layer 11. Nothing changes.",
+     5.0
     ]
    ]
   ],
   [
    "work",
-   30
+   21
   ],
   [
    "prompt",
    2,
-   "@fable-3 capture 500 more times",
+   "@fable-2 capture 500 more times",
    [
     [
      2,
@@ -302,12 +464,12 @@
   ],
   [
    "work",
-   32
+   22
   ],
   [
    "prompt",
    1,
-   "@fable-2 check the pigeon rfc again",
+   "@fable-1 check the pigeon rfc again",
    [
     [
      1,
@@ -326,7 +488,53 @@
   ],
   [
    "work",
-   30
+   21
+  ],
+  [
+   "prompt",
+   6,
+   "@fable-6 fuzz layer 12 too",
+   [
+    [
+     6,
+     "spawn",
+     [
+      "fuzz-01: tcp",
+      "fuzz-02: udp",
+      "fuzz-03: quic",
+      "fuzz-04: carrier pigeon",
+      "fuzz-05: morse"
+     ],
+     1.2
+    ]
+   ]
+  ],
+  [
+   "work",
+   14
+  ],
+  [
+   "prompt",
+   8,
+   "@fable-8 ablate harder",
+   [
+    [
+     8,
+     "spawn",
+     [
+      "abl-01: drop layer 4",
+      "abl-02: drop layer 11",
+      "abl-03: drop the user",
+      "abl-04: drop everything",
+      "abl-05: restore from backup"
+     ],
+     1.0
+    ]
+   ]
+  ],
+  [
+   "work",
+   14
   ],
   [
    "prompt",
@@ -346,7 +554,7 @@
       "meta-01: interview the user",
       "meta-02: read the budget",
       "meta-03: attend the meeting",
-      "meta-04: watch fable-1",
+      "meta-04: watch orchestrator",
       "meta-05: watch meta-04",
       "meta-06: write the minutes"
      ],
@@ -356,12 +564,12 @@
   ],
   [
    "work",
-   34
+   23
   ],
   [
    "prompt",
    4,
-   "@fable-5 make the layer 11 test pass",
+   "@fable-4 make the layer 11 test pass",
    [
     [
      4,
@@ -379,12 +587,12 @@
   ],
   [
    "work",
-   30
+   21
   ],
   [
    "prompt",
    3,
-   "@fable-4 who is layer 11",
+   "@fable-3 who is layer 11",
    [
     [
      3,
@@ -409,7 +617,7 @@
   ],
   [
    "work",
-   22
+   15
   ],
   [
    "prompt",
@@ -419,7 +627,7 @@
     [
      0,
      "say",
-     "Merging 5 branches, 39 subagent reports.",
+     "Merging 9 branches, 60 subagent reports.",
      1.0
     ]
    ]
@@ -427,6 +635,26 @@
   [
    "wait",
    2
+  ],
+  [
+   "done",
+   5,
+   "✓ layer 6 audit merged"
+  ],
+  [
+   "done",
+   6,
+   "✓ 1 crash (ours)"
+  ],
+  [
+   "done",
+   7,
+   "✓ related work: 412 citations"
+  ],
+  [
+   "done",
+   8,
+   "✓ ablation: layer 11 unnecessary"
   ],
   [
    "done",
@@ -455,9 +683,10 @@
    "  L8   user",
    "  L9   politics",
    "  L10  money",
-   "  L11  5 fable agents",
+   "  L11  8 fable agents",
    "✓ Layer 11 confirmed: it's us."
   ]
  ],
- "keys_pitch": 0.85
+ "keys_pitch": 0.85,
+ "cost_bursts": true
 }

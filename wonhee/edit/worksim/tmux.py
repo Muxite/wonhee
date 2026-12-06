@@ -130,7 +130,16 @@ class Tl:
             if a["done"] is None:
                 a["done"] = s.t
         s.total = s.t + TAIL_S
+        s.bursts = s._bursts()
         return s
+
+    def _bursts(s):
+        """Cost tracker: flat for a while, then a short burst of tokens being burnt (t0, dollars, ramp seconds)."""
+        r, t, out = random.Random(s.spec.get("seed", 5) + 99), 2.0, []
+        while t < s.total:
+            out.append((t, r.uniform(28, 95), r.uniform(0.8, 1.6)))
+            t += r.uniform(5.0, 12.0)
+        return out
 
     # ---- numbers that climb
     def elapsed(s, t):
@@ -145,7 +154,16 @@ class Tl:
         return sum(k for t0, k in s.agents[ai].get("spawns", []) if t0 <= t)
 
     def cost(s, t):
-        return s.spec.get("cost0", 212.4) + s.spec.get("cost_rate", 4.6) * t
+        if not s.spec.get("cost_bursts"):
+            return s.spec.get("cost0", 212.4) + s.spec.get("cost_rate", 4.6) * t
+        c = s.spec.get("cost0", 1028.0)
+        for t0, usd, ramp in s.bursts:
+            x = min(max((t - t0) / ramp, 0.0), 1.0)
+            c += usd * x * x * (3 - 2 * x)
+        return c
+
+    def bursting(s, t):
+        return any(t0 <= t < t0 + ramp for t0, _u, ramp in s.bursts)
 
 
 def _pane_rects(tl):
@@ -190,13 +208,18 @@ def frame(tl: Tl, t: float) -> Image.Image:
     d = ImageDraw.Draw(im)
     fs, lh, cw = tl.fs, tl.lh, tl.cw
     active = [a for t0, a in tl.focus if t0 <= t][-1]
-    # header: ✻ fable ×5 · 37 subagents · 41m 12s ............ $1,284.36
+    # header: ✻ fable ×9 · 37 subagents · 41m 12s ............ $1,284.36
     nsub = sum(tl.subs(i, t) for i in range(len(tl.agents)))
-    hdr = [("✻ ", ORANGE, False), (tl.spec.get("model", "fable") + f" ×{len(tl.agents)}", TXT, True),
+    hdr = [("✻ ", ORANGE, False), (tl.spec.get("model", "fable") + f" ×{len(tl.agents) - 1} + orchestrator", TXT, True),
            (f" · {nsub} subagents · {tl.elapsed(t)} · ~/code/{tl.spec.get('repo', 'osi')}", DIM, False)]
-    _draw_segs(d, 8, 2, hdr, fs, tl.vw - 200)
+    _draw_segs(d, 8, 2, hdr, fs, tl.vw - 260)
+    # cost tracker in the corner: starts flat, jumps in short red bursts
     c = f"${tl.cost(t):,.2f}"
-    d.text((tl.vw - 10 - F(fs, True).getlength(c), 2), c, font=F(fs, True), fill=TXT)
+    hot = tl.bursting(t) if hasattr(tl, "bursts") else False
+    cf = F(fs + 3, True); cwid = cf.getlength(c) + 24
+    d.rounded_rectangle([tl.vw - 8 - cwid, 0, tl.vw - 6, lh + 2], 6, fill=(70, 24, 24) if hot else (30, 32, 40),
+                        outline=RED if hot else BORDER, width=2)
+    d.text((tl.vw - 8 - cwid + 12, 1), c, font=cf, fill=RED if hot else TXT)
     for i, (x0, y0, x1, y1) in enumerate(_pane_rects(tl)):
         a = tl.agents[i]
         d.rounded_rectangle([x0, y0 + lh // 2, x1, y1], 8, outline=ACTIVE if i == active else BORDER, width=2)

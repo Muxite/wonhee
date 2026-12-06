@@ -121,8 +121,10 @@ def test_tmux_scene_is_keyboard_only_and_ends_done(tmp_path):
     sp = json.loads((EX / "tmux_osi.json").read_text())
     assert scene(sp) is tmux
     tl = tmux.timeline(sp)
-    assert len(tl.agents) == 5 and not tl.press                  # 5 agents, no mouse
-    assert sum(tl.subs(i, tl.total) for i in range(5)) >= 24       # dozens of subagents
+    assert len(tl.agents) == 9 and not tl.press                  # orchestrator + 8 fable agents, no mouse
+    assert sum(tl.subs(i, tl.total) for i in range(9)) >= 24       # dozens of subagents
+    assert tl.cost(0) == 1028.0 and tl.cost(tl.total) > 2000        # cost tracker starts at 1028, climbs in bursts
+    assert len(tl.bursts) >= 10
     assert all(tl.total - 7 >= a["done"] - 1e-6 for a in tl.agents)  # every pane done before the hold
     png = tmp_path / "t.png"
     tmux.still(sp, 0.5, str(png))
