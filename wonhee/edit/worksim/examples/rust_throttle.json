@@ -1,0 +1,674 @@
+{
+ "scene": "rustide",
+ "seed": 11,
+ "height": 1000,
+ "files": {
+  "src/main.rs": [
+   "mod handler;",
+   "mod router;",
+   "mod db;",
+   "mod cache;",
+   "mod serialize;",
+   "mod middleware;",
+   "",
+   "#[tokio::main]",
+   "async fn main() {",
+   "    server::run().await;",
+   "}"
+  ],
+  "src/handler.rs": [
+   "use crate::{cache, db, router, serialize};",
+   "use std::time::{Duration, Instant};",
+   "",
+   "pub struct Response {",
+   "    pub status: u16,",
+   "    pub body: Vec<u8>,",
+   "}",
+   "",
+   "pub async fn handle_request(req: Request) -> Result<Response, Error> {",
+   "    let started = Instant::now();",
+   "    let route = router::dispatch(&req)?;",
+   "    if let Some(hit) = cache::get(&route.key) {",
+   "        return Ok(Response::ok(hit));",
+   "    }",
+   "    let row = db::fetch_row(&route.query).await?;",
+   "    let body = serialize::json(&row)?;",
+   "    metrics::record(\"handle_request\", started.elapsed());",
+   "    Ok(Response::ok(body))",
+   "}"
+  ],
+  "src/router.rs": [
+   "use crate::handler::Request;",
+   "use std::time::Duration;",
+   "",
+   "pub struct Route {",
+   "    pub key: String,",
+   "    pub query: String,",
+   "}",
+   "",
+   "pub fn dispatch(req: &Request) -> Result<Route, Error> {",
+   "    let path = req.path().trim_end_matches('/');",
+   "    let key = format!(\"{}:{}\", req.method(), path);",
+   "    let query = match path {",
+   "        \"/cart\" => \"SELECT * FROM carts WHERE id = $1\",",
+   "        \"/checkout\" => \"SELECT * FROM orders WHERE id = $1\",",
+   "        _ => return Err(Error::NotFound),",
+   "    };",
+   "    Ok(Route { key, query: query.into() })",
+   "}"
+  ],
+  "src/db.rs": [
+   "use sqlx::PgPool;",
+   "use std::time::Duration;",
+   "",
+   "pub async fn fetch_row(query: &str) -> Result<Row, Error> {",
+   "    let pool = POOL.get().expect(\"pool initialised\");",
+   "    let row = sqlx::query(query)",
+   "        .fetch_one(pool)",
+   "        .await?;",
+   "    Ok(Row::from(row))",
+   "}"
+  ],
+  "src/cache.rs": [
+   "use dashmap::DashMap;",
+   "use std::time::Duration;",
+   "",
+   "static CACHE: Lazy<DashMap<String, Vec<u8>>> = Lazy::new(DashMap::new);",
+   "",
+   "pub fn get(key: &str) -> Option<Vec<u8>> {",
+   "    let hit = CACHE.get(key).map(|v| v.clone());",
+   "    hit",
+   "}",
+   "",
+   "pub fn put(key: String, val: Vec<u8>) {",
+   "    CACHE.insert(key, val);",
+   "}"
+  ],
+  "src/serialize.rs": [
+   "use serde::Serialize;",
+   "use std::time::Duration;",
+   "",
+   "pub fn json<T: Serialize>(value: &T) -> Result<Vec<u8>, Error> {",
+   "    let bytes = serde_json::to_vec(value)?;",
+   "    Ok(bytes)",
+   "}"
+  ],
+  "src/middleware.rs": [
+   "use std::time::Duration;",
+   "",
+   "pub async fn auth<B>(req: Request<B>, next: Next<B>) -> Response {",
+   "    let token = req.headers().get(\"authorization\");",
+   "    if token.is_none() {",
+   "        return Response::unauthorized();",
+   "    }",
+   "    next.run(req).await",
+   "}"
+  ],
+  "benches/latency.rs": [
+   "use criterion::{criterion_group, criterion_main, Criterion};",
+   "use checkout_svc::handler::handle_request;",
+   "",
+   "fn bench_handle_request(c: &mut Criterion) {",
+   "    let rt = tokio::runtime::Runtime::new().unwrap();",
+   "    c.bench_function(\"latency/handle_request\", |b| {",
+   "        b.to_async(&rt).iter(|| handle_request(fake_request()))",
+   "    });",
+   "}",
+   "",
+   "criterion_group!(benches, bench_handle_request);",
+   "criterion_main!(benches);"
+  ]
+ },
+ "tree": [
+  [
+   0,
+   "src",
+   "dir"
+  ],
+  [
+   1,
+   "src/main.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/handler.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/router.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/db.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/cache.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/serialize.rs",
+   "file"
+  ],
+  [
+   1,
+   "src/middleware.rs",
+   "file"
+  ],
+  [
+   0,
+   "benches",
+   "dir"
+  ],
+  [
+   1,
+   "benches/latency.rs",
+   "file"
+  ],
+  [
+   0,
+   "Cargo.toml",
+   "file"
+  ],
+  [
+   0,
+   "Cargo.lock",
+   "file"
+  ],
+  [
+   0,
+   "flamegraph.svg",
+   "file"
+  ]
+ ],
+ "tree_files": [
+  "src/main.rs",
+  "src/handler.rs",
+  "src/router.rs",
+  "src/db.rs",
+  "src/cache.rs",
+  "src/serialize.rs",
+  "src/middleware.rs",
+  "benches/latency.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flamegraph.svg"
+ ],
+ "tabs": [
+  "src/handler.rs",
+  "src/router.rs"
+ ],
+ "active": "src/handler.rs",
+ "term_pre": [
+  [
+   "out",
+   "~/checkout-svc $ cargo bench --bench latency",
+   "cmd"
+  ],
+  [
+   "out",
+   "    Finished `bench` profile [optimized] target(s) in 0.21s",
+   "dim"
+  ],
+  [
+   "out",
+   "latency/handle_request  time:   [372.40 \u00b5s 381.12 \u00b5s 390.88 \u00b5s]",
+   "txt"
+  ],
+  [
+   "out",
+   "                        p50 0.38 ms   p99 0.97 ms   max 1.41 ms",
+   "info"
+  ],
+  [
+   "out",
+   "~/checkout-svc $ cargo xtask sla",
+   "cmd"
+  ],
+  [
+   "out",
+   "sla: p99 0.97 ms  <  floor 250 ms",
+   "warn"
+  ],
+  [
+   "out",
+   "responsiveness: suspiciously fast \u2717",
+   "err"
+  ],
+  [
+   "out",
+   "  (customers will not trust a 0.97 ms checkout)",
+   "dim"
+  ],
+  [
+   "idle",
+   "",
+   "cmd"
+  ]
+ ],
+ "outputs": {
+  "bench1": [
+   [
+    "out",
+    0.8,
+    "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)",
+    "ok"
+   ],
+   [
+    "prog",
+    26.0,
+    "    Finished `bench` profile [optimized] target(s) in 38.21s",
+    "checkout-svc(bench)"
+   ],
+   [
+    "out",
+    0.6,
+    "     Running benches/latency.rs (target/release/deps/latency-9c1f2a7e)",
+    "dim"
+   ],
+   [
+    "out",
+    1.5,
+    "Benchmarking latency/handle_request: Warming up for 3.0000 s",
+    "dim"
+   ],
+   [
+    "out",
+    7.0,
+    "Benchmarking latency/handle_request: Collecting 100 samples in 12.2 s",
+    "dim"
+   ],
+   [
+    "out",
+    9.0,
+    "latency/handle_request  time:   [121.44 ms 121.62 ms 121.83 ms]",
+    "txt"
+   ],
+   [
+    "out",
+    0.4,
+    "                        change: [+31861% +31906% +31957%] (p = 0.00 < 0.05)",
+    "warn"
+   ],
+   [
+    "out",
+    0.4,
+    "                        Performance has regressed.",
+    "err"
+   ],
+   [
+    "out",
+    0.4,
+    "                        p50 121.6 ms   p99 127.9 ms   max 130.2 ms",
+    "info"
+   ]
+  ],
+  "sla1": [
+   [
+    "out",
+    1.2,
+    "sla: p99 127.9 ms  <  floor 250 ms",
+    "warn"
+   ],
+   [
+    "out",
+    0.5,
+    "responsiveness: still too fast \u2717",
+    "err"
+   ],
+   [
+    "out",
+    0.4,
+    "  (enterprise customers expect at least 250 ms)",
+    "dim"
+   ]
+  ],
+  "bench2": [
+   [
+    "out",
+    0.8,
+    "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)",
+    "ok"
+   ],
+   [
+    "prog",
+    26.0,
+    "    Finished `bench` profile [optimized] target(s) in 38.21s",
+    "checkout-svc(bench)"
+   ],
+   [
+    "out",
+    0.6,
+    "     Running benches/latency.rs (target/release/deps/latency-9c1f2a7e)",
+    "dim"
+   ],
+   [
+    "out",
+    1.5,
+    "Benchmarking latency/handle_request: Warming up for 3.0000 s",
+    "dim"
+   ],
+   [
+    "out",
+    7.0,
+    "Benchmarking latency/handle_request: Collecting 100 samples in 12.2 s",
+    "dim"
+   ],
+   [
+    "out",
+    12.0,
+    "latency/handle_request  time:   [388.52 ms 388.91 ms 389.37 ms]",
+    "txt"
+   ],
+   [
+    "out",
+    0.4,
+    "                        change: [+101722% +101840% +101960%] (p = 0.00 < 0.05)",
+    "warn"
+   ],
+   [
+    "out",
+    0.4,
+    "                        Performance has regressed.",
+    "err"
+   ],
+   [
+    "out",
+    0.4,
+    "                        p50 388.9 ms   p99 391.2 ms   max 393.0 ms",
+    "info"
+   ],
+   [
+    "out",
+    0.4,
+    "                        p99 is 403x the baseline.",
+    "info"
+   ]
+  ],
+  "flame": [
+   [
+    "out",
+    0.8,
+    "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)",
+    "ok"
+   ],
+   [
+    "prog",
+    11.0,
+    "    Finished `bench` profile [optimized] target(s) in 12.07s",
+    "checkout-svc(bench)"
+   ],
+   [
+    "out",
+    0.6,
+    "[ perf record: Woken up 41 times to write data ]",
+    "dim"
+   ],
+   [
+    "out",
+    9.0,
+    "[ perf record: Captured and wrote 9.612 MB perf.data (5,014,880 samples) ]",
+    "dim"
+   ],
+   [
+    "out",
+    1.8,
+    "writing flamegraph to \"flamegraph.svg\"",
+    "ok"
+   ],
+   [
+    "mark",
+    "flamegraph.svg"
+   ]
+  ],
+  "test": [
+   [
+    "out",
+    0.6,
+    "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)",
+    "ok"
+   ],
+   [
+    "prog",
+    12.0,
+    "    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.84s",
+    "checkout-svc(test)"
+   ],
+   [
+    "out",
+    0.5,
+    "     Running unittests src/main.rs (target/debug/deps/checkout_svc-3b7d0c41)",
+    "dim"
+   ],
+   [
+    "out",
+    1.5,
+    "running 6 tests",
+    "txt"
+   ],
+   [
+    "out",
+    0.6,
+    "test cache::tests::hit_returns_body ... ok",
+    "ok"
+   ],
+   [
+    "out",
+    0.5,
+    "test db::tests::fetch_row_roundtrip ... ok",
+    "ok"
+   ],
+   [
+    "out",
+    0.5,
+    "test router::tests::unknown_path_404 ... ok",
+    "ok"
+   ],
+   [
+    "out",
+    0.9,
+    "test handler::tests::ok_under_load ... ok",
+    "ok"
+   ],
+   [
+    "out",
+    0.4,
+    "test result: ok. 6 passed; 0 failed; finished in 2.61s",
+    "ok"
+   ]
+  ],
+  "sla2": [
+   [
+    "out",
+    1.2,
+    "sla: p99 391.2 ms  >=  floor 250 ms",
+    "ok"
+   ],
+   [
+    "out",
+    0.6,
+    "responsiveness: enterprise-grade \u2713",
+    "ok"
+   ]
+  ]
+ },
+ "script": [
+  [
+   "insert",
+   "src/handler.rs",
+   "let started = Instant::now();",
+   "    std::thread::sleep(Duration::from_millis(40));",
+   null,
+   true
+  ],
+  [
+   "insert",
+   "src/router.rs",
+   "let path = req.path()",
+   "    std::thread::sleep(Duration::from_millis(40));",
+   "    std::thread::sleep(Duraiton::from_millis(40));"
+  ],
+  [
+   "insert",
+   "src/db.rs",
+   "let pool = POOL",
+   "    std::thread::sleep(Duration::from_millis(40));"
+  ],
+  [
+   "run",
+   "cargo bench --bench latency",
+   "bench1"
+  ],
+  [
+   "wait",
+   5.0
+  ],
+  [
+   "run",
+   "cargo xtask sla",
+   "sla1"
+  ],
+  [
+   "wait",
+   4.5
+  ],
+  [
+   "insert",
+   "src/middleware.rs",
+   "let token = req.headers()",
+   "    std::thread::sleep(Duration::from_millis(40));"
+  ],
+  [
+   "retype",
+   "src/handler.rs",
+   "from_millis(40)",
+   "40",
+   "60"
+  ],
+  [
+   "retype",
+   "src/router.rs",
+   "from_millis(40)",
+   "40",
+   "90"
+  ],
+  [
+   "retype",
+   "src/db.rs",
+   "from_millis(40)",
+   "40",
+   "120"
+  ],
+  [
+   "insert",
+   "src/cache.rs",
+   "let hit = CACHE.get",
+   "    std::thread::sleep(Duration::from_millis(40));"
+  ],
+  [
+   "insert",
+   "src/serialize.rs",
+   "let bytes = serde_json",
+   "    std::thread::sleep(Duration::from_millis(40));",
+   "    std::thread::sleeep(Duration::from_millis(40));"
+  ],
+  [
+   "run",
+   "cargo test",
+   "test"
+  ],
+  [
+   "wait",
+   2.5
+  ],
+  [
+   "open",
+   "benches/latency.rs",
+   2.0
+  ],
+  [
+   "run",
+   "cargo bench --bench latency",
+   "bench2"
+  ],
+  [
+   "wait",
+   6.0
+  ],
+  [
+   "run",
+   "cargo flamegraph --bench latency --reverse",
+   "flame"
+  ],
+  [
+   "flame"
+  ],
+  [
+   "run",
+   "cargo xtask sla",
+   "sla2"
+  ],
+  [
+   "wait",
+   1.0
+  ]
+ ],
+ "flame_sleep_share": 0.9873,
+ "flame_sleepers": [
+  [
+   "router::dispatch",
+   90
+  ],
+  [
+   "db::fetch_row",
+   120
+  ],
+  [
+   "cache::get",
+   40
+  ],
+  [
+   "serialize::json",
+   40
+  ],
+  [
+   "middleware::auth",
+   40
+  ],
+  [
+   "checkout_svc::handler::handle_request",
+   60
+  ]
+ ],
+ "flame_chain": [
+  "checkout_svc::handler::handle_request",
+  "criterion::bencher::AsyncBencher::iter",
+  "latency::bench_handle_request",
+  "criterion::routine::Function::bench",
+  "criterion::benchmark_group::BenchmarkGroup::bench_function",
+  "latency::main",
+  "std::rt::lang_start",
+  "main",
+  "__libc_start_main",
+  "_start"
+ ],
+ "flame_others": [
+  [
+   "__memmove_avx_unaligned",
+   0.0061
+  ],
+  [
+   "serde_json::ser::format_escaped_str",
+   0.0038
+  ],
+  [
+   "sqlx_core::row::Row::try_get",
+   0.0028
+  ]
+ ]
+}

@@ -97,5 +97,20 @@ def test_contentbrowser_scene_still_and_keys(tmp_path):
     assert contentbrowser.capacity(contentbrowser.S_MIN) >= sp["final_n"]
     png = tmp_path / "c.png"
     contentbrowser.still(sp, 0.5, str(png))
+
+def test_rustide_scene_still_and_keys(tmp_path):
+    from wonhee.edit.worksim import rustide, scene
+    sp = json.loads((EX / "rust_throttle.json").read_text())
+    assert scene(sp) is rustide
+    tl = rustide.timeline(sp)
+    assert tl.types[0][0] < 0 < tl.types[0][1]                 # hook: already mid-keystroke at t = 0
+    assert tl.flame["open_t"] and tl.flame["enter"]             # flamegraph opened and searched
+    boxes = rustide.flame_tree(sp)
+    sleep = [b for b in boxes if b[3] == "std::thread::sleep"]
+    assert len(sleep) == 1 and sleep[0][2] - sleep[0][1] > 0.95   # one giant sleep bar
+    last = [x for x in tl.term_lines(tl.total) if x[2] is False][-1][0]
+    assert "enterprise-grade" in last
+    png = tmp_path / "r.png"
+    rustide.still(sp, 0.98, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)

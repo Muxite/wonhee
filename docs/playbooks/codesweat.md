@@ -65,7 +65,7 @@ production: `Scene: <tool> — <what the person is visibly doing> — <what the 
 | maths, proofs, numerics | MATLAB-like IDE: editor + command window + figure (scene to build) | types code, runs it, plots, tweaks a constant | a wall of plots for a trivial result |
 | benchmarks, perf | terminal + benchmark dashboard (`bench`, `bench_electron.json`) | types the bench command, watches rows land and a wall of run-cells fill, spots a -0.3% scare, flips a flag in the diff, re-runs | 2,000 runs of ±0.0%, `no performance gain detected ✓` |
 | memory leak, profiling | DevTools-style memory profiler (`profiler`, `profiler_leak.json`) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
-| Rust / systems tuning | IDE + terminal (`cargo bench`, flamegraph) (scene to build) | edits code, runs, opens the flamegraph | hours of tuning, 0.3% gain |
+| Rust / systems tuning | VS Code-style IDE + terminal + flamegraph (`rustide`, `rust_throttle.json`) | edits code, runs, opens the flamegraph | hours of tuning, 0.3% gain |
 | game asset dupes | game-engine content browser (`contentbrowser`, `texture_dupes.json`) | searches, opens, compares near-identical textures | 400 copies of one texture |
 
 Not in the table? Ask "what app would be on Muk's screen if he really did this?" and write that as the Scene line.

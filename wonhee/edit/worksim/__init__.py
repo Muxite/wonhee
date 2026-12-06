@@ -10,7 +10,8 @@ import importlib
 SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim.agents",
           "profiler": "wonhee.edit.worksim.profiler",
           "bench": "wonhee.edit.worksim.bench",
-          "contentbrowser": "wonhee.edit.worksim.contentbrowser"}
+          "contentbrowser": "wonhee.edit.worksim.contentbrowser",
+          "rustide": "wonhee.edit.worksim.rustide"}
 
 
 def scene(spec: dict):

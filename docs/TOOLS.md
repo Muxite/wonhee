@@ -27,7 +27,7 @@ Reference sets already grabbed and what they showed: [production/references.md](
 
 | You want | Run | Code / doc |
 |---|---|---|
-| A POV "me working on X" reel: a sped-up screen recording of the captioned work in the fitting tool (`scene`: `drawio` diagrams, `agents` orchestration dashboard, `profiler` memory profiler), cursor, typing, pan/zoom camera, synced keystrokes, stacked with face + band | `uv run wonhee worksim still spec.json s.png --at 0.5`, then `worksim reel spec.json OUTDIR --seconds 14 --tail 1.8 --caption "..."` (blank.mp4 + preview.mp4) · MCP `worksim` | `wonhee/edit/worksim/`, examples in `wonhee/edit/worksim/examples/`, [playbook](playbooks/codesweat.md) |
+| A POV "me working on X" reel: a sped-up screen recording of the captioned work in the fitting tool (`scene`: `drawio` diagrams, `agents` orchestration dashboard, `profiler` memory profiler, `rustide` IDE + terminal + flamegraph), cursor, typing, pan/zoom camera, synced keystrokes, stacked with face + band | `uv run wonhee worksim still spec.json s.png --at 0.5`, then `worksim reel spec.json OUTDIR --seconds 14 --tail 1.8 --caption "..."` (blank.mp4 + preview.mp4) · MCP `worksim` | `wonhee/edit/worksim/`, examples in `wonhee/edit/worksim/examples/`, [playbook](playbooks/codesweat.md) |
 | Compare a cut with its golden (6 frames each, stacked) | `scripts/compare_sheet.sh golden.mp4 cut.mp4 sheet.png` | [taste/GOLDEN.md](taste/GOLDEN.md) |
 | Pull up what Muk said before (his past chats and Paperclip comments) | `uv run wonhee history show --grep "caption|band"` · MCP `history` | [taste/README.md](taste/README.md) |
 | A styled reel from a talking clip | `uv run wonhee reel clip.mp4 --style <name>` (`reel styles` lists them) | [production/reels.md](production/reels.md) |
