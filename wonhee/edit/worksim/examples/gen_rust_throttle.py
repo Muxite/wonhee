@@ -189,4 +189,5 @@ spec = {
     "flame_others": [["__memmove_avx_unaligned", 0.0061], ["serde_json::ser::format_escaped_str", 0.0038],
                      ["sqlx_core::row::Row::try_get", 0.0028]],
 }
+spec.update(camera="fixed", fixed_view=[1.0, 870, 750], keys_pitch=0.85)
 json.dump(spec, open(sys.argv[1], "w"), indent=1)

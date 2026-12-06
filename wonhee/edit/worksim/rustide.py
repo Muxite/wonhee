@@ -57,7 +57,7 @@ TERM_LH, TERM_FS, TERM_Y0, TERM_X = 30, 24, 986, 424
 TERM_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"   # has the check and cross glyphs
 TCW = ImageFont.truetype(TERM_FONT, TERM_FS).getlength("M")
 EXP_Y0, EXP_LH = 168, 36
-FG = (430, 170, 1690, 850)                          # flamegraph canvas (x0, y0, x1, y1)
+FG = (430, 170, 1650, 850)                          # flamegraph canvas (x0, y0, x1, y1)
 FG_BH = 52
 FG_TOTAL = 5_014_880
 
@@ -152,7 +152,10 @@ class Tl:
             s.term.append(dict(kind=kind, t=-99, t1=-99, text=text, color=color))
         s.curs = [(0.0, 0.0, (1100, 500), (1100, 500), 0)]
         s.pos = (1100, 500)
-        s.cams = [(0.0, 0.0, (1.9, 900, 400), (1.9, 900, 400))]
+        s.fixed = spec.get("camera") == "fixed"    # VS Code has no camera (Muk, round 2): whole IDE stays put
+        s.fixed_view = tuple(spec.get("fixed_view", (1.0, 870, 750)))
+        c0 = s.fixed_view if s.fixed else (1.9, 900, 400)
+        s.cams = [(0.0, 0.0, c0, c0)]
         s.press, s.keys, s.types = [], [], []
         s.flame = dict(search=None, typed=None, enter=None, hover=[], open_t=None)
         s.status_busy = []                                      # (t0, t1) spinner in the status bar
@@ -167,7 +170,9 @@ class Tl:
                         a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)
         return s.cams[0][2]
 
-    def focus(s, box, zmax=2.3, dur=0.9, zmin=1.0, pad=110):
+    def focus(s, box, zmax=2.3, dur=0.9, zmin=1.0, pad=110, force=False):
+        if s.fixed and not force:
+            return
         x0, y0, x1, y1 = box
         z = min(zmax, WD / (x1 - x0 + pad), WD * s.vh / s.vw / (y1 - y0 + 70))
         s.cams.append((s.t, s.t + dur, s.cam_at(s.t), (max(zmin, z), (x0 + x1) / 2, (y0 + y1) / 2)))
@@ -331,20 +336,21 @@ class Tl:
         s.focus((56, rp[1] - 80, 700, rp[1] + 80), 1.9, 0.8)
         s.move_w(rp); s.click()
         s.tabs.append((s.t, name)); s.active.append((s.t, name)); s.flame["open_t"] = s.t; s.t += 0.9
-        s.focus((FG[0] - 30, FG[1] - 30, FG[2] + 30, FG[3] + 20), 1.2, 1.2)
         s.wait(1.4)
         sb = (FG[2] - 90, FG[1] - 20)
-        s.focus((FG[2] - 560, FG[1] - 60, FG[2] + 20, FG[1] + 120), 2.4, 0.9)
         s.move_w(sb); s.click(); s.flame["search"] = s.t
         word = "sleep"
         d = s.dur_for(len(word), 0.14)
         s.flame["typed"] = (s.t, s.t + d, word); s.types.append((s.t, s.t + d, ("search",), word)); s.t += d
         s.key("Enter", 0.5); s.flame["enter"] = s.t; s.t += 0.9
-        s.focus((FG[0] - 30, FG[1] + 120, FG[2] + 30, FG[3] + 40), 1.2, 1.3)
         s.wait(1.2)
         fx = (FG[0] + (FG[2] - FG[0]) * 0.5, FG[3] - FG_BH / 2)
         s.move_w((fx[0] - 200, fx[1] - 200)); s.flame["hover"].append((s.t, "sleep"))
-        s.move_w(fx, 0.5); s.wait(2.2)
+        s.move_w(fx, 0.5)
+        if s.fixed:   # a real flamegraph zooms into the frame you click: the camera move is the app's own
+            s.click(); s.flame["zoom_t"] = s.t; s.wait(2.2)
+        else:
+            s.wait(2.2)
 
     def build(s):
         sp = s.spec
@@ -363,7 +369,8 @@ class Tl:
                 s.flame_session()
             elif k == "wait":
                 s.wait(step[1])
-        s.focus((0, 0, WD, HD), 1.0, 2.0)  # the whole screen
+        if not s.fixed:
+            s.focus((0, 0, WD, HD), 1.0, 2.0)  # the whole screen
         s.t += TAIL_S
         s.total = s.t
         return s
@@ -417,10 +424,16 @@ class Tl:
 
 
 # ---------------- drawing ----------------
+def chevron(d, x, y):
+    """Down-pointing explorer chevron, drawn (the fonts here have no triangle glyph)."""
+    d.polygon([(x, y - 4), (x + 14, y - 4), (x + 7, y + 6)], fill=(200, 200, 200))
+
+
 def explorer(d, tl, t, act):
     d.rectangle([56, 48, 400, 1450], fill=SIDE)
     d.text((80, 66), "EXPLORER", font=F(20), fill=DIM)
-    d.text((80, 118), "▾ CHECKOUT-SVC", font=F(21, b=True), fill=TXT)
+    chevron(d, 72, 128)
+    d.text((96, 118), "CHECKOUT-SVC", font=F(21, b=True), fill=TXT)
     for i, (ind, n, kind) in enumerate(tl.spec["tree"]):
         if kind == "file" and tl.file_born.get(n, -99) > t:
             continue
@@ -430,7 +443,7 @@ def explorer(d, tl, t, act):
         x = 96 + ind * 24
         base = n.split("/")[-1]
         if kind == "dir":
-            d.text((x, y + 6), "▾ " + base, font=F(23), fill=TXT)
+            chevron(d, x - 6, y + 20); d.text((x + 20, y + 6), base, font=F(23), fill=TXT)
         else:
             col = (226, 150, 80) if base.endswith(".rs") else (180, 180, 180)
             if base.endswith(".svg"):
@@ -546,8 +559,15 @@ def flame(d, tl, t):
     for (tt, nm) in fl["hover"]:
         if tt <= t:
             hovered = nm
+    zt = fl.get("zoom_t")
+    zu = ease(min(1.0, max(0.0, (t - zt) / 0.45))) if zt is not None else 0.0
+    zf = 1 + (1 / tl.spec["flame_sleep_share"] - 1) * zu      # clicking the sleep frame makes it fill the width
+    if zu > 0.5:
+        d.text((FG[0], 158), "Reset Zoom", font=F(20), fill=(20, 20, 200))
     for (dep, x0, x1, nm, sleepy) in tl.flame_boxes:
-        px0, px1 = FG[0] + x0 * W, FG[0] + x1 * W
+        px0, px1 = FG[0] + x0 * zf * W, min(FG[2], FG[0] + x1 * zf * W)
+        if px0 >= FG[2]:
+            continue
         y1 = FG[3] - dep * FG_BH
         y0 = y1 - FG_BH + 2
         col = hot(nm)
@@ -597,8 +617,8 @@ def chrome_top(d, tl, t, act):
 def status_bar(d, tl, t, cr):
     d.rectangle([0, 1450, WD, 1500], fill=STATUS)
     busy = any(a <= t < b for a, b in tl.status_busy)
-    d.text((16, 1475), "⎇ main*", font=F(21), fill=(255, 255, 255), anchor="lm")
-    d.text((140, 1475), ("⟳ " if busy else "✓ ") + "rust-analyzer" if not busy else "⟳ rust-analyzer: building",
+    d.text((84, 1475), "main*", font=F(21), fill=(255, 255, 255), anchor="lm")
+    d.text((200, 1475), "rust-analyzer" if not busy else "rust-analyzer: building",
            font=F(21), fill=(255, 255, 255), anchor="lm")
     ln, co = 1, 1
     if cr is not None:
@@ -606,7 +626,7 @@ def status_bar(d, tl, t, cr):
         if cr[2] in lines:
             ln = lines.index(cr[2]) + 1
             co = cr[2].at(t)[1] + 1
-    d.text((1700, 1475), f"Ln {ln}, Col {co}    Spaces: 4    UTF-8    Rust", font=F(21), fill=(255, 255, 255), anchor="rm")
+    d.text((1668, 1475), f"Ln {ln}, Col {co}    Spaces: 4    UTF-8    Rust", font=F(21), fill=(255, 255, 255), anchor="rm")
 
 
 def world(tl: Tl, t: float) -> Image.Image:
