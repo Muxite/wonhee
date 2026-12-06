@@ -1697,21 +1697,38 @@ WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk
 
 
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
-            at: float = 0.6, keys_out: str | None = None, rec: str | None = WORKSIM_TYPING) -> str:
-    """POV work-simulation renders (the released ER reel's engine). action `render`: the video, plus keystroke
-    audio locked to it when keys_out is given; `still`: one frame at fraction `at` (a cheap check before a render).
-    Playbook: docs/playbooks/pov-worksim.md."""
+            at: float = 0.6, keys_out: str | None = None, rec: str | None = WORKSIM_TYPING,
+            caption: str | None = None) -> str:
+    """POV work-simulation renders. The spec's "scene" picks the tool shown (drawio, agents, ...). action `render`:
+    the top video, plus keystroke audio locked to it when keys_out is given; `still`: one frame at fraction `at`
+    (a cheap check before a render); `reel`: top + keys, stacked like GOLDEN G1 (band, sped-up face, typing bed)
+    into `out` (a folder) as blank.mp4 and preview.mp4 (caption burned in). Playbook: docs/playbooks/pov-worksim.md."""
     import json
     from pathlib import Path
 
     from wonhee.config import REPO_ROOT
-    from wonhee.edit.worksim import drawio, keys
+    from wonhee.edit.worksim import keys, scene
     sp = json.loads(Path(spec).expanduser().read_text())
+    drawio = scene(sp)   # the spec's scene module (drawio, agents, ...)
     if action == "still":
         total = drawio.still(sp, at, out)
         return f"sim {total:.0f}s; frame at {at:.2f} -> {out}"
+    if action == "reel":
+        from wonhee.edit.worksim.stack import stack
+        d = Path(out).expanduser(); d.mkdir(parents=True, exist_ok=True)
+        top, wav = str(d / "top.mp4"), str(d / "keys.wav")
+        msg = drawio.render(sp, top, seconds, start, tail)
+        r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
+        msg += "\n" + keys.render_keys(sp, wav, seconds, start, tail, str(r) if r and r.exists() else None)
+        face = str(REPO_ROOT / "data/plane/lastday/WIN_20261107_23_35_47_Pro.mp4")
+        bed = REPO_ROOT / "data/lastday-project/out/lastday_v3_typing.wav"
+        kw = dict(keys=wav, secs=seconds, face=face, bed=str(bed) if bed.exists() else None)
+        msg += "\n" + stack(top, str(d / "blank.mp4"), **kw)
+        if caption:   # a shell can't easily pass a newline: accept a literal backslash-n as the line break
+            msg += "\n" + stack(top, str(d / "preview.mp4"), caption=caption.replace("\\n", "\n"), **kw)
+        return msg
     if action != "render":
-        raise ValueError(f"unknown worksim action {action!r} (render, still)")
+        raise ValueError(f"unknown worksim action {action!r} (render, still, reel)")
     msg = drawio.render(sp, out, seconds, start, tail)
     if keys_out:
         r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)

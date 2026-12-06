@@ -1,0 +1,229 @@
+{
+ "scene": "agents",
+ "seed": 7,
+ "height": 1000,
+ "app": "conductor",
+ "run": "run #4821 \u00b7 osi-survey",
+ "agents": [
+  {
+   "name": "max-1 \u00b7 opus",
+   "plan": "Claude Max 20x",
+   "sub_label": "Claude Max #1",
+   "start_pct": 22,
+   "full_at": 0.92
+  },
+  {
+   "name": "max-2 \u00b7 opus",
+   "plan": "Claude Max 20x",
+   "sub_label": "Claude Max #2",
+   "start_pct": 35,
+   "full_at": 0.84
+  },
+  {
+   "name": "max-3 \u00b7 opus",
+   "plan": "Claude Max 20x",
+   "sub_label": "Claude Max #3",
+   "start_pct": 48,
+   "full_at": 0.74
+  }
+ ],
+ "tasks": [
+  "sniff L1 voltage levels",
+  "diff 802.3 frame headers",
+  "trace ARP storms",
+  "replay IPv6 fragments",
+  "fuzz TCP window scaling",
+  "read every RFC since 791",
+  "map TLS handshake states",
+  "audit session tokens",
+  "benchmark JSON vs protobuf",
+  "interview the router",
+  "grep wireshark dumps",
+  "model L7 user intent",
+  "check if HTTP is a layer",
+  "count packets by hand",
+  "draft RFC 9999 (layer 8)",
+  "find the layer above apps",
+  "survey the users",
+  "escalate to the user",
+  "measure user patience",
+  "label the human as a protocol"
+ ],
+ "tools": [
+  [
+   "Bash",
+   "tcpdump -i eth0 -c 50000"
+  ],
+  [
+   "Read",
+   "rfc/rfc0791.txt"
+  ],
+  [
+   "Grep",
+   "\"layer 8\" -r rfc/"
+  ],
+  [
+   "WebFetch",
+   "ietf.org/rfc/rfc1149"
+  ],
+  [
+   "Bash",
+   "nmap -sV 10.0.0.0/24"
+  ],
+  [
+   "Edit",
+   "notes/osi.md"
+  ],
+  [
+   "Bash",
+   "wireshark -r cap7.pcap"
+  ],
+  [
+   "Task",
+   "spawn reviewer"
+  ],
+  [
+   "Read",
+   "pcap/cap12.pcap"
+  ],
+  [
+   "Bash",
+   "ping -c 4 layer8.local"
+  ],
+  [
+   "Write",
+   "findings/L8.md"
+  ],
+  [
+   "Bash",
+   "traceroute user"
+  ]
+ ],
+ "script": [
+  [
+   "prompt",
+   0,
+   8,
+   "/spawn 8 --agent max-1 \"probe OSI layers 1-4, cite RFCs\""
+  ],
+  [
+   "wait",
+   10
+  ],
+  [
+   "approve",
+   0,
+   "sub-03  wants Bash(sudo tcpdump -i any)"
+  ],
+  [
+   "scroll",
+   6
+  ],
+  [
+   "prompt",
+   1,
+   10,
+   "/spawn 10 --agent max-2 \"layers 5-7, find anything above\""
+  ],
+  [
+   "wait",
+   12
+  ],
+  [
+   "approve",
+   1,
+   "sub-12  wants WebFetch(rfc-editor.org/*)"
+  ],
+  [
+   "usage",
+   9
+  ],
+  [
+   "prompt",
+   2,
+   12,
+   "/spawn 12 --agent max-3 \"verify: is there a layer 8?\""
+  ],
+  [
+   "scroll",
+   8
+  ],
+  [
+   "approve",
+   2,
+   "sub-24  wants Bash(ping -c 4 user)"
+  ],
+  [
+   "wait",
+   14
+  ],
+  [
+   "usage",
+   12
+  ],
+  [
+   "prompt",
+   0,
+   8,
+   "/spawn 8 --agent max-1 \"re-run everything, max effort\""
+  ],
+  [
+   "approve",
+   2,
+   "sub-31  wants Write(findings/LAYER8_CONFIRMED.md)"
+  ],
+  [
+   "scroll",
+   6
+  ],
+  [
+   "prompt",
+   1,
+   6,
+   "/spawn 6 --agent max-2 \"write the RFC for layer 8\""
+  ],
+  [
+   "usage",
+   15
+  ],
+  [
+   "wait",
+   12
+  ]
+ ],
+ "checklist_title": "LAYERS PROBED",
+ "checklist": [
+  [
+   "L1 physical",
+   0.12
+  ],
+  [
+   "L2 data link",
+   0.2
+  ],
+  [
+   "L3 network",
+   0.3
+  ],
+  [
+   "L4 transport",
+   0.4
+  ],
+  [
+   "L5 session",
+   0.52
+  ],
+  [
+   "L6 presentation",
+   0.6
+  ],
+  [
+   "L7 application",
+   0.7
+  ],
+  [
+   "L8 user (confirmed)",
+   0.9
+  ]
+ ]
+}

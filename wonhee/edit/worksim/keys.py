@@ -8,13 +8,14 @@ import wave
 
 import numpy as np
 
-from wonhee.edit.worksim import drawio as fd
+from wonhee.edit.worksim import scene
 
 SR = 48000
 
 
-def events(tl, secs: float, start: float = 0.0, tail_v: float = 2.2) -> list[tuple[float, str]]:
-    vt = lambda s: fd.video_time(tl, s, secs, start, tail_v)  # noqa: E731
+def events(tl, secs: float, start: float = 0.0, tail_v: float = 2.2, mod=None) -> list[tuple[float, str]]:
+    from wonhee.edit.worksim import drawio
+    vt = lambda s: (mod or drawio).video_time(tl, s, secs, start, tail_v)  # noqa: E731
     ev = []
     for a, b in tl.press:
         ev += [(vt(a), "down"), (vt(b), "up")]
@@ -66,8 +67,9 @@ def _variants(rng, rec: str | None) -> dict:
 
 def render_keys(spec: dict, out_wav: str, secs: float = 14.0, start: float = 0.0, tail_v: float = 2.2,
                 rec: str | None = None) -> str:
-    tl = fd.timeline(spec)
-    ev = events(tl, secs, start, tail_v)
+    mod = scene(spec)
+    tl = mod.timeline(spec)
+    ev = events(tl, secs, start, tail_v, mod)
     rng = np.random.default_rng(7)
     variants = _variants(rng, rec)
     N = int((secs + 0.3) * SR); mix = np.zeros(N); last: dict = {}

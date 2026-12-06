@@ -39,3 +39,16 @@ def test_still_and_render_with_keys(tmp_path):
     assert 0.9 < dur < 1.2
     assert "events" in keys.render_keys(sp, str(wav), secs=1.0)
     assert wav.stat().st_size > 1000
+
+
+def test_agents_scene_still_and_keys(tmp_path):
+    from wonhee.edit.worksim import agents, scene
+    sp = json.loads((EX / "agents_osi.json").read_text())
+    assert scene(sp) is agents
+    tl = agents.timeline(sp)
+    assert sum(len(a["subs"]) for a in tl.agents) >= 24      # dozens of subagents
+    assert all(tl.usage(i, tl.total * 0.95) >= 100 for i in range(len(tl.agents)))   # every meter maxes out
+    png = tmp_path / "a.png"
+    agents.still(sp, 0.5, str(png))
+    assert png.stat().st_size > 10_000
+    assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)

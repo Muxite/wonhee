@@ -210,7 +210,7 @@ def _cmd_inspire(a, settings) -> int:
 
 def _cmd_worksim(a, settings) -> int:
     print(service.worksim(a.action, a.spec, a.out, a.seconds, a.start, a.tail, a.at, a.keys,
-                          None if a.synth_keys else service.WORKSIM_TYPING))
+                          None if a.synth_keys else service.WORKSIM_TYPING, a.caption))
     return 0
 
 
@@ -536,7 +536,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--relation", choices=["ours", "friend", "external"]); s.set_defaults(fn=_cmd_inspire)
     s = sub.add_parser("worksim", help="POV work-sim: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
-    s.add_argument("action", choices=["render", "still"]); s.add_argument("spec"); s.add_argument("out")
+    s.add_argument("action", choices=["render", "still", "reel"]); s.add_argument("spec")
+    s.add_argument("out", help="render/still: a file; reel: a folder (blank.mp4, preview.mp4, top.mp4, keys.wav)")
+    s.add_argument("--caption", help="reel: preliminary caption burned into preview.mp4 (\\n for a line break)")
     s.add_argument("--seconds", type=float, default=14.0)
     s.add_argument("--start", type=float, default=0.0, help="sim seconds of empty canvas to skip")
     s.add_argument("--tail", type=float, default=2.2, help="video seconds for the closing zoom-out reveal")
