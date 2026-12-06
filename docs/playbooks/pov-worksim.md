@@ -23,6 +23,8 @@ The format is **caption + top video + face below**. The top video is a believabl
 for diagram subjects only. Never express another subject as a diagram: that is the miss of 2026-12-06 (all five
 remakes became UML builds, including the 3-subscriptions reel).
 
+Method (relationship → storyboard → build, and the clarify-before-dispatch loop): [storyboard.md](storyboard.md).
+
 **Step 0 of every POV piece is a Scene line**, written before any spec and confirmed by Muk in one line before full
 production: `Scene: <tool> — <what the person is visibly doing> — <what the zoom-out reveals>`.
 

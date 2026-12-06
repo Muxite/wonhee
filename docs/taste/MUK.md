@@ -23,16 +23,21 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
    for it (ER → Chen diagram, maths → MATLAB, 3 Claude subscriptions → an orchestration dashboard flooding with
    subagent messages). Reusing a winning look for a subject it does not fit is the 2026-12-06 miss. Write a
    one-line **Scene** concept and get his OK before full production ([pov-worksim.md](../playbooks/pov-worksim.md) §0).
-6. **Stays simple.** One ridiculous idea, minimal cuts, no effects unless asked. Plane skit (1.64M views) was one
+6. **Storyboards before building, and asks about the relationship.** Muk explains new pieces by analogy ("X is to
+   ER diagram what Y is to agent orchestration"). Solve the analogy by imagining doing Y for real, then send him the
+   script or storyboard, the hook, and at most two questions *before* the build. Simulated software looks real,
+   moves at a human rhythm, and contains only what the camera sees. See [storyboard.md](../playbooks/storyboard.md).
+7. **Stays simple.** One ridiculous idea, minimal cuts, no effects unless asked. Plane skit (1.64M views) was one
    static shot.
 
 ## Pre-flight (do before Muk sees anything)
 
-- [ ] Read: this page, LEARNED.md §2 (revisions he repeats), the format playbook if one exists
+- [ ] Read: this page, [storyboard.md](../playbooks/storyboard.md), LEARNED.md §2 (revisions he repeats), the format playbook if one exists
   ([docs/playbooks/](../playbooks/)), the golden for the format, the project `STATUS.md`.
 - [ ] Write in `STATUS.md`: the golden you are matching, the must-haves you will tick, Muk's verbatim words, and a
   **"Muk said"** list (every instruction he gave on this project, newest last, removed things marked `removed:`).
 - [ ] POV / work-sim: a `Scene:` line (tool, what the person does, the reveal) that fits the caption, confirmed by Muk.
+- [ ] New concept: `Relationship:` + `Scene:`/script + half-second hook sent to Muk and OK'd ([storyboard.md](../playbooks/storyboard.md) §4).
 - [ ] Draft at 540 px or a still first; compare with the golden (`scripts/compare_sheet.sh`).
 - [ ] Tick every must-have and every "Muk said" line against the cut. Anything unticked is not ready.
 - [ ] Audio: loud (about -9 LUFS for POV/larp), never silent, typing and clicks synced where there is typing.

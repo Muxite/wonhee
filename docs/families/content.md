@@ -8,7 +8,8 @@ deliverable's `STATUS.md`.
 ## Read first: taste memory (every task, every agent)
 
 Muk's rule: "it isnt about being the smartest agent its about being the most aligned". Before planning, making or
-reviewing anything, read [docs/taste/MUK.md](../taste/MUK.md) (principle + pre-flight), [LEARNED.md](../taste/LEARNED.md)
+reviewing anything, read [docs/taste/MUK.md](../taste/MUK.md) (principle + pre-flight), the method in
+[docs/playbooks/storyboard.md](../playbooks/storyboard.md) (relationship → storyboard → build), [LEARNED.md](../taste/LEARNED.md)
 §2 and §6 (what he keeps asking for, reviewer checks), the format's playbook in [docs/playbooks/](../playbooks/) and its
 golden in [GOLDEN.md](../taste/GOLDEN.md). Unsure whether he already answered something? `uv run wonhee history show
 --grep <word>` pulls up his past messages before you ask him.
@@ -45,6 +46,10 @@ Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview 
    how to re-render) with three extra blocks: **Golden** (which GOLDEN.md row you are matching, or "none: new
    format"), **Must-haves** (from the playbook, as a checklist) and **Muk said** (his verbatim words from the brief and
    every later comment, newest last; things he removed marked `removed:`). Existing one: read its `STATUS.md` first.
+1a. Storyboard before build ([storyboard.md](../playbooks/storyboard.md)): put the brief's `Relationship:` and
+   `Scene:` lines (or the script beats) and the half-second hook in `STATUS.md`. If the brief has no Muk-approved
+   scene for a new concept, write it, comment it on the task with a still, and stop until the lead or Muk OKs it.
+   Simulated software: build only what the camera sees; size sample data to screen time.
 1b. Draft fast: a still or a 540 px draft in the first minutes, never a full render first. Compare it with the golden
    (`scripts/compare_sheet.sh golden.mp4 draft.mp4 sheet.png`) and tick the must-haves and every "Muk said" line.
    A missing must-have means rebuild, not polish. Attach the sheet with the deliverable.
