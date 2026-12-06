@@ -178,7 +178,7 @@ The hand-written guide is empty, so nothing here contradicts it. Where digests c
   - **A premise in frame 0, readable without the reference.** The no-reaction wake-up loop held viewers (skip 46.9%,
     1.9 views per viewer) but got 1 share. Inverting a trend only works if the stranger gets the joke without the trend.
   - **"Send it to your friend" lines get shares; dev self-owns get saves.** Twin reels: shares about 40% of likes.
-    ER codesweat reel: 9.7% of likes, but 286 saves. See [codesweat playbook §5](../playbooks/codesweat.md).
+    ER codesweat reel (our third breakout, after the World Cup reel and the plane skit): 9.7% of likes, but 286 saves. See [codesweat playbook §5](../playbooks/codesweat.md).
 
 ### What rejects had
 - Over-built effects, or Muse's 8s restructure with flashing names.

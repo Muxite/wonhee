@@ -143,13 +143,13 @@ From `data/posts/2026-11-26-er-diagram/README.md` and Muk's messages, 2026-11-26
 ## 5. What the numbers say (post-game, 2026-12-06)
 
 The golden (posted 2026-11-30, content 113), day 6 insights: **6.2K likes, 604 shares, 286 saves, 81 reposts, 43 comments,
-98.5% non-followers.** Only the plane skit (98.8%) has reached that far outside the followers; every other recent reel sat
-at 84-92%. The audience skews older than our jargon reels (25-34 is 36% vs 27-29%): working devs. Views were not
+98.5% non-followers.** It is our third breakout, after the Canada World Cup reel ("please", 2026-07-05, 417K views, 24.3K
+likes, 11.4K shares) and the plane skit (1.64M views, 98.8% non-followers); every other recent reel sat at 84-92%. The audience skews older than our jargon reels (25-34 is 36% vs 27-29%): working devs. Views were not
 screenshotted; the private PGA `docs/postgame/2026-11-30-er-diagram-codesweat.md` has the rest.
 
-- **The operated build is the reach engine.** It is the only format besides the plane skit to break out. Protect M0-M9
+- **The operated build is the reach engine.** It is the first repeatable format to break out (the other two breakouts were one-off skits). Protect M0-M9
   above; do not trade them for speed of production.
-- **It earns saves, not sends.** Shares were 9.7% of likes; the plane skit and the twin reel were about 40%. A dev
+- **It earns saves, not sends.** Shares were 9.7% of likes; the World Cup reel was 47%, the plane skit and the twin reel about 40%. A dev
   self-own ("5 users (1 dev account)") gets liked and saved. To lift shares, offer a caption that points at someone to
   send it to ("when my PM asks for…", "bro said…") alongside the self-own, and let Muk pick.
 - **Keep the picture clean.** The twin-supabase reel's fried, see-through look got the best per-viewer rates of the jargon
