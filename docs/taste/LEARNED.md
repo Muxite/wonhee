@@ -169,7 +169,16 @@ The hand-written guide is empty, so nothing here contradicts it. Where digests c
 
 ### Signals and posting
 - Shares are the strongest signal; follows are weak.
-- Posting around 10 AM EST helped traction.
+- Posting around 10 AM EST helped traction (but the ER reel broke out from an 8:33 PM EST post, so time is not the lever).
+- Post-game 2026-12-06 (four posts, one data point each):
+  - **Reach comes from Reels recommendations; carousels stay with followers.** Docker Wrapped carousel: 98.3% followers,
+    98.3% Feed, 0 shares. Use carousels for followers only; for reach, render Wrapped cards as a looping reel.
+  - **A clean picture.** The fried twin-supabase reel had our best per-viewer rates but only 10% of views from the Reels
+    tab (unfried post 98: 54%). Instagram shows fewer blurry or low-resolution reels. No whole-frame fry or grain.
+  - **A premise in frame 0, readable without the reference.** The no-reaction wake-up loop held viewers (skip 46.9%,
+    1.9 views per viewer) but got 1 share. Inverting a trend only works if the stranger gets the joke without the trend.
+  - **"Send it to your friend" lines get shares; dev self-owns get saves.** Twin reels: shares about 40% of likes.
+    ER codesweat reel: 9.7% of likes, but 286 saves. See [codesweat playbook §5](../playbooks/codesweat.md).
 
 ### What rejects had
 - Over-built effects, or Muse's 8s restructure with flashing names.
