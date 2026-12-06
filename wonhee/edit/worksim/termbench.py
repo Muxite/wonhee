@@ -227,7 +227,7 @@ class Tl:
         s.out(1, te + 0.4, [("✓ ", GREEN, True), ("lint           ", TXT, False), ("pass  41s", DIM, False)])
         s.out(1, te + 0.5, [("✓ ", GREEN, True), ("build-linux    ", TXT, False), ("pass  22m03s", DIM, False)])
         s.done(1, te + 0.6); s.t += 1.2
-        te = s.type(1, f"gh pr review {s.pr} --approve -b 'perf unchanged'")
+        te = s.type(1, f"gh pr review {s.pr} --approve")
         s.out(1, te + 0.5, [("✓ ", GREEN, True), (f"Approved pull request #{s.pr}", TXT, False)])
         s.done(1, te + 0.6)
         s.total = s.t + TAIL_S

@@ -44,8 +44,8 @@ TREE = (0, 90, 420, 1950)
 TOOL = (420, 90, 1640, 200)
 GRID = (420, 200, 1640, 1950)
 STATUS = (0, 1950, WD, HD)
-INSPECT = (1640, 90, WD, 980)
-STORE = (1640, 980, WD, 1950)
+INSPECT = (1640, 90, WD, 880)
+STORE = (1640, 880, WD, 1950)    # starts higher so its bar clears Instagram's action rail (x > 920, y > 760)
 GX0, GY0, GW, GH = GRID[0] + 24, GRID[1] + 24, GRID[2] - GRID[0] - 48, GRID[3] - GRID[1] - 48
 S_MAX, S_MIN = 124.0, 20.0
 SL_X0, SL_X1, SL_Y = 1390, 1600, 145      # thumbnail-size slider track in the toolbar
@@ -444,7 +444,8 @@ def storage(tl, d, t):
     _txt(d, (x0 + 30, y0 + 24), "PROJECT STORAGE", F(26, b=True), DIM)
     col = OK if met else TXT
     _txt(d, (x0 + 30, y0 + 66), f"{gb:5.1f} GB", F(92, mono=True, b=True), col)
-    _txt(d, (x0 + 30, y0 + 200), f"AAA minimum  {tl.min_gb:.0f} GB", F(34, b=True), OK if met else ORANGE)
+    _txt(d, (x0 + 30, y0 + 200), "✓ AAA requirements met" if met else f"AAA minimum  {tl.min_gb:.0f} GB", F(34, b=True),
+         OK if met else ORANGE)
     bx0, bx1, by = x0 + 30, x1 - 30, y0 + 290
     mx = 230.0
     X = lambda g: bx0 + (bx1 - bx0) * min(g, mx) / mx  # noqa: E731
@@ -453,7 +454,7 @@ def storage(tl, d, t):
     d.line([X(tl.min_gb), by - 20, X(tl.min_gb), by + 74], fill=ORANGE if not met else OK, width=5)
     _txt(d, (X(tl.min_gb), by + 80), "200", F(26, mono=True, b=True), ORANGE if not met else OK, "ma")
     brick_gb = tl.count_f(t) * tl.per
-    rows = [("Textures/Environment/Brick", brick_gb, BLUE), ("Meshes", tl.base_gb * 0.34, DIM),
+    rows = [("Textures/Brick", brick_gb, BLUE), ("Meshes", tl.base_gb * 0.34, DIM),
             ("Audio", tl.base_gb * 0.26, DIM), ("Everything else", tl.base_gb * 0.40, DIM)]
     y = y0 + 440
     for (name, g, c) in rows:
@@ -558,18 +559,8 @@ def chrome(tl, d, t):
     x = 380
     for m in ("File", "Edit", "Asset", "View", "Window", "Help"):
         _txt(d, (x, 30), m, F(28), DIM); x += F(28).getlength(m) + 38
-    gb = tl.gb(t)
-    met = tl.met_t is not None and t >= tl.met_t
-    d.rounded_rectangle([1130, 10, 2110, 80], 12, fill=(26, 27, 31), outline=OK if met else LINE)
-    _txt(d, (1150, 14), "PROJECT", F(18, b=True), DIM)
-    _txt(d, (1150, 32), f"{gb:5.1f} GB", F(40, mono=True, b=True), OK if met else TXT)
-    bx0, bx1 = 1430, 1850
-    X = lambda g: bx0 + (bx1 - bx0) * min(g, 230.0) / 230.0  # noqa: E731
-    d.rounded_rectangle([bx0, 40, bx1, 60], 6, fill=(14, 15, 18))
-    d.rounded_rectangle([bx0, 40, max(bx0 + 8, X(gb)), 60], 6, fill=OK if met else BLUE)
-    d.line([X(tl.min_gb), 30, X(tl.min_gb), 70], fill=OK if met else ORANGE, width=4)
-    _txt(d, (X(tl.min_gb), 12), "AAA 200", F(18, b=True), OK if met else ORANGE, "ma")
-    _txt(d, (1870, 24), "✓ AAA met" if met else f"{gb / tl.min_gb * 100:3.0f}% of AAA", F(26, b=True), OK if met else DIM)
+    # (the always-visible size meter moved out of the top bar: it sat under Instagram's header, y < 140; the
+    # project-storage panel carries the number, the bar and the AAA line)
     # folder tree
     d.rectangle(TREE, fill=PANEL); d.line([TREE[2], 90, TREE[2], TREE[3]], fill=LINE, width=2)
     _txt(d, (24, 110), "CONTENT", F(22, b=True), DIM)

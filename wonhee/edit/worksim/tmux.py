@@ -343,14 +343,25 @@ def frame(tl: Tl, t: float) -> Image.Image:
     nsub = sum(tl.subs(i, t) for i in range(len(tl.agents)))
     hdr = [("✻ ", ORANGE, False), (tl.spec.get("model", "fable") + f" ×{len(tl.agents) - 1} + orchestrator", TXT, True),
            (f" · {nsub} subagents · {tl.elapsed(t)} · ~/code/{tl.spec.get('repo', 'osi')}", DIM, False)]
-    _draw_segs(d, 8, 2, hdr, fs, tl.vw - 260)
-    # cost tracker in the corner: starts flat, jumps in short red bursts
-    c = f"${tl.cost(t):,.2f}"
-    hot = tl.bursting(t) if hasattr(tl, "bursts") else False
-    cf = F(fs + 3, True); cwid = cf.getlength(c) + 24
-    d.rounded_rectangle([tl.vw - 8 - cwid, 0, tl.vw - 6, lh + 2], 6, fill=(70, 24, 24) if hot else (30, 32, 40),
-                        outline=RED if hot else BORDER, width=2)
-    d.text((tl.vw - 8 - cwid + 12, 1), c, font=cf, fill=RED if hot else TXT)
+    _draw_segs(d, 8, 2, hdr, fs, tl.vw - (16 if tl.spec.get('cost_pos') == 'status' else 260))
+    # cost tracker: starts flat, jumps in short red bursts. "cost_pos": "status" puts it in tmux's bottom status
+    # line, clear of Instagram's header (y < 140); the default stays top-right for older specs.
+    in_status = tl.spec.get("cost_pos") == "status"
+
+    def cost_box():
+        c = f"${tl.cost(t):,.2f}"
+        hot = tl.bursting(t) if hasattr(tl, "bursts") else False
+        cf = F(fs + 3, True); cwid = cf.getlength(c) + 24
+        if tl.spec.get("cost_pos") == "status":
+            cx1 = int(tl.vw * 0.66); bx0, by0, by1 = cx1 - cwid, tl.vh - lh - 3, tl.vh
+        else:
+            bx0, cx1, by0, by1 = tl.vw - 8 - cwid, tl.vw - 6, 0, lh + 2
+        d.rounded_rectangle([bx0, by0, cx1, by1], 6, fill=(70, 24, 24) if hot else (30, 32, 40),
+                            outline=RED if hot else BORDER, width=2)
+        d.text((bx0 + 12, by0 + 1), c, font=cf, fill=RED if hot else TXT)
+
+    if not in_status:
+        cost_box()
     mon = in_monitor(tl, t)
     if mon:
         monitor(tl, t, d)
@@ -415,6 +426,8 @@ def frame(tl: Tl, t: float) -> Image.Image:
     right = f"● {done}/{len(tl.agents)} done  \"jifan\" {tl.spec.get('clock', '19:30')}"
     d.text((6, sy + 2), left, font=F(fs - 1), fill=(0, 0, 0))
     d.text((tl.vw - 8 - F(fs - 1).getlength(right), sy + 2), right, font=F(fs - 1), fill=(0, 0, 0))
+    if in_status:
+        cost_box()
     return im
 
 
