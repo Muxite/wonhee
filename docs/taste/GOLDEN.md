@@ -10,7 +10,7 @@ Files live under `data/golden/<id>/` (gitignored, on jifan): `clean.mp4` (a link
 
 | id | Piece | Format family | Why it is golden | Must-haves | Rebuild |
 |---|---|---|---|---|---|
-| G1 | ER diagram reel, "POV: designing database for app with 5 users (1 dev account)", posted 2026-11-30, cut H (14 s) | POV work-sim: something being built above, Muk typing furiously below | Muk's own benchmark for the family: "all tasks for this POV thing have failed to live up to the original ER diagram that i published" | [pov-worksim.md](../playbooks/pov-worksim.md) §1, M1-M8 | `wonhee worksim` with `wonhee/edit/worksim/examples/chen_c.json`; timeline `data/golden/G1-er-diagram/timeline.json` |
+| G1 | ER diagram reel, "POV: designing database for app with 5 users (1 dev account)", posted 2026-11-30, cut H (14 s) | POV work-sim: something being built above, Muk typing furiously below | Muk's own benchmark for the family: "all tasks for this POV thing have failed to live up to the original ER diagram that i published" | [pov-worksim.md](../playbooks/pov-worksim.md) §1, M0-M8. G1 sets the bar for the format, not the tool: copy its feel, use the tool the caption's subject needs (§0) | `wonhee worksim` with `wonhee/edit/worksim/examples/chen_c.json`; timeline `data/golden/G1-er-diagram/timeline.json` |
 | G2 | Plane skit, "can you reverse a linked list?", posted 2026-11-09 (1.64M views, 33K shares) | Static subversion: one locked shot, no reaction, built to loop | Wonhee's biggest hit; "simplicity wins, and the advanced editing wasn't needed. learn from this" | one shot, no effects; premise in the first second; the non-reaction is the payoff; first and last frame match | file is the likely posted cut (Muk: "we only posted no reaction (static)"; not confirmed by name): `data/plane/cells/final_two/1c_standup_linkedlist_static_loop_nocaption.mp4`, spec `cells/su_ll3/su_ll3.json`, renderer `data/plane/tools/render_skit.py` |
 
 Evidence for G1 being cut H: H was rendered 2026-11-30 01:19 UTC, Muk wrote "ok posted" at 01:38 with no render in
@@ -24,3 +24,7 @@ it is no longer the bar.
 electron benchmark, OSI layer, memory leak budget, rust throttle and texture dupes are static dashboards. No cursor,
 no editor chrome, no camera (M1-M3 missing). Each passed review at 8/10 or more. The UML reel (AUT-73) used the same
 engine as G1 and is the only follow-up that meets M1-M3.
+
+**Second miss** (2026-12-06): the five remakes all reused G1's diagram editor, so "3 Claude Max subscriptions" became
+a UML build. Muk: "its the idea and the relationships that matter. instead the 3 agent one is still me making UML".
+Match G1's feel (operated, camera, chrome, speed, sound) in the tool the caption's subject calls for (playbook §0, M0).

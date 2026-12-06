@@ -18,7 +18,12 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
    alongside a draft, never instead of it. Imperatives ("make it a bit slower", "reorg the erd") mean act now.
 4. **Keeps the character.** Outside advice (Muse, a reviewer, a model's taste) that restructures a piece needs his
    OK. "lowk I think muse advice made it worse… the original had more character."
-5. **Stays simple.** One ridiculous idea, minimal cuts, no effects unless asked. Plane skit (1.64M views) was one
+5. **Gets the idea, not just the look.** What matters is the relationship between the caption and the picture.
+   For POV work-sim reels the top video is the exact work the caption names, in the tool a real person would use
+   for it (ER → Chen diagram, maths → MATLAB, 3 Claude subscriptions → an orchestration dashboard flooding with
+   subagent messages). Reusing a winning look for a subject it does not fit is the 2026-12-06 miss. Write a
+   one-line **Scene** concept and get his OK before full production ([pov-worksim.md](../playbooks/pov-worksim.md) §0).
+6. **Stays simple.** One ridiculous idea, minimal cuts, no effects unless asked. Plane skit (1.64M views) was one
    static shot.
 
 ## Pre-flight (do before Muk sees anything)
@@ -27,6 +32,7 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
   ([docs/playbooks/](../playbooks/)), the golden for the format, the project `STATUS.md`.
 - [ ] Write in `STATUS.md`: the golden you are matching, the must-haves you will tick, Muk's verbatim words, and a
   **"Muk said"** list (every instruction he gave on this project, newest last, removed things marked `removed:`).
+- [ ] POV / work-sim: a `Scene:` line (tool, what the person does, the reveal) that fits the caption, confirmed by Muk.
 - [ ] Draft at 540 px or a still first; compare with the golden (`scripts/compare_sheet.sh`).
 - [ ] Tick every must-have and every "Muk said" line against the cut. Anything unticked is not ready.
 - [ ] Audio: loud (about -9 LUFS for POV/larp), never silent, typing and clicks synced where there is typing.

@@ -9,6 +9,38 @@ The format of Wonhee's best POV piece, the **ER-diagram reel** (posted 2026-11-3
 > Muk, 2026-12-06: "how to handle zooming and panning so it looks just like a real editor takes work. all tasks for
 > this POV thing have failed to live up to the original ER diagram that i published."
 
+## 0. The idea: the caption's subject picks the tool (read this first)
+
+> Muk, 2026-12-06: "the top video … is a human-like indistinguishable from a human building a UML diagram recording.
+> if the subject were about ER diagram as it was, we would do that but using chen notation as an ER diagram. if its
+> about doing math, id be using matlab or something (as an animation that looks like matlab). if its about using 3
+> claude subscriptions, it should look like i have orchestration table for 3 agents and dozens of subagents and all
+> sorts of messages are coming in, and it looks real. and all are super sped up. … its the idea and the relationships
+> that matter. instead the 3 agent one is still me making UML"
+
+The format is **caption + top video + face below**. The top video is a believable, sped-up screen recording of
+**the exact work the caption describes, in the tool a real person would use for it**. The diagram editor is the tool
+for diagram subjects only. Never express another subject as a diagram: that is the miss of 2026-12-06 (all five
+remakes became UML builds, including the 3-subscriptions reel).
+
+**Step 0 of every POV piece is a Scene line**, written before any spec and confirmed by Muk in one line before full
+production: `Scene: <tool> — <what the person is visibly doing> — <what the zoom-out reveals>`.
+
+| Caption subject | Tool on screen (worksim `scene`) | What the person does | The reveal |
+|---|---|---|---|
+| database / ER design | draw.io, **Chen** notation (`drawio`, `chen_c.json`) | drops entities, types attributes, wires diamonds | absurd sprawl for 5 users |
+| class / software design, UML | draw.io UML (`drawio`, `uml.json`) | adds classes, fields, inheritance arrows | a cathedral of classes |
+| running several Claude subscriptions / agents | agent orchestration dashboard (`agents`, `agents_osi.json`) | types prompts to 3 agents, approves tool calls, scrolls a flood of subagent messages | dozens of subagents, every usage meter at 100% |
+| maths, proofs, numerics | MATLAB-like IDE: editor + command window + figure (scene to build) | types code, runs it, plots, tweaks a constant | a wall of plots for a trivial result |
+| benchmarks, perf | terminal / benchmark runner + results table (scene to build) | types a flag, re-runs, watches rows land | a hundred runs of ±0.0% |
+| memory leak, profiling | profiler (heap timeline, allocation tree) (scene to build) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
+| Rust / systems tuning | IDE + terminal (`cargo bench`, flamegraph) (scene to build) | edits code, runs, opens the flamegraph | hours of tuning, 0.3% gain |
+| game asset dupes | game-engine content browser (scene to build) | searches, opens, compares near-identical textures | 400 copies of one texture |
+
+Not in the table? Ask "what app would be on Muk's screen if he really did this?" and write that as the Scene line.
+If no worksim scene draws it yet, **build the scene** (a module in `wonhee/edit/worksim/`, registered in `SCENES`,
+reusing the cursor, camera, key pills and keystroke audio) instead of bending an existing one to fit.
+
 ## 1. What the joke needs (the must-haves)
 
 The joke is the contrast: absurd overengineering, done with total sincerity, for a ridiculous payoff in the caption.
@@ -16,6 +48,7 @@ The picture must sell **"a real person is doing real, hard work right now"**. Th
 
 | # | Must-have | Why | How the ER reel does it |
 |---|---|---|---|
+| M0 | **The tool fits the caption** (§0): a viewer would believe it is a real recording of exactly the captioned work | the joke is the relationship between caption and screen; UML under a "3 Claude subscriptions" caption makes no sense | Chen ER diagram under a database caption |
 | M1 | **Operated software, not motion graphics.** A cursor moves, clicks, drags; text is typed letter by letter into a real-looking app | bars filling and boxes appearing on their own read as an animation, not as work | `wonhee worksim`: scripted cursor with overshoot-and-correct, press squish, drag ghost, double-click to edit, typed text with caret |
 | M2 | **A camera that behaves like a person in an editor**: pans to where the next thing goes, zooms in to type, zooms out to wire, ends on a big zoom-out of the whole sprawl | a fixed canvas looks like a render; real people pan and zoom constantly | `camera: "auto"`, eased log-space zoom, `focus()` per action, the grid scales and moves with the camera, zoom % in the toolbar updates |
 | M3 | **Real app chrome**: menu bar, file name, "Unsaved changes" → "All changes saved" on Ctrl+S, shape palette, search box, shortcut pills (Enter, Tab, Ctrl+S) | chrome is what makes the brain say "draw.io", not "video" | painted over the canvas every frame, so shapes run off the edges and clip like the real app |
@@ -25,7 +58,7 @@ The picture must sell **"a real person is doing real, hard work right now"**. Th
 | M7 | **Loud keyboard, synced, throughout**: Muk's real typing, cut into hits and locked to each keystroke and click, plus a continuous typing bed | "add loud ass audio in line with clicks and keyboard usage"; "make it louder and increase the keyboard sounds throughout it" | `--keys` (cuts hits from `typing_raw.wav`), bed `lastday_v3_typing.wav` from 4 s at -5 dB, mastered to about -9 LUFS / -1 dBTP |
 | M8 | **Caption native, in a band between diagram and face**, premise readable by ~2 s | caption on top covered the content; "we should put the caption in the middle" | clean file has no text; Muk types it in IG (Classic, white, pinched ~80%) in the black band |
 
-**A reel in this family that misses M1, M2 or M3 is a `fix`, however clean it looks.** The 2026-12-05 follow-ups
+**A reel in this family that misses M0, M1, M2 or M3 is a `fix`, however clean it looks.** The 2026-12-05 follow-ups
 (electron benchmark, OSI layer, memory leak budget, rust throttle, texture dupes) were PIL dashboards with bars
 filling on their own: no cursor, no editor, no camera. The reviewer passed them at 8/10 because its checklist had no
 must-haves. Muk's brief for the benchmark one said "a big graph of benchmarks **that I'm working through** with
@@ -33,7 +66,8 @@ progress bars": the "I'm working through" part is the format, and it was dropped
 
 ## 2. Make one (fast loop)
 
-1. **Brief → spec.** Write the content as a worksim spec (`wonhee/edit/worksim/examples/` has the three that
+0. **Scene line** (§0), confirmed by Muk in one line, with a still of the scene if one exists.
+1. **Brief → spec.** Set `"scene"` (`drawio`, `agents`, …). Write the content as a worksim spec (`wonhee/edit/worksim/examples/` has the three that
    shipped: `chen_c.json` = the posted ER reel, `spy26c.json` = the crow's-foot version, `uml.json` = the UML reel).
    Generators: `examples/gen_chen_coherent.py` (Chen layout on a grid from a table list), `gen_coherent.py`,
    `gen_uml.py`. Aim for 10-26 entities: enough sprawl for the zoom-out to land, few enough to stay readable.
@@ -42,25 +76,20 @@ progress bars": the "I'm working through" part is the format, and it was dropped
 3. **Render top + keys** (~1-2 min CPU):
    `uv run wonhee worksim render spec.json top.mp4 --seconds 14 --tail 1.8 --keys keys.wav`
    (spec `"layout": "split", "height": 900` for the stacked reel; `"zoom": 1.4` for Chen shapes.)
-4. **Stack** with the timeline renderer like `data/posts/2026-11-26-er-diagram/post/H_clean.json`: diagram crop
-   `[195,0,885,820]` (past the palette) into `[0,0,1080,1000]`, face `in 0.3, speed 4.45, crop [405,0,1150,800]` into
-   `[0,1176,1080,744]`, audio keys at -10 dB + typing bed at -5 dB, loudness -8.5 LUFS / -1 dBTP. The `make timeline`
-   command lives on the `redesign` branch: `cd ~/projects/wonhee-redesign && uv run wonhee make timeline <spec> --final`.
+4. **Stack** (one command, does 3 too): `uv run wonhee worksim reel spec.json OUTDIR --seconds 14 --tail 1.8
+   --caption "line one\nline two"` writes `blank.mp4` and `preview.mp4` in the G1 layout (top 1080x1000, black band,
+   face at 4.45x cropped, keys -10 dB + typing bed -5 dB, two-pass mastered to about -10.5 LUFS, true peak under -0.5).
 5. **Compare against the golden before handing off**: `scripts/compare_sheet.sh golden.mp4 yours.mp4 sheet.png`
    (6 frames each, stacked). Tick M1-M8 in `STATUS.md`. Then two variants: preview (prelim caption) and blank.
 
-## 3. Other subjects (benchmarks, dashboards, terminals, OSI stacks)
+## 3. Building a new scene
 
-The editor can change; the must-haves cannot. A benchmark joke is a person **running** benchmarks: cursor clicks
-"Run", rows start, the camera zooms into one chart, scrolls the list, types a flag into a config, re-runs, ends on a
-zoomed-out wall of identical ±0.0% results. An OSI joke is a person **editing** a diagram: drag a new block onto the
-stack, type "8 Subscription", wire it, zoom out.
-
-Today `worksim` draws draw.io-style diagrams only (entity tables, Chen shapes, UML classes, components). For other
-UIs, either express the subject as a diagram (an architecture or component diagram usually works and is Muk's stated
-plan: "generalize it to software architecture and pump out more content"), or build a new worksim scene by reusing
-`drawio.py`'s pieces (cursor_at, Tl actions, camera focus, chrome) rather than a fresh static renderer. A new scene
-is code: branch, tests, then a row in DESIGN.md.
+A scene module exposes `timeline(spec)`, `sim_time`, `video_time`, `still(spec, at, out)` and `render(spec, out, secs,
+start, tail_v)`, and its timeline carries `types`/`keys`/`press` lists so `--keys` audio locks to it. Copy the shape
+of `agents.py` (a full app drawn on a world canvas, a camera that crops and zooms into panels, a cursor that clicks
+and types) or `drawio.py`. Reuse their cursor, key pills and the `sim_time` warp (build squeezed ~17-24x, last 7 sim
+seconds get `--tail` video seconds). A new scene is code: branch, a test in `tests/test_worksim.py`, a row in
+DESIGN.md, and a line in the §0 table.
 
 ## 4. Revision history of the golden (what each round taught)
 
