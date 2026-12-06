@@ -8,7 +8,7 @@ from __future__ import annotations
 import importlib
 
 SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim.agents",
-          "profiler": "wonhee.edit.worksim.profiler",
+          "profiler": "wonhee.edit.worksim.profiler", "devtools": "wonhee.edit.worksim.devtools",
           "bench": "wonhee.edit.worksim.bench",
           "contentbrowser": "wonhee.edit.worksim.contentbrowser",
           "rustide": "wonhee.edit.worksim.rustide",

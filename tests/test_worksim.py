@@ -139,3 +139,19 @@ def test_termbench_scene_is_keyboard_only_and_ends_clean(tmp_path):
     png = tmp_path / "s.png"
     termbench.still(sp, 0.99, str(png))
     assert png.stat().st_size > 5000
+
+def test_devtools_scene_fixed_screen_and_budget_logs(tmp_path):
+    from wonhee.edit.worksim import devtools, scene
+    sp = json.loads((EX / "devtools_leak.json").read_text())
+    assert scene(sp) is devtools
+    tl = devtools.timeline(sp)
+    assert len(tl.snaps) >= 10 and len(tl.types) >= 3
+    assert all(c[2] == c[3] for c in tl.cams)                  # no camera: DevTools has no canvas zoom
+    assert tl.budget_t is not None and tl.gc_t is not None
+    end = tl.total - 1.0
+    assert round(100 * tl.used(end) / sp["budget_mb"]) == 98
+    big = [lg for lg in tl.logs if lg[4]]
+    assert len(big) == 1 and big[0][2].startswith("98% of leak budget used")
+    png = tmp_path / "d.png"
+    devtools.still(sp, 0.5, str(png))
+    assert png.stat().st_size > 10_000
