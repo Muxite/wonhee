@@ -1724,6 +1724,8 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         bed = REPO_ROOT / "data/lastday-project/out/lastday_v3_typing.wav"
         kw = dict(keys=wav, secs=seconds, face=face, bed=str(bed) if bed.exists() else None,
                   face_flip=bool(sp.get("face_flip")))
+        if sp.get("face_crop"):   # wider than G1's (405, 0, 1150, 800) for a zoomed-out head-and-shoulders (AUT-77 v7)
+            kw["face_crop"] = tuple(sp["face_crop"])
         msg += "\n" + stack(top, str(d / "blank.mp4"), **kw)
         if caption:   # a shell can't easily pass a newline: accept a literal backslash-n as the line break
             msg += "\n" + stack(top, str(d / "preview.mp4"), caption=caption.replace("\\n", "\n"), **kw)
