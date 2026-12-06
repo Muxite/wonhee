@@ -12,6 +12,7 @@ Spec: examples/tmux_osi.json.
 """
 from __future__ import annotations
 
+import math
 import random
 import subprocess
 
@@ -48,6 +49,7 @@ class Tl:
         s.inputs = []                              # (t0, t1, agent_idx, text) typed at that pane's prompt
         s.focus = [(0.0, 0)]                       # (t, pane idx): tmux's active pane
         s.t = 1.0
+        s.mon = []                                 # (t0, t1): the person flips to tmux window 1 (the monitor)
 
     # ---- what happens
     def line(s, ai, t, segs):
@@ -102,6 +104,11 @@ class Tl:
                     busy[tgt] = max(busy.get(tgt, 0), tt + 2)
             elif kind == "work":                   # ["work", seconds]: every agent keeps calling its tools
                 t_end = s.t + step[1]
+                if len(step) > 2:                  # ["work", secs, [offset, length]]: Ctrl+B 1 ... Ctrl+B 0
+                    m0, m1 = s.t + step[2][0], s.t + step[2][0] + step[2][1]
+                    s.mon.append((m0, m1))
+                    s.keys += [(m0 - 0.5, m0 - 0.3, "Ctrl+B"), (m0 - 0.2, m0, "1"),
+                               (m1, m1 + 0.2, "Ctrl+B"), (m1 + 0.3, m1 + 0.5, "0")]
                 for ai in range(n):
                     a = s.agents[ai]; pool = a.get("tools", [])
                     if not pool:
@@ -131,6 +138,7 @@ class Tl:
                 a["done"] = s.t
         s.total = s.t + TAIL_S
         s.bursts = s._bursts()
+        s.rate_max = max(_rate(s, k * 1.5) for k in range(int(s.total / 1.5)))
         return s
 
     def _bursts(s):
@@ -203,6 +211,129 @@ def _draw_segs(d, x, y, segs, fs, maxw):
         used += w
 
 
+# ---- window 1: a monitor TUI with charts (what Muk flips to between agent prompts)
+CHART = {"tok": (110, 160, 240), "cost": (232, 96, 88), "sub": (98, 200, 110), "act": (226, 128, 84)}
+TOOL_NAMES = ["Bash", "Read", "Grep", "Write", "Edit", "WebFetch", "Task"]
+
+
+def _hash(a, b=0.0):
+    x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+    return x - math.floor(x)
+
+
+def _activity(tl, i, t, w):
+    """Lines the agent printed in the last w sim seconds, while it is still working."""
+    a = tl.agents[i]
+    return 0 if t > a["done"] + 2 else sum(1 for t0, _ in a["lines"] if t - w < t0 <= t)
+
+
+def _rate(tl, t):
+    """Fake-but-coupled tokens/s: follows what the panes print, plus jitter so it never sits still."""
+    return sum(_activity(tl, i, t, 2.5) * (3.0 + 2.0 * _hash(t * 3.7, i)) for i in range(len(tl.agents))) * 11.0
+
+
+def _tool_counts(tl, t):
+    c = dict.fromkeys(TOOL_NAMES, 0)
+    for a in tl.agents:
+        for t0, segs in a["lines"]:
+            if t0 <= t and len(segs) > 1 and segs[0][0] == "● " and segs[1][0] in c and segs[1][2] is True:
+                c[segs[1][0]] += 1
+    for i in range(len(tl.agents)):
+        c["Task"] += tl.subs(i, t)
+    return c
+
+
+def _panel(d, tl, box, title, right=""):
+    x0, y0, x1, y1 = box; lh, fs = tl.lh, tl.fs
+    d.rounded_rectangle([x0, y0 + lh // 2, x1, y1], 8, outline=BORDER, width=2)
+    f = F(fs, True); w = f.getlength(f" {title} ")
+    d.rectangle([x0 + 12, y0 + lh // 2 - 2, x0 + 12 + w, y0 + lh // 2 + 2], fill=BG)
+    d.text((x0 + 12, y0), f" {title} ", font=f, fill=TXT)
+    if right:
+        g = F(fs - 3); rw = g.getlength(f" {right} ")
+        d.rectangle([x1 - 12 - rw, y0 + lh // 2 - 2, x1 - 12, y0 + lh // 2 + 2], fill=BG)
+        d.text((x1 - 12 - rw, y0 + 3), f" {right} ", font=g, fill=DIM)
+    return x0 + 14, y0 + lh + 6, x1 - 14, y1 - 10
+
+
+def _dim(c, k):
+    return tuple(int(BG[j] + (c[j] - BG[j]) * k) for j in range(3))
+
+
+def _line_chart(d, box, ys, col, ymax, grid=3):
+    x0, y0, x1, y1 = box
+    for g in range(grid + 1):
+        yy = y0 + (y1 - y0) * g / grid
+        d.line([x0, yy, x1, yy], fill=(34, 36, 44), width=1)
+    n = len(ys)
+    pts = [(x0 + (x1 - x0) * k / max(n - 1, 1), y1 - (y1 - y0) * min(v / ymax, 1.0)) for k, v in enumerate(ys)]
+    d.polygon(pts + [(x1, y1), (x0, y1)], fill=_dim(col, 0.28))
+    d.line(pts, fill=col, width=2)
+    return pts[-1]
+
+
+def monitor(tl, t, d):
+    W, H, lh, fs = tl.vw, tl.vh, tl.lh, tl.fs
+    top, bot = lh + 4, H - lh
+    pw, ph = (W - 12) // 2, (bot - top - 8) // 3
+    box = lambda c, r: (4 + c * (pw + 4), top + r * (ph + 4), 4 + c * (pw + 4) + pw, top + r * (ph + 4) + ph)  # noqa: E731
+    n = len(tl.agents)
+    # 1) tokens/s, scrolling 80 s of sim time: moves fast because the window slides 15x
+    rate_now = _rate(tl, t)
+    ser = [_rate(tl, t - 80 + k * 1.6) if t - 80 + k * 1.6 >= 0 else 0 for k in range(51)]
+    x0, y0, x1, y1 = _panel(d, tl, box(0, 0), "tokens / s", f"{rate_now:,.0f} tok/s")
+    ymax = max(tl.rate_max, 1)
+    _line_chart(d, (x0, y0, x1, y1), ser, CHART["tok"], ymax)
+    # 2) spend over the whole run, staircase of bursts
+    x0, y0, x1, y1 = _panel(d, tl, box(1, 0), "spend", f"${tl.cost(t):,.0f}")
+    c0, c1 = tl.cost(0), tl.cost(tl.total)
+    hist = [tl.cost(t * k / 60) for k in range(61)]
+    _line_chart(d, (x0, y0, x1, y1), [(v - c0) for v in hist], CHART["cost"], (c1 - c0) * 1.05)
+    hot = tl.bursting(t)
+    d.text((x0 + 6, y0 + 2), f"+${tl.cost(t) - c0:,.0f}", font=F(fs + 7, True), fill=RED if hot else TXT)
+    # 3) per-agent live bars (short window so they flicker)
+    x0, y0, x1, y1 = _panel(d, tl, box(0, 1), "agents", f"{sum(1 for a in tl.agents if t < a['done'])}/{n} busy")
+    rh = (y1 - y0) / n
+    for i in range(n):
+        yy = y0 + i * rh
+        a = tl.agents[i]
+        d.text((x0, yy), a["name"][:12].ljust(12), font=F(fs - 3), fill=TXT if t < a["done"] else GREEN)
+        bx0, bx1 = x0 + F(fs - 3).getlength("M" * 13), x1
+        d.rectangle([bx0, yy + 3, bx1, yy + rh - 4], fill=(26, 28, 35))
+        v = min(1.0, _activity(tl, i, t, 4.0) / 4.0 * (0.75 + 0.25 * _hash(t * 5, i))) if t < a["done"] else 1.0
+        d.rectangle([bx0, yy + 3, bx0 + (bx1 - bx0) * v, yy + rh - 4], fill=CHART["act"] if t < a["done"] else (60, 130, 70))
+    # 4) heatmap: agent x time, scrolling
+    x0, y0, x1, y1 = _panel(d, tl, box(1, 1), "activity", "last 90 s")
+    cols = 36; cwid = (x1 - x0) / cols; rh = (y1 - y0) / n
+    for i in range(n):
+        for k in range(cols):
+            tt = t - 90 + 90 * (k + 1) / cols
+            v = min(_activity(tl, i, tt, 90 / cols * 1.4) / 2.0, 1.0) if tt >= 0 else 0
+            d.rectangle([x0 + k * cwid + 1, y0 + i * rh + 1, x0 + (k + 1) * cwid - 1, y0 + (i + 1) * rh - 1],
+                        fill=_dim(CHART["act"], 0.12 + 0.88 * v))
+    # 5) subagents running, area chart + big number
+    nsub = sum(tl.subs(i, t) for i in range(n))
+    x0, y0, x1, y1 = _panel(d, tl, box(0, 2), "subagents", f"{nsub} spawned")
+    _line_chart(d, (x0, y0, x1, y1), [sum(tl.subs(i, t * k / 50) for i in range(n)) for k in range(51)], CHART["sub"],
+                max(sum(tl.subs(i, tl.total) for i in range(n)), 1) * 1.05)
+    d.text((x0 + 6, y0 + 2), str(nsub), font=F(fs + 14, True), fill=GREEN)
+    # 6) tool calls by type, bars growing
+    cnt = _tool_counts(tl, t); top_c = max(_tool_counts(tl, tl.total).values())
+    x0, y0, x1, y1 = _panel(d, tl, box(1, 2), "tool calls", f"{sum(cnt.values()):,} total")
+    rh = (y1 - y0) / len(TOOL_NAMES)
+    for k, nm in enumerate(TOOL_NAMES):
+        yy = y0 + k * rh
+        d.text((x0, yy), nm.ljust(9), font=F(fs - 3), fill=TXT)
+        bx0 = x0 + F(fs - 3).getlength("M" * 10)
+        d.rectangle([bx0, yy + 3, x1, yy + rh - 4], fill=(26, 28, 35))
+        d.rectangle([bx0, yy + 3, bx0 + (x1 - bx0) * cnt[nm] / top_c * 0.92, yy + rh - 4], fill=BLUE)
+        d.text((x1 - 4 - F(fs - 3).getlength(str(cnt[nm])), yy), str(cnt[nm]), font=F(fs - 3), fill=TXT)
+
+
+def in_monitor(tl, t):
+    return any(a <= t < b for a, b in tl.mon)
+
+
 def frame(tl: Tl, t: float) -> Image.Image:
     im = Image.new("RGB", (tl.vw, tl.vh), BG)
     d = ImageDraw.Draw(im)
@@ -220,7 +351,10 @@ def frame(tl: Tl, t: float) -> Image.Image:
     d.rounded_rectangle([tl.vw - 8 - cwid, 0, tl.vw - 6, lh + 2], 6, fill=(70, 24, 24) if hot else (30, 32, 40),
                         outline=RED if hot else BORDER, width=2)
     d.text((tl.vw - 8 - cwid + 12, 1), c, font=cf, fill=RED if hot else TXT)
-    for i, (x0, y0, x1, y1) in enumerate(_pane_rects(tl)):
+    mon = in_monitor(tl, t)
+    if mon:
+        monitor(tl, t, d)
+    for i, (x0, y0, x1, y1) in enumerate([] if mon else _pane_rects(tl)):
         a = tl.agents[i]
         d.rounded_rectangle([x0, y0 + lh // 2, x1, y1], 8, outline=ACTIVE if i == active else BORDER, width=2)
         busy = t < a["done"]
@@ -276,7 +410,7 @@ def frame(tl: Tl, t: float) -> Image.Image:
     # tmux status line
     sy = tl.vh - lh
     d.rectangle([0, sy, tl.vw, tl.vh], fill=(0, 158, 60))
-    left = f"[{tl.spec.get('session', 'osi')}] 0:agents* 1:zsh"
+    left = f"[{tl.spec.get('session', 'osi')}] 0:agents{'' if mon else '*'} 1:monitor{'*' if mon else ''}"
     done = sum(1 for a in tl.agents if t >= a["done"])
     right = f"● {done}/{len(tl.agents)} done  \"jifan\" {tl.spec.get('clock', '19:30')}"
     d.text((6, sy + 2), left, font=F(fs - 1), fill=(0, 0, 0))

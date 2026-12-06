@@ -125,6 +125,8 @@ def test_tmux_scene_is_keyboard_only_and_ends_done(tmp_path):
     assert sum(tl.subs(i, tl.total) for i in range(9)) >= 24       # dozens of subagents
     assert tl.cost(0) == 1028.0 and tl.cost(tl.total) > 2000        # cost tracker starts at 1028, climbs in bursts
     assert len(tl.bursts) >= 10
+    assert len(tl.mon) >= 2 and all(b <= tl.total - 7 for _a, b in tl.mon)   # flips to the chart window, back for the end
+    assert tmux.in_monitor(tl, tl.mon[0][0] + 1) and not tmux.in_monitor(tl, tl.total)
     assert all(tl.total - 7 >= a["done"] - 1e-6 for a in tl.agents)  # every pane done before the hold
     png = tmp_path / "t.png"
     tmux.still(sp, 0.5, str(png))

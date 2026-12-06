@@ -26,7 +26,7 @@
     [
      "Task",
      "fable-3: recheck layer 7",
-     "Done (14 tool uses · 41.2k tokens · 1m 12s)"
+     "Done (14 tool uses \u00b7 41.2k tokens \u00b7 1m 12s)"
     ],
     [
      "Read",
@@ -337,7 +337,7 @@
     [
      "Bash",
      "python3 ablate.py --drop layer11",
-     "✓ 0 tests affected"
+     "\u2713 0 tests affected"
     ],
     [
      "Bash",
@@ -464,7 +464,11 @@
   ],
   [
    "work",
-   22
+   22,
+   [
+    2,
+    17
+   ]
   ],
   [
    "prompt",
@@ -564,7 +568,11 @@
   ],
   [
    "work",
-   23
+   23,
+   [
+    3,
+    17
+   ]
   ],
   [
    "prompt",
@@ -617,7 +625,11 @@
   ],
   [
    "work",
-   15
+   15,
+   [
+    2,
+    16
+   ]
   ],
   [
    "prompt",
@@ -639,42 +651,42 @@
   [
    "done",
    5,
-   "✓ layer 6 audit merged"
+   "\u2713 layer 6 audit merged"
   ],
   [
    "done",
    6,
-   "✓ 1 crash (ours)"
+   "\u2713 1 crash (ours)"
   ],
   [
    "done",
    7,
-   "✓ related work: 412 citations"
+   "\u2713 related work: 412 citations"
   ],
   [
    "done",
    8,
-   "✓ ablation: layer 11 unnecessary"
+   "\u2713 ablation: layer 11 unnecessary"
   ],
   [
    "done",
    2,
-   "✓ 0 frames at layer 11 (2.4M captured)"
+   "\u2713 0 frames at layer 11 (2.4M captured)"
   ],
   [
    "done",
    1,
-   "✓ merged notes/rfc-dig.md"
+   "\u2713 merged notes/rfc-dig.md"
   ],
   [
    "done",
    4,
-   "✓ 978 passed"
+   "\u2713 978 passed"
   ],
   [
    "done",
    3,
-   "✓ ISO 7498-11 draft merged"
+   "\u2713 ISO 7498-11 draft merged"
   ],
   [
    "done",
@@ -684,7 +696,7 @@
    "  L9   politics",
    "  L10  money",
    "  L11  8 fable agents",
-   "✓ Layer 11 confirmed: it's us."
+   "\u2713 Layer 11 confirmed: it's us."
   ]
  ],
  "keys_pitch": 0.85,
