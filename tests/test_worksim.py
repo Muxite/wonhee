@@ -167,3 +167,13 @@ def test_contentbrowser_fixed_camera_never_moves():
     sp = json.load(open("wonhee/edit/worksim/examples/texture_dupes_fixed.json"))
     tl = contentbrowser.timeline(sp)
     assert len(tl.cams) == 1 and tl.cam_at(0) == tl.cam_at(tl.total)
+
+
+def test_stack_face_crop_is_x_y_w_h(monkeypatch):
+    """G1's crop is [x, y, w, h]; reading it as x2,y2 once zoomed the face 1.45x and cut the chin."""
+    from wonhee.edit.worksim import stack as stk
+    calls = []
+    monkeypatch.setattr(stk.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    stk.stack("top.mp4", "out.mp4", bed=None)
+    fc = calls[0][calls[0].index("-filter_complex") + 1]
+    assert "crop=1150:800:405:0" in fc

@@ -17,10 +17,11 @@ def stack(top: str, out: str, keys: str | None = None, secs: float = 14.0, top_h
           face: str = FACE, face_in: float = 0.3, face_speed: float = 4.45, face_crop=(405, 0, 1150, 800),
           bed: str | None = BED, bed_in: float = 4.0, keys_db: float = -10, bed_db: float = -5,
           lufs: float = -3.5, caption: str | None = None, face_flip: bool = False) -> str:
-    """face_flip: mirror the face so it sits left of Instagram's like/share column (Muk, AUT-77 v6).
+    """face_crop is (x, y, w, h) as in G1's timeline.json, not (x1, y1, x2, y2).
+    face_flip: mirror the face so it sits left of Instagram's like/share column (Muk, AUT-77 v6).
     caption: burn a preliminary caption into the band (the preview variant); None = blank (Muk types it in IG)."""
     face_h = 1920 - top_h - band_h
-    cw, ch = face_crop[2] - face_crop[0], face_crop[3] - face_crop[1]
+    cw, ch = face_crop[2], face_crop[3]
     inputs = ["-i", top, "-ss", str(face_in), "-i", face]
     fc = [f"[0:v]scale=1080:{top_h}:force_original_aspect_ratio=increase,crop=1080:{top_h},setsar=1[t]",
           f"[1:v]setpts=PTS/{face_speed},crop={cw}:{ch}:{face_crop[0]}:{face_crop[1]}{',hflip' if face_flip else ''},"
