@@ -1,0 +1,1349 @@
+{
+"seed": 8,
+"camera": "auto",
+"layout": "split",
+"style": "uml",
+"file": "architecture.drawio",
+"palette": "UML",
+"caption": "POV: designing the architecture\nfor app with 2 users",
+"entities": [
+{
+"id": "user",
+"title": "User",
+"x": 720,
+"y": 223,
+"split": 3,
+"fields": [
+[
+"id",
+"UUID",
+"-"
+],
+[
+"name",
+"String",
+"-"
+],
+[
+"role",
+"Role",
+"-"
+],
+[
+"getId()",
+"UUID",
+"+"
+]
+]
+},
+{
+"id": "abs_user",
+"title": "\u00ababstract\u00bb AbstractUser",
+"x": 1068,
+"y": 162,
+"split": 1,
+"fields": [
+[
+"createdAt",
+"Instant",
+"#"
+],
+[
+"validate()",
+"void",
+"+"
+],
+[
+"hydrate()",
+"void",
+"#"
+]
+]
+},
+{
+"id": "ifactory",
+"title": "\u00abinterface\u00bb UserFactory",
+"x": 28,
+"y": 364,
+"split": 0,
+"fields": [
+[
+"create()",
+"User",
+"+"
+],
+[
+"destroy()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "factory",
+"title": "UserFactoryImpl",
+"x": 378,
+"y": 322,
+"split": 1,
+"fields": [
+[
+"pool",
+"ObjectPool",
+"-"
+],
+[
+"create()",
+"User",
+"+"
+],
+[
+"warm()",
+"void",
+"-"
+]
+]
+},
+{
+"id": "absfactory",
+"title": "AbstractUserFactoryProvider",
+"x": 55,
+"y": 880,
+"split": 1,
+"fields": [
+[
+"registry",
+"Map",
+"-"
+],
+[
+"resolve()",
+"UserFactory",
+"+"
+]
+]
+},
+{
+"id": "repo",
+"title": "\u00abinterface\u00bb UserRepository",
+"x": 809,
+"y": 997,
+"split": 0,
+"fields": [
+[
+"findById()",
+"User",
+"+"
+],
+[
+"save()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "repoimpl",
+"title": "PostgresUserRepository",
+"x": 622,
+"y": 584,
+"split": 2,
+"fields": [
+[
+"pool",
+"ConnPool",
+"-"
+],
+[
+"shards",
+"int",
+"-"
+],
+[
+"findById()",
+"User",
+"+"
+],
+[
+"save()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "cache",
+"title": "RedisUserCache",
+"x": 709,
+"y": 1625,
+"split": 2,
+"fields": [
+[
+"ttl",
+"Duration",
+"-"
+],
+[
+"cluster",
+"RedisCluster",
+"-"
+],
+[
+"get()",
+"User",
+"+"
+],
+[
+"evict()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "svc",
+"title": "UserService",
+"x": 925.0,
+"y": 1350.0,
+"split": 2,
+"fields": [
+[
+"repo",
+"UserRepository",
+"-"
+],
+[
+"cache",
+"Cache",
+"-"
+],
+[
+"register()",
+"User",
+"+"
+],
+[
+"login()",
+"Session",
+"+"
+]
+]
+},
+{
+"id": "svcproxy",
+"title": "UserServiceProxy",
+"x": 1085,
+"y": 1677,
+"split": 2,
+"fields": [
+[
+"target",
+"UserService",
+"-"
+],
+[
+"tracer",
+"Tracer",
+"-"
+],
+[
+"register()",
+"User",
+"+"
+]
+]
+},
+{
+"id": "ctrl",
+"title": "UserController",
+"x": 1147,
+"y": 1082,
+"split": 2,
+"fields": [
+[
+"svc",
+"UserService",
+"-"
+],
+[
+"limiter",
+"RateLimiter",
+"-"
+],
+[
+"POST /users",
+"Response",
+"+"
+],
+[
+"GET /users/{id}",
+"Response",
+"+"
+]
+]
+},
+{
+"id": "gateway",
+"title": "ApiGateway",
+"x": 1315,
+"y": 762,
+"split": 2,
+"fields": [
+[
+"routes",
+"RouteTable",
+"-"
+],
+[
+"waf",
+"Firewall",
+"-"
+],
+[
+"route()",
+"Response",
+"+"
+],
+[
+"authenticate()",
+"bool",
+"-"
+]
+]
+},
+{
+"id": "lb",
+"title": "LoadBalancer",
+"x": 1168,
+"y": 427,
+"split": 2,
+"fields": [
+[
+"algorithm",
+"Strategy",
+"-"
+],
+[
+"targets",
+"List",
+"-"
+],
+[
+"pick()",
+"Node",
+"+"
+]
+]
+},
+{
+"id": "autoscaler",
+"title": "AutoScaler",
+"x": 297,
+"y": 661,
+"split": 2,
+"fields": [
+[
+"minReplicas",
+"int",
+"-"
+],
+[
+"maxReplicas",
+"int",
+"-"
+],
+[
+"scale()",
+"void",
+"+"
+],
+[
+"predict()",
+"int",
+"-"
+]
+]
+},
+{
+"id": "bus",
+"title": "EventBus",
+"x": 1276,
+"y": 1321,
+"split": 2,
+"fields": [
+[
+"brokers",
+"KafkaCluster",
+"-"
+],
+[
+"topics",
+"Set",
+"-"
+],
+[
+"publish()",
+"void",
+"+"
+],
+[
+"subscribe()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "event",
+"title": "\u00ababstract\u00bb DomainEvent",
+"x": 1617,
+"y": 1426,
+"split": 2,
+"fields": [
+[
+"id",
+"UUID",
+"#"
+],
+[
+"ts",
+"Instant",
+"#"
+],
+[
+"serialize()",
+"bytes",
+"+"
+]
+]
+},
+{
+"id": "created",
+"title": "UserCreatedEvent",
+"x": 1583,
+"y": 1896,
+"split": 1,
+"fields": [
+[
+"userId",
+"UUID",
+"-"
+],
+[
+"serialize()",
+"bytes",
+"+"
+]
+]
+},
+{
+"id": "saga",
+"title": "RegistrationSaga",
+"x": 1509,
+"y": 1067,
+"split": 2,
+"fields": [
+[
+"steps",
+"List",
+"-"
+],
+[
+"state",
+"SagaState",
+"-"
+],
+[
+"execute()",
+"void",
+"+"
+],
+[
+"compensate()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "auth",
+"title": "AuthProvider",
+"x": 1565,
+"y": 534,
+"split": 2,
+"fields": [
+[
+"issuer",
+"String",
+"-"
+],
+[
+"jwks",
+"KeySet",
+"-"
+],
+[
+"verify()",
+"Claims",
+"+"
+],
+[
+"rotateKeys()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "session",
+"title": "SessionManager",
+"x": 1500,
+"y": 163,
+"split": 2,
+"fields": [
+[
+"store",
+"SessionStore",
+"-"
+],
+[
+"idle",
+"Duration",
+"-"
+],
+[
+"open()",
+"Session",
+"+"
+],
+[
+"reap()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "audit",
+"title": "AuditLogger",
+"x": 574,
+"y": 1366,
+"split": 2,
+"fields": [
+[
+"sink",
+"LogSink",
+"-"
+],
+[
+"level",
+"Level",
+"-"
+],
+[
+"record()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "metrics",
+"title": "MetricsCollector",
+"x": 872,
+"y": 1863,
+"split": 1,
+"fields": [
+[
+"registry",
+"Prometheus",
+"-"
+],
+[
+"counter()",
+"void",
+"+"
+],
+[
+"histogram()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "tracer",
+"title": "DistributedTracer",
+"x": 488,
+"y": 1154,
+"split": 2,
+"fields": [
+[
+"sampler",
+"Sampler",
+"-"
+],
+[
+"exporter",
+"Jaeger",
+"-"
+],
+[
+"span()",
+"Span",
+"+"
+]
+]
+},
+{
+"id": "cfg",
+"title": "ConfigurationService",
+"x": 962,
+"y": 742,
+"split": 2,
+"fields": [
+[
+"source",
+"Consul",
+"-"
+],
+[
+"refresh",
+"Duration",
+"-"
+],
+[
+"get()",
+"String",
+"+"
+],
+[
+"watch()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "flags",
+"title": "FeatureFlagService",
+"x": 1421,
+"y": 1613,
+"split": 2,
+"fields": [
+[
+"flags",
+"Map",
+"-"
+],
+[
+"rollout",
+"Percent",
+"-"
+],
+[
+"isEnabled()",
+"bool",
+"+"
+]
+]
+},
+{
+"id": "mail",
+"title": "NotificationDispatcher",
+"x": 1777,
+"y": 1674,
+"split": 2,
+"fields": [
+[
+"channels",
+"List",
+"-"
+],
+[
+"queue",
+"Queue",
+"-"
+],
+[
+"send()",
+"void",
+"+"
+],
+[
+"retry()",
+"void",
+"-"
+]
+]
+},
+{
+"id": "worker",
+"title": "BackgroundWorkerPool",
+"x": 1780,
+"y": 2099,
+"split": 2,
+"fields": [
+[
+"threads",
+"int",
+"-"
+],
+[
+"dlq",
+"DeadLetterQueue",
+"-"
+],
+[
+"submit()",
+"Future",
+"+"
+]
+]
+},
+{
+"id": "scheduler",
+"title": "CronScheduler",
+"x": 1539,
+"y": 2342,
+"split": 1,
+"fields": [
+[
+"jobs",
+"List",
+"-"
+],
+[
+"tick()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "circuit",
+"title": "CircuitBreaker",
+"x": 1210,
+"y": 1908,
+"split": 2,
+"fields": [
+[
+"threshold",
+"int",
+"-"
+],
+[
+"state",
+"State",
+"-"
+],
+[
+"call()",
+"T",
+"+"
+]
+]
+},
+{
+"id": "mesh",
+"title": "ServiceMeshSidecar",
+"x": 1704,
+"y": 784,
+"split": 2,
+"fields": [
+[
+"mtls",
+"bool",
+"-"
+],
+[
+"proxy",
+"Envoy",
+"-"
+],
+[
+"intercept()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "kube",
+"title": "KubernetesOperator",
+"x": 629,
+"y": 801,
+"split": 2,
+"fields": [
+[
+"crd",
+"UserCRD",
+"-"
+],
+[
+"namespace",
+"String",
+"-"
+],
+[
+"reconcile()",
+"void",
+"+"
+]
+]
+},
+{
+"id": "hardcode",
+"title": "UserHashMap",
+"x": 376,
+"y": 134,
+"split": 2,
+"fields": [
+[
+"alice",
+"User",
+"-"
+],
+[
+"bob",
+"User",
+"-"
+],
+[
+"get()",
+"User",
+"+"
+]
+]
+}
+],
+"edges": [
+{
+"a": "user",
+"b": "abs_user",
+"ca": "none",
+"cb": "inherit"
+},
+{
+"a": "factory",
+"b": "ifactory",
+"ca": "none",
+"cb": "inherit",
+"dash": true
+},
+{
+"a": "absfactory",
+"b": "ifactory",
+"ca": "none",
+"cb": "arrow",
+"dash": true,
+"label": "provides"
+},
+{
+"a": "repoimpl",
+"b": "repo",
+"ca": "none",
+"cb": "inherit",
+"dash": true
+},
+{
+"a": "created",
+"b": "event",
+"ca": "none",
+"cb": "inherit"
+},
+{
+"a": "svcproxy",
+"b": "svc",
+"ca": "none",
+"cb": "arrow",
+"dash": true,
+"label": "wraps"
+},
+{
+"a": "svc",
+"b": "repo",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "svc",
+"b": "cache",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "ctrl",
+"b": "svc",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "gateway",
+"b": "ctrl",
+"ca": "none",
+"cb": "arrow",
+"label": "routes"
+},
+{
+"a": "lb",
+"b": "gateway",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "autoscaler",
+"b": "lb",
+"ca": "none",
+"cb": "arrow",
+"dash": true,
+"label": "scales"
+},
+{
+"a": "svc",
+"b": "bus",
+"ca": "none",
+"cb": "arrow",
+"dash": true,
+"label": "emits"
+},
+{
+"a": "bus",
+"b": "event",
+"ca": "none",
+"cb": "aggr"
+},
+{
+"a": "saga",
+"b": "bus",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "saga",
+"b": "svc",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "gateway",
+"b": "auth",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "auth",
+"b": "session",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "svc",
+"b": "audit",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "svc",
+"b": "metrics",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "svc",
+"b": "tracer",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "svcproxy",
+"b": "tracer",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "svc",
+"b": "cfg",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "svc",
+"b": "flags",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "bus",
+"b": "mail",
+"ca": "none",
+"cb": "arrow",
+"label": "notifies"
+},
+{
+"a": "mail",
+"b": "worker",
+"ca": "none",
+"cb": "arrow"
+},
+{
+"a": "scheduler",
+"b": "worker",
+"ca": "none",
+"cb": "compose"
+},
+{
+"a": "svc",
+"b": "circuit",
+"ca": "none",
+"cb": "compose"
+},
+{
+"a": "gateway",
+"b": "mesh",
+"ca": "none",
+"cb": "compose"
+},
+{
+"a": "kube",
+"b": "autoscaler",
+"ca": "none",
+"cb": "arrow",
+"label": "manages"
+},
+{
+"a": "kube",
+"b": "svc",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "factory",
+"b": "user",
+"ca": "none",
+"cb": "arrow",
+"dash": true,
+"label": "creates"
+},
+{
+"a": "repoimpl",
+"b": "user",
+"ca": "none",
+"cb": "arrow",
+"dash": true
+},
+{
+"a": "session",
+"b": "user",
+"ca": "none",
+"cb": "aggr"
+},
+{
+"a": "hardcode",
+"b": "user",
+"ca": "none",
+"cb": "aggr",
+"label": "actually used"
+}
+],
+"order": [
+[
+"drop",
+"session"
+],
+[
+"edge",
+17
+],
+[
+"fill",
+"session"
+],
+[
+"edge",
+33
+],
+[
+"drop",
+"absfactory"
+],
+[
+"fill",
+"absfactory"
+],
+[
+"drop",
+"hardcode"
+],
+[
+"edge",
+34
+],
+[
+"fill",
+"hardcode"
+],
+[
+"drop",
+"metrics"
+],
+[
+"fill",
+"metrics"
+],
+[
+"edge",
+19
+],
+[
+"drop",
+"svcproxy"
+],
+[
+"edge",
+5
+],
+[
+"fill",
+"svcproxy"
+],
+[
+"drop",
+"factory"
+],
+[
+"fill",
+"factory"
+],
+[
+"edge",
+31
+],
+[
+"drop",
+"cfg"
+],
+[
+"edge",
+22
+],
+[
+"fill",
+"cfg"
+],
+[
+"drop",
+"tracer"
+],
+[
+"edge",
+21
+],
+[
+"edge",
+20
+],
+[
+"fill",
+"tracer"
+],
+[
+"drop",
+"bus"
+],
+[
+"edge",
+12
+],
+[
+"fill",
+"bus"
+],
+[
+"drop",
+"ifactory"
+],
+[
+"edge",
+1
+],
+[
+"fill",
+"ifactory"
+],
+[
+"drop",
+"kube"
+],
+[
+"edge",
+2
+],
+[
+"edge",
+30
+],
+[
+"drop",
+"saga"
+],
+[
+"fill",
+"saga"
+],
+[
+"edge",
+14
+],
+[
+"edge",
+15
+],
+[
+"drop",
+"mail"
+],
+[
+"edge",
+24
+],
+[
+"fill",
+"mail"
+],
+[
+"drop",
+"worker"
+],
+[
+"fill",
+"worker"
+],
+[
+"edge",
+25
+],
+[
+"fill",
+"kube"
+],
+[
+"drop",
+"scheduler"
+],
+[
+"fill",
+"scheduler"
+],
+[
+"edge",
+26
+],
+[
+"drop",
+"flags"
+],
+[
+"fill",
+"flags"
+],
+[
+"edge",
+23
+],
+[
+"drop",
+"audit"
+],
+[
+"edge",
+18
+],
+[
+"fill",
+"audit"
+],
+[
+"drop",
+"mesh"
+],
+[
+"fill",
+"mesh"
+],
+[
+"edge",
+28
+],
+[
+"drop",
+"autoscaler"
+],
+[
+"edge",
+29
+],
+[
+"fill",
+"autoscaler"
+],
+[
+"edge",
+11
+],
+[
+"drop",
+"circuit"
+],
+[
+"edge",
+27
+],
+[
+"fill",
+"circuit"
+],
+[
+"drop",
+"event"
+],
+[
+"fill",
+"event"
+],
+[
+"drop",
+"created"
+],
+[
+"edge",
+13
+],
+[
+"edge",
+4
+],
+[
+"fill",
+"created"
+]
+],
+"pre": [
+"user",
+"abs_user",
+"svc",
+"repo",
+"repoimpl",
+"ctrl",
+"cache",
+"gateway",
+"lb",
+"auth"
+]
+}

@@ -1,0 +1,1297 @@
+{
+"seed": 12,
+"camera": "auto",
+"zoom": 1.4,
+"layout": "split",
+"style": "chen",
+"file": "er-diagram.drawio",
+"palette": "Entity Relation",
+"caption": "POV: designing database\nfor app with 2 users",
+"entities": [
+{
+"id": "shadow",
+"title": "shadow_profiles",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 515,
+"y": -29,
+"fields": []
+},
+{
+"id": "risk",
+"title": "risk_scores",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1115,
+"y": -29,
+"fields": []
+},
+{
+"id": "brokers",
+"title": "broker_exports",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1715,
+"y": -29,
+"fields": []
+},
+{
+"id": "devices",
+"title": "devices",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 515,
+"y": 371,
+"fields": []
+},
+{
+"id": "users",
+"title": "users",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1115,
+"y": 371,
+"fields": []
+},
+{
+"id": "geo",
+"title": "geo_locations",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": -85,
+"y": 771,
+"fields": []
+},
+{
+"id": "ips",
+"title": "ip_addresses",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 515,
+"y": 771,
+"fields": []
+},
+{
+"id": "sessions",
+"title": "sessions",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1115,
+"y": 771,
+"fields": []
+},
+{
+"id": "events",
+"title": "behavior_events",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1715,
+"y": 771,
+"fields": []
+},
+{
+"id": "cookies",
+"title": "cookies",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 515,
+"y": 1171,
+"fields": []
+},
+{
+"id": "views",
+"title": "page_views",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1115,
+"y": 1171,
+"fields": []
+},
+{
+"id": "isa",
+"title": "ISA",
+"shape": "triangle",
+"w": 120,
+"h": 96,
+"x": 1740,
+"y": 927,
+"fields": []
+},
+{
+"id": "mouse",
+"title": "mouse_movements",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1545,
+"y": 1131,
+"fields": []
+},
+{
+"id": "keys",
+"title": "keystroke_dynamics",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 1775,
+"y": 1131,
+"fields": []
+},
+{
+"id": "clip",
+"title": "clipboard_events",
+"shape": "rect",
+"w": 170,
+"h": 58,
+"x": 2005,
+"y": 1131,
+"fields": []
+},
+{
+"id": "r0",
+"title": "starts",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 1141,
+"y": 561,
+"fields": []
+},
+{
+"id": "r1",
+"title": "owns",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 841,
+"y": 361,
+"fields": []
+},
+{
+"id": "r2",
+"title": "runs",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 841,
+"y": 561,
+"fields": []
+},
+{
+"id": "r3",
+"title": "routes",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 841,
+"y": 761,
+"fields": []
+},
+{
+"id": "r4",
+"title": "locates",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 241,
+"y": 761,
+"fields": []
+},
+{
+"id": "r5",
+"title": "mirrors",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 841,
+"y": 161,
+"fields": []
+},
+{
+"id": "r6",
+"title": "scores",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 1141,
+"y": 161,
+"fields": []
+},
+{
+"id": "r7",
+"title": "sold_in",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 1441,
+"y": 161,
+"fields": []
+},
+{
+"id": "r8",
+"title": "has",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 1141,
+"y": 961,
+"fields": []
+},
+{
+"id": "r9",
+"title": "records",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 1441,
+"y": 761,
+"fields": []
+},
+{
+"id": "r10",
+"title": "sets",
+"shape": "diamond",
+"w": 118,
+"h": 78,
+"x": 841,
+"y": 961,
+"fields": []
+},
+{
+"id": "shadow.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 363,
+"y": -118,
+"fields": [],
+"pk": true
+},
+{
+"id": "shadow.source",
+"title": "source",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 713,
+"y": -118,
+"fields": [],
+"pk": false
+},
+{
+"id": "risk.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 963,
+"y": -118,
+"fields": [],
+"pk": true
+},
+{
+"id": "risk.model_version",
+"title": "model_version",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1313,
+"y": -118,
+"fields": [],
+"pk": false
+},
+{
+"id": "brokers.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1563,
+"y": -118,
+"fields": [],
+"pk": true
+},
+{
+"id": "brokers.buyer",
+"title": "buyer",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1913,
+"y": -118,
+"fields": [],
+"pk": false
+},
+{
+"id": "devices.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 363,
+"y": 282,
+"fields": [],
+"pk": true
+},
+{
+"id": "devices.platform",
+"title": "platform",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 713,
+"y": 282,
+"fields": [],
+"pk": false
+},
+{
+"id": "users.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1373,
+"y": 317,
+"fields": [],
+"pk": true
+},
+{
+"id": "users.email",
+"title": "email",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1373,
+"y": 437,
+"fields": [],
+"pk": false
+},
+{
+"id": "geo.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": -237,
+"y": 682,
+"fields": [],
+"pk": true
+},
+{
+"id": "geo.lat",
+"title": "lat",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 113,
+"y": 682,
+"fields": [],
+"pk": false
+},
+{
+"id": "ips.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 363,
+"y": 682,
+"fields": [],
+"pk": true
+},
+{
+"id": "ips.ip",
+"title": "ip",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 713,
+"y": 682,
+"fields": [],
+"pk": false
+},
+{
+"id": "sessions.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1313,
+"y": 677,
+"fields": [],
+"pk": true
+},
+{
+"id": "sessions.ended_at",
+"title": "ended_at",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1313,
+"y": 877,
+"fields": [],
+"pk": false
+},
+{
+"id": "events.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1563,
+"y": 682,
+"fields": [],
+"pk": true
+},
+{
+"id": "events.captured_at",
+"title": "captured_at",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1913,
+"y": 682,
+"fields": [],
+"pk": false
+},
+{
+"id": "cookies.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 363,
+"y": 1082,
+"fields": [],
+"pk": true
+},
+{
+"id": "cookies.name",
+"title": "name",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 713,
+"y": 1082,
+"fields": [],
+"pk": false
+},
+{
+"id": "views.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 963,
+"y": 1082,
+"fields": [],
+"pk": true
+},
+{
+"id": "views.dwell_ms",
+"title": "dwell_ms",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1313,
+"y": 1082,
+"fields": [],
+"pk": false
+},
+{
+"id": "mouse.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1568,
+"y": 1242,
+"fields": [],
+"pk": true
+},
+{
+"id": "mouse.x",
+"title": "x",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1418,
+"y": 1232,
+"fields": [],
+"pk": false
+},
+{
+"id": "keys.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1798,
+"y": 1242,
+"fields": [],
+"pk": true
+},
+{
+"id": "keys.key_code",
+"title": "key_code",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 1948,
+"y": 1232,
+"fields": [],
+"pk": false
+},
+{
+"id": "clip.id",
+"title": "id",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 2178,
+"y": 1232,
+"fields": [],
+"pk": true
+},
+{
+"id": "clip.action",
+"title": "action",
+"shape": "ellipse",
+"w": 124,
+"h": 46,
+"x": 2203,
+"y": 1042,
+"fields": [],
+"pk": false
+}
+],
+"edges": [
+{
+"a": "events",
+"b": "isa",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "isa",
+"b": "mouse",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "isa",
+"b": "keys",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "isa",
+"b": "clip",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "users",
+"b": "r0",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r0",
+"b": "sessions",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "users",
+"b": "r1",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r1",
+"b": "devices",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "devices",
+"b": "r2",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r2",
+"b": "sessions",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "ips",
+"b": "r3",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r3",
+"b": "sessions",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "geo",
+"b": "r4",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r4",
+"b": "ips",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "users",
+"b": "r5",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r5",
+"b": "shadow",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "users",
+"b": "r6",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r6",
+"b": "risk",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "users",
+"b": "r7",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r7",
+"b": "brokers",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "sessions",
+"b": "r8",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r8",
+"b": "views",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "sessions",
+"b": "r9",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r9",
+"b": "events",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "sessions",
+"b": "r10",
+"ca": "1",
+"cb": "none"
+},
+{
+"a": "r10",
+"b": "cookies",
+"ca": "none",
+"cb": "N"
+},
+{
+"a": "shadow",
+"b": "shadow.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "shadow",
+"b": "shadow.source",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "risk",
+"b": "risk.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "risk",
+"b": "risk.model_version",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "brokers",
+"b": "brokers.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "brokers",
+"b": "brokers.buyer",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "devices",
+"b": "devices.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "devices",
+"b": "devices.platform",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "users",
+"b": "users.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "users",
+"b": "users.email",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "geo",
+"b": "geo.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "geo",
+"b": "geo.lat",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "ips",
+"b": "ips.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "ips",
+"b": "ips.ip",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "sessions",
+"b": "sessions.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "sessions",
+"b": "sessions.ended_at",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "events",
+"b": "events.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "events",
+"b": "events.captured_at",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "cookies",
+"b": "cookies.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "cookies",
+"b": "cookies.name",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "views",
+"b": "views.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "views",
+"b": "views.dwell_ms",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "mouse",
+"b": "mouse.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "mouse",
+"b": "mouse.x",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "keys",
+"b": "keys.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "keys",
+"b": "keys.key_code",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "clip",
+"b": "clip.id",
+"ca": "none",
+"cb": "none"
+},
+{
+"a": "clip",
+"b": "clip.action",
+"ca": "none",
+"cb": "none"
+}
+],
+"order": [
+[
+"drop",
+"devices"
+],
+[
+"drop",
+"devices.id"
+],
+[
+"edge",
+32
+],
+[
+"drop",
+"devices.platform"
+],
+[
+"edge",
+33
+],
+[
+"drop",
+"r1"
+],
+[
+"edge",
+6
+],
+[
+"edge",
+7
+],
+[
+"drop",
+"r2"
+],
+[
+"edge",
+8
+],
+[
+"edge",
+9
+],
+[
+"drop",
+"ips"
+],
+[
+"drop",
+"ips.id"
+],
+[
+"edge",
+38
+],
+[
+"drop",
+"ips.ip"
+],
+[
+"edge",
+39
+],
+[
+"drop",
+"r3"
+],
+[
+"edge",
+10
+],
+[
+"edge",
+11
+],
+[
+"drop",
+"geo"
+],
+[
+"drop",
+"geo.id"
+],
+[
+"edge",
+36
+],
+[
+"drop",
+"geo.lat"
+],
+[
+"edge",
+37
+],
+[
+"drop",
+"r4"
+],
+[
+"edge",
+12
+],
+[
+"edge",
+13
+],
+[
+"drop",
+"shadow"
+],
+[
+"drop",
+"shadow.id"
+],
+[
+"edge",
+26
+],
+[
+"drop",
+"shadow.source"
+],
+[
+"edge",
+27
+],
+[
+"drop",
+"r5"
+],
+[
+"edge",
+14
+],
+[
+"edge",
+15
+],
+[
+"drop",
+"risk"
+],
+[
+"drop",
+"risk.id"
+],
+[
+"edge",
+28
+],
+[
+"drop",
+"risk.model_version"
+],
+[
+"edge",
+29
+],
+[
+"drop",
+"r6"
+],
+[
+"edge",
+16
+],
+[
+"edge",
+17
+],
+[
+"drop",
+"brokers"
+],
+[
+"drop",
+"brokers.id"
+],
+[
+"edge",
+30
+],
+[
+"drop",
+"brokers.buyer"
+],
+[
+"edge",
+31
+],
+[
+"drop",
+"r7"
+],
+[
+"edge",
+18
+],
+[
+"edge",
+19
+],
+[
+"drop",
+"events"
+],
+[
+"drop",
+"events.id"
+],
+[
+"edge",
+42
+],
+[
+"drop",
+"events.captured_at"
+],
+[
+"edge",
+43
+],
+[
+"drop",
+"r9"
+],
+[
+"edge",
+22
+],
+[
+"edge",
+23
+],
+[
+"drop",
+"isa"
+],
+[
+"edge",
+0
+],
+[
+"drop",
+"mouse"
+],
+[
+"edge",
+1
+],
+[
+"drop",
+"mouse.id"
+],
+[
+"edge",
+48
+],
+[
+"drop",
+"mouse.x"
+],
+[
+"edge",
+49
+],
+[
+"drop",
+"keys"
+],
+[
+"edge",
+2
+],
+[
+"drop",
+"keys.id"
+],
+[
+"edge",
+50
+],
+[
+"drop",
+"keys.key_code"
+],
+[
+"edge",
+51
+],
+[
+"drop",
+"clip"
+],
+[
+"edge",
+3
+],
+[
+"drop",
+"clip.id"
+],
+[
+"edge",
+52
+],
+[
+"drop",
+"clip.action"
+],
+[
+"edge",
+53
+],
+[
+"drop",
+"views"
+],
+[
+"drop",
+"views.id"
+],
+[
+"edge",
+46
+],
+[
+"drop",
+"views.dwell_ms"
+],
+[
+"edge",
+47
+],
+[
+"drop",
+"r8"
+],
+[
+"edge",
+20
+],
+[
+"edge",
+21
+],
+[
+"drop",
+"cookies"
+],
+[
+"drop",
+"cookies.id"
+],
+[
+"edge",
+44
+],
+[
+"drop",
+"cookies.name"
+],
+[
+"edge",
+45
+],
+[
+"drop",
+"r10"
+],
+[
+"edge",
+24
+],
+[
+"edge",
+25
+]
+],
+"pre": [
+"r0",
+"sessions",
+"sessions.ended_at",
+"sessions.id",
+"users",
+"users.email",
+"users.id"
+]
+}

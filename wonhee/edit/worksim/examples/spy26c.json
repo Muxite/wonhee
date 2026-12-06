@@ -1,0 +1,1369 @@
+{
+"seed": 5,
+"camera": "auto",
+"layout": "split",
+"caption": "POV: designing database\nfor app with 2 users",
+"entities": [
+{
+"id": "users",
+"title": "users",
+"x": 800,
+"y": 0,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"email",
+"varchar",
+"UK"
+],
+[
+"username",
+"varchar",
+"UK"
+],
+[
+"password_hash",
+"text",
+""
+],
+[
+"real_name",
+"varchar",
+""
+],
+[
+"created_ts_id",
+"bigint",
+"FK"
+]
+]
+},
+{
+"id": "shadow",
+"title": "shadow_profiles",
+"x": -200.0,
+"y": -326,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"source",
+"varchar",
+""
+],
+[
+"linked_email",
+"varchar",
+""
+],
+[
+"confidence",
+"float",
+""
+]
+]
+},
+{
+"id": "devices",
+"title": "devices",
+"x": 400,
+"y": 256,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"platform",
+"varchar",
+""
+],
+[
+"hw_concurrency",
+"int",
+""
+],
+[
+"device_memory_gb",
+"float",
+""
+],
+[
+"linked_device_id",
+"uuid",
+""
+]
+]
+},
+{
+"id": "fps",
+"title": "device_fingerprints",
+"x": 400,
+"y": 0,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"device_id",
+"uuid",
+"FK"
+],
+[
+"stability_score",
+"float",
+""
+],
+[
+"collisions",
+"int",
+""
+],
+[
+"first_seen_ts_id",
+"bigint",
+"FK"
+]
+]
+},
+{
+"id": "canvas",
+"title": "canvas_fingerprints",
+"x": 0,
+"y": 0,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"fp_id",
+"uuid",
+"FK"
+],
+[
+"hash",
+"char64",
+""
+],
+[
+"draw_ops",
+"text",
+""
+],
+[
+"render_ms",
+"int",
+""
+]
+]
+},
+{
+"id": "webgl",
+"title": "webgl_fingerprints",
+"x": 0,
+"y": 256,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"fp_id",
+"uuid",
+"FK"
+],
+[
+"renderer",
+"varchar",
+""
+],
+[
+"vendor",
+"varchar",
+""
+],
+[
+"extensions_hash",
+"char64",
+""
+],
+[
+"max_texture",
+"int",
+""
+]
+]
+},
+{
+"id": "audio",
+"title": "audio_fingerprints",
+"x": 0,
+"y": 542,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"fp_id",
+"uuid",
+"FK"
+],
+[
+"oscillator_hash",
+"char64",
+""
+],
+[
+"sample_rate",
+"int",
+""
+],
+[
+"noise_floor",
+"float",
+""
+]
+]
+},
+{
+"id": "ips",
+"title": "ip_addresses",
+"x": 400,
+"y": 542,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"ip",
+"inet",
+"UK"
+],
+[
+"asn",
+"int",
+""
+],
+[
+"isp",
+"varchar",
+""
+],
+[
+"vpn_suspected",
+"bool",
+""
+],
+[
+"geo_id",
+"bigint",
+"FK"
+]
+]
+},
+{
+"id": "geo",
+"title": "geo_locations",
+"x": 400,
+"y": 828,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"lat",
+"double",
+""
+],
+[
+"lng",
+"double",
+""
+],
+[
+"accuracy_m",
+"int",
+""
+],
+[
+"source",
+"varchar",
+""
+]
+]
+},
+{
+"id": "sensors",
+"title": "sensor_readings",
+"x": 400,
+"y": 1084,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"accel_x",
+"float",
+""
+],
+[
+"gyro_z",
+"float",
+""
+],
+[
+"battery_pct",
+"smallint",
+""
+],
+[
+"ts_id",
+"bigint",
+"FK"
+]
+]
+},
+{
+"id": "cookies",
+"title": "cookies",
+"x": 400,
+"y": 1370,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"name",
+"varchar",
+""
+],
+[
+"value_hash",
+"char64",
+""
+],
+[
+"evercookie",
+"bool",
+""
+],
+[
+"expires_at",
+"timestamp",
+""
+]
+]
+},
+{
+"id": "trackers",
+"title": "third_party_trackers",
+"x": 400,
+"y": 1656,
+"fields": [
+[
+"id",
+"int",
+"PK"
+],
+[
+"domain",
+"varchar",
+"UK"
+],
+[
+"vendor",
+"varchar",
+""
+],
+[
+"category",
+"varchar",
+""
+]
+]
+},
+{
+"id": "sessions",
+"title": "sessions",
+"x": 800,
+"y": 286,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"device_id",
+"uuid",
+"FK"
+],
+[
+"ip_id",
+"bigint",
+"FK"
+],
+[
+"user_agent_id",
+"int",
+"FK"
+],
+[
+"started_ts_id",
+"bigint",
+"FK"
+],
+[
+"ended_at",
+"timestamp",
+""
+]
+]
+},
+{
+"id": "views",
+"title": "page_views",
+"x": 800,
+"y": 602,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"url_id",
+"bigint",
+"FK"
+],
+[
+"viewed_ts_id",
+"bigint",
+"FK"
+],
+[
+"dwell_ms",
+"int",
+""
+],
+[
+"referrer",
+"text",
+""
+]
+]
+},
+{
+"id": "clicks",
+"title": "click_events",
+"x": 800,
+"y": 888,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"page_view_id",
+"bigint",
+"FK"
+],
+[
+"selector",
+"text",
+""
+],
+[
+"x",
+"int",
+""
+],
+[
+"y",
+"int",
+""
+],
+[
+"hesitation_ms",
+"int",
+""
+]
+]
+},
+{
+"id": "mouse",
+"title": "mouse_movements",
+"x": 1200,
+"y": 0,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"x",
+"int",
+""
+],
+[
+"y",
+"int",
+""
+],
+[
+"t_ms",
+"int",
+""
+],
+[
+"jitter",
+"float",
+""
+]
+]
+},
+{
+"id": "keys",
+"title": "keystroke_dynamics",
+"x": 1200,
+"y": 286,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"key_code",
+"smallint",
+""
+],
+[
+"dwell_ms",
+"int",
+""
+],
+[
+"flight_ms",
+"int",
+""
+]
+]
+},
+{
+"id": "clip",
+"title": "clipboard_events",
+"x": 1200,
+"y": 542,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"action",
+"varchar",
+""
+],
+[
+"char_count",
+"int",
+""
+],
+[
+"content_hash",
+"char64",
+""
+]
+]
+},
+{
+"id": "replays",
+"title": "session_replays",
+"x": 1200,
+"y": 798,
+"fields": [
+[
+"id",
+"uuid",
+"PK"
+],
+[
+"session_id",
+"uuid",
+"FK"
+],
+[
+"blob_uri",
+"text",
+""
+],
+[
+"size_bytes",
+"bigint",
+""
+],
+[
+"dom_snapshots",
+"int",
+""
+]
+]
+},
+{
+"id": "behavior",
+"title": "behavior_profiles",
+"x": 200.0,
+"y": -326,
+"fields": [
+[
+"user_id",
+"uuid",
+"PK"
+],
+[
+"typing_signature",
+"char64",
+""
+],
+[
+"mouse_signature",
+"char64",
+""
+],
+[
+"active_hours",
+"jsonb",
+""
+]
+]
+},
+{
+"id": "risk",
+"title": "risk_scores",
+"x": 600.0,
+"y": -326,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"model_version",
+"varchar",
+""
+],
+[
+"score",
+"float",
+""
+],
+[
+"reason",
+"text",
+""
+]
+]
+},
+{
+"id": "brokers",
+"title": "broker_exports",
+"x": 1400.0,
+"y": -326,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"buyer",
+"varchar",
+""
+],
+[
+"row_count",
+"bigint",
+""
+],
+[
+"exported_ts_id",
+"bigint",
+"FK"
+]
+]
+},
+{
+"id": "consent",
+"title": "consent_events",
+"x": 1000.0,
+"y": -326,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"user_id",
+"uuid",
+"FK"
+],
+[
+"banner_variant",
+"varchar",
+""
+],
+[
+"dark_pattern",
+"bool",
+""
+],
+[
+"ignored",
+"bool",
+""
+]
+]
+},
+{
+"id": "timestamps",
+"title": "timestamps",
+"x": 1200,
+"y": 1054,
+"fields": [
+[
+"id",
+"bigint",
+"PK"
+],
+[
+"year_id",
+"smallint",
+"FK"
+],
+[
+"month_id",
+"smallint",
+"FK"
+],
+[
+"day_of_month_id",
+"smallint",
+"FK"
+],
+[
+"day_of_week_id",
+"smallint",
+"FK"
+],
+[
+"hour_id",
+"smallint",
+"FK"
+],
+[
+"minute_id",
+"smallint",
+"FK"
+],
+[
+"second_id",
+"smallint",
+"FK"
+],
+[
+"unix_ms",
+"bigint",
+""
+]
+]
+},
+{
+"id": "d_year",
+"title": "dim_year",
+"x": 1200,
+"y": 1430,
+"fields": [
+[
+"id",
+"smallint",
+"PK"
+],
+[
+"number",
+"int",
+""
+],
+[
+"is_leap",
+"bool",
+""
+]
+]
+},
+{
+"id": "d_hour",
+"title": "dim_hour",
+"x": 1200,
+"y": 1626,
+"fields": [
+[
+"id",
+"smallint",
+"PK"
+],
+[
+"hour",
+"int",
+""
+],
+[
+"is_business_hours",
+"bool",
+""
+]
+]
+}
+],
+"edges": [
+{
+"a": "timestamps",
+"b": "users",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "shadow",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "devices",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "devices",
+"b": "fps",
+"ca": "one",
+"cb": "many",
+"label": "owns"
+},
+{
+"a": "fps",
+"b": "canvas",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "fps",
+"b": "webgl",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "fps",
+"b": "audio",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "geo",
+"b": "ips",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "sensors",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "cookies",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "sessions",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "devices",
+"b": "sessions",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "ips",
+"b": "sessions",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "timestamps",
+"b": "sessions",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "views",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "views",
+"b": "clicks",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "mouse",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "keys",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "clip",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "sessions",
+"b": "replays",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "risk",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "brokers",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "consent",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "d_year",
+"b": "timestamps",
+"ca": "one",
+"cb": "many",
+"label": "has"
+},
+{
+"a": "d_hour",
+"b": "timestamps",
+"ca": "one",
+"cb": "many"
+},
+{
+"a": "users",
+"b": "behavior",
+"ca": "one",
+"cb": "one"
+},
+{
+"a": "trackers",
+"b": "cookies",
+"ca": "one",
+"cb": "many"
+}
+],
+"order": [
+[
+"drop",
+"shadow"
+],
+[
+"fill",
+"shadow"
+],
+[
+"edge",
+1
+],
+[
+"edge",
+2
+],
+[
+"edge",
+10
+],
+[
+"edge",
+11
+],
+[
+"edge",
+14
+],
+[
+"drop",
+"behavior"
+],
+[
+"fill",
+"behavior"
+],
+[
+"edge",
+25
+],
+[
+"drop",
+"risk"
+],
+[
+"fill",
+"risk"
+],
+[
+"edge",
+20
+],
+[
+"drop",
+"consent"
+],
+[
+"fill",
+"consent"
+],
+[
+"edge",
+22
+],
+[
+"drop",
+"brokers"
+],
+[
+"fill",
+"brokers"
+],
+[
+"edge",
+21
+],
+[
+"drop",
+"fps"
+],
+[
+"fill",
+"fps"
+],
+[
+"edge",
+3
+],
+[
+"drop",
+"canvas"
+],
+[
+"fill",
+"canvas"
+],
+[
+"edge",
+4
+],
+[
+"drop",
+"webgl"
+],
+[
+"fill",
+"webgl"
+],
+[
+"edge",
+5
+],
+[
+"drop",
+"audio"
+],
+[
+"fill",
+"audio"
+],
+[
+"edge",
+6
+],
+[
+"drop",
+"clicks"
+],
+[
+"fill",
+"clicks"
+],
+[
+"edge",
+15
+],
+[
+"drop",
+"mouse"
+],
+[
+"fill",
+"mouse"
+],
+[
+"edge",
+16
+],
+[
+"drop",
+"keys"
+],
+[
+"fill",
+"keys"
+],
+[
+"edge",
+17
+],
+[
+"drop",
+"clip"
+],
+[
+"fill",
+"clip"
+],
+[
+"edge",
+18
+],
+[
+"drop",
+"replays"
+],
+[
+"fill",
+"replays"
+],
+[
+"edge",
+19
+],
+[
+"drop",
+"sensors"
+],
+[
+"fill",
+"sensors"
+],
+[
+"edge",
+8
+],
+[
+"drop",
+"ips"
+],
+[
+"fill",
+"ips"
+],
+[
+"edge",
+12
+],
+[
+"drop",
+"geo"
+],
+[
+"fill",
+"geo"
+],
+[
+"edge",
+7
+],
+[
+"drop",
+"cookies"
+],
+[
+"fill",
+"cookies"
+],
+[
+"edge",
+9
+],
+[
+"drop",
+"trackers"
+],
+[
+"fill",
+"trackers"
+],
+[
+"edge",
+26
+],
+[
+"drop",
+"timestamps"
+],
+[
+"fill",
+"timestamps"
+],
+[
+"edge",
+0
+],
+[
+"edge",
+13
+],
+[
+"drop",
+"d_year"
+],
+[
+"fill",
+"d_year"
+],
+[
+"edge",
+23
+],
+[
+"drop",
+"d_hour"
+],
+[
+"fill",
+"d_hour"
+],
+[
+"edge",
+24
+]
+],
+"pre": [
+"users",
+"sessions",
+"devices",
+"views"
+]
+}
