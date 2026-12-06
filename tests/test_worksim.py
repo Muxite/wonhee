@@ -155,3 +155,11 @@ def test_devtools_scene_fixed_screen_and_budget_logs(tmp_path):
     png = tmp_path / "d.png"
     devtools.still(sp, 0.5, str(png))
     assert png.stat().st_size > 10_000
+
+
+def test_contentbrowser_fixed_camera_never_moves():
+    import json
+    from wonhee.edit.worksim import contentbrowser
+    sp = json.load(open("wonhee/edit/worksim/examples/texture_dupes_fixed.json"))
+    tl = contentbrowser.timeline(sp)
+    assert len(tl.cams) == 1 and tl.cam_at(0) == tl.cam_at(tl.total)

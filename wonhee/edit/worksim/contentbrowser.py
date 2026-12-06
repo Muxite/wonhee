@@ -116,7 +116,10 @@ class Tl:
     def __init__(s, spec: dict):
         s.spec, s.rng, s.t = spec, random.Random(spec.get("seed", 9)), 1.0
         s.vw, s.vh = 1080, int(spec.get("height", 1000))
-        s.cams = [(0.0, 0.0, (1.45, 1100, 700), (1.45, 1100, 700))]
+        # A real content browser has no camera (Muk, round 2): "fixed" keeps one view; the thumbnail slider is the reveal.
+        s.fixed = spec.get("camera") == "fixed"
+        c0 = tuple(spec.get("fixed_view", (1.2, 1260, 833))) if s.fixed else (1.45, 1100, 700)
+        s.cams = [(0.0, 0.0, c0, c0)]
         s.pos = (s.vw * 0.55, s.vh * 0.4)
         s.curs = [(0.0, 0.0, s.pos, s.pos, 0)]
         s.press, s.keys, s.types = [], [], []
@@ -153,6 +156,8 @@ class Tl:
         return s.cams[0][2]
 
     def focus(s, box, z, dur=0.9):
+        if s.fixed:
+            return
         x0, y0, x1, y1 = box
         s.cams.append((s.t, s.t + dur, s.cam_at(s.t), (z, (x0 + x1) / 2, (y0 + y1) / 2)))
 
@@ -378,6 +383,8 @@ class Tl:
                 s.move_w((1000, 145)); s.click()
                 t0 = s.t; d = s.type("s", st[1]); s.search.append((t0, t0 + d, st[1]))
                 s.key("Enter", 0.5, 0.3); s.wait(0.6)
+            elif k == "shrink":
+                s.shrink(float(st[1]))
             elif k == "wait":
                 s.t += st[1]
         s.focus((0, 0, WD, HD), 1.0, 2.0)          # the whole wall
@@ -408,6 +415,8 @@ def typed(tl, t, tgt):
 
 
 def _txt(d, xy, s, font, fill, anchor="la"):
+    if "✓" in s:   # Liberation has no check mark (it drew a box): DejaVu does
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font.size)
     d.text(xy, s, font=font, fill=fill, anchor=anchor)
 
 
@@ -581,7 +590,7 @@ def chrome(tl, d, t):
     for (t0, t1, text) in tl.search[1:]:
         if t >= t0:
             txt = text[: int(len(text) * min(1.0, (t - t0) / max(1e-3, t1 - t0)) + 0.5)]
-    _txt(d, (900, 128), "⌕ " + txt + ("|" if int(t * 2.4) % 2 == 0 else ""), F(30, mono=True), TXT)
+    _txt(d, (900, 128), txt + ("|" if int(t * 2.4) % 2 == 0 else ""), F(30, mono=True), TXT)
     d.rounded_rectangle([1256, 120, 1370, 170], 14, fill=(52, 56, 74)); _txt(d, (1313, 145), "Texture", F(22, b=True), BLUE, "mm")
     sz = tl.tile(t)
     hx = SL_X0 + (sz - S_MIN) / (S_MAX - S_MIN) * (SL_X1 - SL_X0)
