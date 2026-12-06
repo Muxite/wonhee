@@ -1,4 +1,4 @@
-"""The POV work-sim engine: timeline sanity, time warp round trip, a still and a short render with keys."""
+"""The codesweat engine: timeline sanity, time warp round trip, a still and a short render with keys."""
 import json
 import subprocess
 from pathlib import Path

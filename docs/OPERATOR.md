@@ -10,7 +10,7 @@ traced by automax, so prefer Wonhee's tools over doing model work yourself.
 
 `docs/taste/MUK.md` (aligned beats smart; the pre-flight you run before Muk sees anything), `docs/taste/LEARNED.md`
 §2 and §6 (what he keeps asking for, mined from his own messages), the format playbook (`docs/playbooks/`, e.g.
-`pov-worksim.md` for any "me working on X" reel) and its golden (`docs/taste/GOLDEN.md`). Work the fast loop in
+`codesweat.md` for any "me working on X" reel) and its golden (`docs/taste/GOLDEN.md`). Work the fast loop in
 `docs/families/content.md`. Before asking Muk anything, check `uv run wonhee history show --grep <word>`.
 
 ## How Muk works (from his Wonhee sessions)

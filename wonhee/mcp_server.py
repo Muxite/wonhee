@@ -93,7 +93,7 @@ def _deps(settings):
 @_guard
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False, caption: str | None = None) -> str:
-    """POV work-sim: a human-looking screen recording of the work the caption is about, in the fitting tool (spec
+    """codesweat: a human-looking screen recording of the work the caption is about, in the fitting tool (spec
     "scene": drawio, agents). action `still` (one frame), `render` (top video, keys when keys_out is set) or `reel`
     (out = a folder: stacked blank.mp4 + preview.mp4 with `caption`, G1 layout)."""
     return service.worksim(action, spec, out, seconds, start, tail, at, keys_out,

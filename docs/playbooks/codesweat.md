@@ -1,9 +1,38 @@
-# Playbook: POV work-sim reels ("me below typing furiously, something happening above")
+# Playbook: codesweat reels
 
-The format of Wonhee's best POV piece, the **ER-diagram reel** (posted 2026-11-30, caption typed in IG:
-"POV: designing database for app with 5 users (1 dev account)"). Every later reel in this family fell short of it
-(the UML-caption follow-ups of 2026-12-05). This page says why, and how to match it. Read it before any POV / larp /
-"me working on X" reel. Golden file and frames: [GOLDEN.md](../taste/GOLDEN.md) › G1.
+**Codesweat** (Muk's name, 2026-12-06): a guy typing furiously, sweaty, doing way too much work over a silly or small
+thing. Top: a sped-up, believable screen recording of that work in the tool it really needs. Middle: the caption band
+(the silly thing). Bottom: Muk's face, sped up, grinding. The ER-diagram reel (posted 2026-11-30, "POV: designing
+database for app with 5 users (1 dev account)") is the golden; the UML reel, the 2026-12-05 benchmark / OSI / leak /
+rust / texture captions and lastdayclaudemax are the same idea. Golden file and frames: [GOLDEN.md](../taste/GOLDEN.md) › G1.
+
+> Muk, 2026-12-06: "all of those reels are the same idea, I will call them "codesweat" because it's a guy typing
+> furiously while sweaty doing too much work over a silly/small thing"
+> Muk, 2026-12-06: "they must have a certain level of legible speed up complexity in a human order"
+
+**The bar in one line: legible, sped-up complexity, built in a human order.**
+- *Built*: the visuals are an animated simulation of the software being operated (worksim scenes, or a scripted
+  terminal recorded with the lastday larp tools), never stock footage, a static dashboard, or bars filling by themselves.
+- *Complexity*: by the end there is far too much (dozens of entities, hundreds of rows, a wall of runs) for the silly goal.
+- *Legible*: at every moment the viewer can read what is being worked on (one area in focus, text big enough on a
+  phone, the camera zoomed in to where the typing happens) even though the whole is overwhelming.
+- *Human order*: the steps follow the order a person would really do them (open the thing, look, type, run, check,
+  fix, re-run; draw a table, then the one it links to, then the link), with pauses, corrections and camera moves
+  between them. Never all at once, never in a generator's order (row by row, left to right).
+- *Sped up*: about 15-25x for the build, the reveal near real time.
+
+**Where things go.** Local `data/projects/<date>-codesweat-<slug>/`; Drive `content/codesweat/<slug>/outputs/vN/`
+(one group folder, no deeper); Paperclip tasks titled `[codesweat-<slug>] reel: …` with the `codesweat` label.
+
+**Toolkit.**
+- `wonhee worksim` scenes (`drawio` for ER/UML diagrams, `agents` for agent orchestration; new scenes per §3) and
+  `wonhee worksim reel` for the stack.
+- lastdayclaudemax tools, for terminal subjects (benchmarks, cargo, profilers in a TUI): write a small fake script that
+  prints the run into a tmux session, record it with `data/lastday-project/cuts/larp_rec.py <sec> <fps> out.jsonl`
+  (no client attached), and draw it with `cuts/larp_render.py rec.jsonl out.mp4 W H speed` (ANSI colours, panes,
+  status line). Typing audio: `cuts/keytype.py`; stacking reference `cuts/build_v7.py`. The ops dashboard in that reel
+  (BURN $/h, 429s) was such a tmux larp. Then add a cursor/typing layer or type the commands into a pane yourself so it
+  is operated, not just scrolling.
 
 > Muk, 2026-12-06: "er diagram and uml all have the same format, me below typing furiously, something happening above"
 > Muk, 2026-12-06: "how to handle zooming and panning so it looks just like a real editor takes work. all tasks for
@@ -59,8 +88,9 @@ The picture must sell **"a real person is doing real, hard work right now"**. Th
 | M6 | **Face below, sped up, looking like intensive work** | "speed up my webcam a lot and make it look like I'm doing intensive work" | lastday webcam take at 4.45x, cropped to hide the sweater logo |
 | M7 | **Loud keyboard, synced, throughout**: Muk's real typing, cut into hits and locked to each keystroke and click, plus a continuous typing bed | "add loud ass audio in line with clicks and keyboard usage"; "make it louder and increase the keyboard sounds throughout it" | `--keys` (cuts hits from `typing_raw.wav`), bed `lastday_v3_typing.wav` from 4 s at -5 dB, mastered to about -9 LUFS / -1 dBTP |
 | M8 | **Caption native, in a band between diagram and face**, premise readable by ~2 s | caption on top covered the content; "we should put the caption in the middle" | clean file has no text; Muk types it in IG (Classic, white, pinched ~80%) in the black band |
+| M9 | **Legible complexity in a human order**: one focus area readable on a phone at any moment; steps in the order a person would do them (look, type, run, check, fix), with pauses and corrections; the whole ends far too big for the silly goal | Muk, 2026-12-06: "a certain level of legible speed up complexity in a human order" | camera zooms to the cell being typed, then pulls out to wire it; tables drawn next to the one they link to; a run is typed, waited on, read, then tweaked |
 
-**A reel in this family that misses M0, M1, M2 or M3 is a `fix`, however clean it looks.** The 2026-12-05 follow-ups
+**A reel in this family that misses M0, M1, M2, M3 or M9 is a `fix`, however clean it looks.** The 2026-12-05 follow-ups
 (electron benchmark, OSI layer, memory leak budget, rust throttle, texture dupes) were PIL dashboards with bars
 filling on their own: no cursor, no editor, no camera. The reviewer passed them at 8/10 because its checklist had no
 must-haves. Muk's brief for the benchmark one said "a big graph of benchmarks **that I'm working through** with

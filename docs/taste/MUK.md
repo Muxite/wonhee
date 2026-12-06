@@ -19,10 +19,10 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
 4. **Keeps the character.** Outside advice (Muse, a reviewer, a model's taste) that restructures a piece needs his
    OK. "lowk I think muse advice made it worse… the original had more character."
 5. **Gets the idea, not just the look.** What matters is the relationship between the caption and the picture.
-   For POV work-sim reels the top video is the exact work the caption names, in the tool a real person would use
+   For codesweat reels the top video is the exact work the caption names, in the tool a real person would use
    for it (ER → Chen diagram, maths → MATLAB, 3 Claude subscriptions → an orchestration dashboard flooding with
    subagent messages). Reusing a winning look for a subject it does not fit is the 2026-12-06 miss. Write a
-   one-line **Scene** concept and get his OK before full production ([pov-worksim.md](../playbooks/pov-worksim.md) §0).
+   one-line **Scene** concept and get his OK before full production ([codesweat.md](../playbooks/codesweat.md) §0).
 6. **Storyboards before building, and asks about the relationship.** Muk explains new pieces by analogy ("X is to
    ER diagram what Y is to agent orchestration"). Solve the analogy by imagining doing Y for real, then send him the
    script or storyboard, the hook, and at most two questions *before* the build. Simulated software looks real,
@@ -36,7 +36,7 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
   ([docs/playbooks/](../playbooks/)), the golden for the format, the project `STATUS.md`.
 - [ ] Write in `STATUS.md`: the golden you are matching, the must-haves you will tick, Muk's verbatim words, and a
   **"Muk said"** list (every instruction he gave on this project, newest last, removed things marked `removed:`).
-- [ ] POV / work-sim: a `Scene:` line (tool, what the person does, the reveal) that fits the caption, confirmed by Muk.
+- [ ] codesweat: a `Scene:` line (tool, what the person does, the reveal) that fits the caption, confirmed by Muk.
 - [ ] New concept: `Relationship:` + `Scene:`/script + half-second hook sent to Muk and OK'd ([storyboard.md](../playbooks/storyboard.md) §4).
 - [ ] Draft at 540 px or a still first; compare with the golden (`scripts/compare_sheet.sh`).
 - [ ] Tick every must-have and every "Muk said" line against the cut. Anything unticked is not ready.
@@ -50,6 +50,13 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
 - The posted ER reel is cut **H: 14 s at 24x, Chen notation** (not 12 s at 40x; those were earlier rounds). The
   surveillance theme was that reel's joke, not a rule for the family.
 - `fake_drawio.py` and `spy_audio.py` are now `wonhee worksim` (same output, byte for byte).
+
+## His names for formats
+
+- **codesweat**: a guy typing furiously, sweaty, doing way too much work over a silly or small thing. Simulated software
+  above (built, legible, human order, sped up), caption band, his face below. Golden G1 (ER reel). Playbook
+  [codesweat.md](../playbooks/codesweat.md). The ER, UML, OSI/agents, benchmark, leak, rust, texture reels and
+  lastdayclaudemax are all codesweat.
 
 ## How Muk works with the team
 

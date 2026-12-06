@@ -1,6 +1,6 @@
 # Playbook: intent first, storyboard before build
 
-For every Wonhee piece that shows something happening: POV work-sim reels, day-in-the-life cuts, and the coming
+For every Wonhee piece that shows something happening: codesweat reels, day-in-the-life cuts, and the coming
 X/Twitter tech-demo mock-ups ("a cool technology demo… a mock-up of a software as it's going to be used in a very short
 period of time"). Read it with [MUK.md](../taste/MUK.md). It exists because effort keeps going into well-built videos
 that miss what Muk meant.
@@ -30,7 +30,7 @@ line (tool, what the person visibly does, the reveal). If the relationship is no
 Script → storyboard → shots, like a film. Iterate on the cheap layer.
 
 1. **Script:** the beats in order, each one line: what the viewer sees and the caption or line on screen. For a
-   day-in-the-life: time, shot, line. For a work-sim: the actions, in order, and the reveal.
+   day-in-the-life: time, shot, line. For a codesweat reel: the actions, in order, and the reveal.
 2. **Storyboard:** one still or a rough frame per beat (`wonhee worksim still`, a contact sheet, or a sketch Muk
    sends), with the timing (seconds per beat, speed-up factor) and the camera (where it pans and zooms).
 3. **Shots / build:** only now write the renderer, spec or edit, and render.

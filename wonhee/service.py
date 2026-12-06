@@ -1699,10 +1699,10 @@ WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, rec: str | None = WORKSIM_TYPING,
             caption: str | None = None) -> str:
-    """POV work-simulation renders. The spec's "scene" picks the tool shown (drawio, agents, ...). action `render`:
+    """codesweatulation renders. The spec's "scene" picks the tool shown (drawio, agents, ...). action `render`:
     the top video, plus keystroke audio locked to it when keys_out is given; `still`: one frame at fraction `at`
     (a cheap check before a render); `reel`: top + keys, stacked like GOLDEN G1 (band, sped-up face, typing bed)
-    into `out` (a folder) as blank.mp4 and preview.mp4 (caption burned in). Playbook: docs/playbooks/pov-worksim.md."""
+    into `out` (a folder) as blank.mp4 and preview.mp4 (caption burned in). Playbook: docs/playbooks/codesweat.md."""
     import json
     from pathlib import Path
 

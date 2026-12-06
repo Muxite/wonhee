@@ -2,7 +2,7 @@
 about, in the tool a real person would use for that subject (draw.io for ER/UML diagrams, an orchestration dashboard
 for juggling agents, ...), plus keystroke audio locked to it. A spec's "scene" picks the module; every scene module
 exposes timeline / sim_time / video_time / still / render and the Tl fields keys.py reads (press, keys, types).
-See docs/playbooks/pov-worksim.md (subject -> scene table)."""
+See docs/playbooks/codesweat.md (subject -> scene table)."""
 from __future__ import annotations
 
 import importlib

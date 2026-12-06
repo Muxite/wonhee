@@ -6,7 +6,7 @@ changes", shape palette, shortcut pills). The illusion that a person is doing re
 rejected motion-graphics stand-ins (bars filling, stacks appearing) for this format. Built to be sped up 20-30x so
 hand jitter hides imperfections; the closing zoom-out plays near real time so the sprawl lands.
 Ported unchanged in behaviour from data/posts/2026-11-26-er-diagram/tools/fake_drawio.py; playbook:
-docs/playbooks/pov-worksim.md. Spec: {caption, seed, camera:"static"|"auto", zoom, pre:[ids], layout:"split",
+docs/playbooks/codesweat.md. Spec: {caption, seed, camera:"static"|"auto", zoom, pre:[ids], layout:"split",
 height, style:"uml", entities:[{id,title,x,y,fields:[[name,type,key]], shape?, w?, h?, pk?}],
 edges:[{a,b,ca,cb,label,dash}], order:[["drop",id],["fill",id],["edge",i],...]}
 """
