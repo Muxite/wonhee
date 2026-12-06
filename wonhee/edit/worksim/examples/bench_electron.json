@@ -1,0 +1,228 @@
+{
+ "scene": "bench",
+ "seed": 5,
+ "height": 1000,
+ "title": "electron — zsh — 160×50",
+ "pkg": "electron@31.0.0",
+ "baseline": "main@a3f9c1e",
+ "pr": {
+  "num": 48213,
+  "title": "perf: reuse BrowserWindow options",
+  "branch": "perf/win-opts"
+ },
+ "file": "shell/browser/native_window.cc",
+ "batches": 50,
+ "warn_metric": 2,
+ "metrics": [
+  {
+   "label": "Cold start",
+   "unit": "ms",
+   "base": 412.3,
+   "fmt": ".1f"
+  },
+  {
+   "label": "IPC round-trip",
+   "unit": "ms",
+   "base": 0.812,
+   "fmt": ".3f"
+  },
+  {
+   "label": "Window open",
+   "unit": "ms",
+   "base": 96.2,
+   "fmt": ".1f"
+  },
+  {
+   "label": "Idle memory",
+   "unit": "MB",
+   "base": 118.4,
+   "fmt": ".1f"
+  }
+ ],
+ "history": [
+  [
+   "cmd",
+   "git checkout perf/win-opts"
+  ],
+  [
+   "out",
+   "Switched to branch 'perf/win-opts'"
+  ],
+  [
+   "cmd",
+   "git log --oneline -2"
+  ],
+  [
+   "out",
+   "f81c2d4 perf: reuse BrowserWindow options"
+  ],
+  [
+   "out",
+   "a3f9c1e Merge pull request #48199"
+  ],
+  [
+   "cmd",
+   "npm run build"
+  ]
+ ],
+ "stems": [
+  "shell/browser/native_window",
+  "shell/browser/api/electron_api_web_contents",
+  "shell/browser/ui/views/frameless_view",
+  "shell/common/gin_helper/promise",
+  "shell/renderer/electron_renderer_client",
+  "shell/browser/ipc_dispatcher",
+  "shell/browser/window_list",
+  "shell/browser/api/electron_api_app",
+  "shell/browser/net/url_pipe_loader",
+  "shell/common/node_bindings",
+  "shell/browser/electron_browser_main_parts",
+  "shell/browser/ui/tray_icon_gtk",
+  "shell/browser/api/electron_api_menu",
+  "shell/common/api/electron_api_clipboard",
+  "shell/browser/notifications/notification_presenter"
+ ],
+ "diff": [
+  [
+   "hunk",
+   "@@ -212,7 +212,10 @@ void NativeWindow::InitFromOptions("
+  ],
+  [
+   "ctx",
+   "  auto* web = GetWebContents(args);"
+  ],
+  [
+   "del",
+   "  auto opts = BuildOptions(args);"
+  ],
+  [
+   "add",
+   "  // options are identical between windows: reuse"
+  ],
+  [
+   "add",
+   "  auto opts = ReuseOptions(args);"
+  ],
+  [
+   "ctx",
+   "  window_->SetTitle(title_);"
+  ],
+  [
+   "ctx",
+   "  window_->SetSize(opts.size);"
+  ],
+  [
+   "add",
+   "  constexpr bool kWarmCache = true;"
+  ],
+  [
+   "add",
+   "  if (kWarmCache) PrewarmRenderer(opts);"
+  ],
+  [
+   "ctx",
+   "  window_->Show();"
+  ],
+  [
+   "ctx",
+   "}"
+  ],
+  [
+   "ctx",
+   ""
+  ],
+  [
+   "hunk",
+   "@@ -340,6 +343,8 @@ void NativeWindow::Close()"
+  ],
+  [
+   "ctx",
+   "  if (is_closed_) return;"
+  ],
+  [
+   "add",
+   "  // keep the renderer warm for the next window"
+  ],
+  [
+   "add",
+   "  if (kWarmCache) window_list_.KeepWarm(1);"
+  ],
+  [
+   "ctx",
+   "  CloseImmediately();"
+  ]
+ ],
+ "edit": {
+  "line": 7,
+  "old": "true",
+  "new": "false"
+ },
+ "script": [
+  [
+   "type",
+   "npm run bench -- --runs 500",
+   11
+  ],
+  [
+   "run",
+   {
+    "dur": 46,
+    "warn_at": 44
+   }
+  ],
+  [
+   "look",
+   3.5
+  ],
+  [
+   "diff",
+   14
+  ],
+  [
+   "edit",
+   {
+    "secs": 3
+   }
+  ],
+  [
+   "rerun",
+   "npm run bench -- --runs 500"
+  ],
+  [
+   "run",
+   {
+    "dur": 40
+   }
+  ],
+  [
+   "pause",
+   2
+  ],
+  [
+   "type",
+   "npm run bench -- --runs 500 --cold",
+   7
+  ],
+  [
+   "run",
+   {
+    "dur": 36
+   }
+  ],
+  [
+   "type",
+   "npm run bench -- --runs 500 --seed 7",
+   6
+  ],
+  [
+   "run",
+   {
+    "dur": 32
+   }
+  ],
+  [
+   "approve",
+   "gh pr review 48213 --approve"
+  ]
+ ]
+}

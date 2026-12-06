@@ -66,5 +66,21 @@ def test_profiler_scene_still_and_keys(tmp_path):
     assert tl.heap(end) < sp["budget_mb"]                    # and the heap never crosses the budget
     png = tmp_path / "p.png"
     profiler.still(sp, 0.5, str(png))
+
+
+def test_bench_scene_still_keys_and_arc(tmp_path):
+    from wonhee.edit.worksim import bench, scene
+    sp = json.loads((EX / "bench_electron.json").read_text())
+    assert scene(sp) is bench
+    tl = bench.timeline(sp)
+    assert len(tl.runs) == 4 and sum(sum(f is not None for f in r["fill"]) for r in tl.runs) == 2000
+    assert tl.runs[0]["warn_t"] is not None and all(r["warn_t"] is None for r in tl.runs[1:])  # the scare, then clean
+    assert tl.edit["save"] > tl.runs[0]["t1"] and tl.runs[1]["t0"] > tl.edit["save"]           # flag flipped before the re-run
+    assert tl.types and tl.keys and tl.press and tl.final_t > tl.total - bench.TAIL_S
+    for v in (0.0, 5.5, 12.2, 13.5):
+        s = bench.sim_time(tl, v, 14, 0, 1.8)
+        assert abs(bench.video_time(tl, s, 14, 0, 1.8) - v) < 1e-6
+    png = tmp_path / "f.png"
+    bench.still(sp, 0.98, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)

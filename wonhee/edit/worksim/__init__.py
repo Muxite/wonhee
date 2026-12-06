@@ -8,7 +8,8 @@ from __future__ import annotations
 import importlib
 
 SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim.agents",
-          "profiler": "wonhee.edit.worksim.profiler"}
+          "profiler": "wonhee.edit.worksim.profiler",
+          "bench": "wonhee.edit.worksim.bench"}
 
 
 def scene(spec: dict):
