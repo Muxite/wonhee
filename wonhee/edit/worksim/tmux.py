@@ -284,8 +284,8 @@ def monitor(tl, t, d):
     x0, y0, x1, y1 = _panel(d, tl, box(0, 0), "tokens / s", f"{rate_now:,.0f} tok/s")
     ymax = max(tl.rate_max, 1)
     _line_chart(d, (x0, y0, x1, y1), ser, CHART["tok"], ymax)
-    # 2) spend over the whole run, staircase of bursts
-    x0, y0, x1, y1 = _panel(d, tl, box(1, 0), "spend", f"${tl.cost(t):,.0f}")
+    # 2) spend over the whole run, staircase of bursts (middle row: its +$ headline must clear the IG header, y<140)
+    x0, y0, x1, y1 = _panel(d, tl, box(1, 1), "spend", f"${tl.cost(t):,.0f}")
     c0, c1 = tl.cost(0), tl.cost(tl.total)
     hist = [tl.cost(t * k / 60) for k in range(61)]
     _line_chart(d, (x0, y0, x1, y1), [(v - c0) for v in hist], CHART["cost"], (c1 - c0) * 1.05)
@@ -303,7 +303,7 @@ def monitor(tl, t, d):
         v = min(1.0, _activity(tl, i, t, 4.0) / 4.0 * (0.75 + 0.25 * _hash(t * 5, i))) if t < a["done"] else 1.0
         d.rectangle([bx0, yy + 3, bx0 + (bx1 - bx0) * v, yy + rh - 4], fill=CHART["act"] if t < a["done"] else (60, 130, 70))
     # 4) heatmap: agent x time, scrolling
-    x0, y0, x1, y1 = _panel(d, tl, box(1, 1), "activity", "last 90 s")
+    x0, y0, x1, y1 = _panel(d, tl, box(1, 0), "activity", "last 90 s")
     cols = 36; cwid = (x1 - x0) / cols; rh = (y1 - y0) / n
     for i in range(n):
         for k in range(cols):

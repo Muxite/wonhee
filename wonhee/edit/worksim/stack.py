@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import textwrap
 import tempfile
 from pathlib import Path
 
@@ -30,7 +31,8 @@ def stack(top: str, out: str, keys: str | None = None, secs: float = 14.0, top_h
     vout = "[v0]"
     if caption:
         txt = caption.replace("\\", "").replace("'", "\u2019").replace(":", "\\:")
-        lines = txt.split("\n")
+        # wrap long captions by width (44 px bold is ~24 px/char): one unwrapped line ran off both frame edges
+        lines = [w for ln in txt.split("\n") for w in (textwrap.wrap(ln, 38) or [""])]
         draws = ",".join(f"drawtext=fontfile=/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf:text='{ln}':"
                          f"fontcolor=white:fontsize=44:x=(w-text_w)/2:y={top_h + band_h // 2 - 26 * len(lines) + 52 * i}"
                          for i, ln in enumerate(lines))
