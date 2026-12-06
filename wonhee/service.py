@@ -1676,3 +1676,44 @@ def wrapped(settings, spec: str | None = None, *, example: str | None = None, vi
             wr.render_video(c, mp4, seconds=seconds)
             lines.append(str(mp4))
     return True, "\n".join(lines)
+
+
+def history(conn, settings, action: str, grep: str | None = None, limit: int = 40, max_usd: float = 1.0,
+            dry_run: bool = False, paperclip: bool = True) -> str:
+    """Muk's past words to Wonhee: `show` (pull up raw turns, regex filter), `mine` (cheap digests of new turns),
+    `distill` (analyst rewrites docs/taste/LEARNED.md). See wonhee/history.py."""
+    from wonhee import history as h
+    if action == "distill":
+        return h.distill(conn, settings, max_usd=max_usd, dry_run=dry_run)
+    turns = h.collect(paperclip=paperclip)
+    if action == "show":
+        return h.show(settings, turns, grep, limit)
+    if action == "mine":
+        return h.mine(conn, settings, turns, max_usd=max_usd, dry_run=dry_run)
+    raise ValueError(f"unknown history action {action!r} (show, mine, distill)")
+
+
+WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk's real typing (lastday take)
+
+
+def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
+            at: float = 0.6, keys_out: str | None = None, rec: str | None = WORKSIM_TYPING) -> str:
+    """POV work-simulation renders (the released ER reel's engine). action `render`: the video, plus keystroke
+    audio locked to it when keys_out is given; `still`: one frame at fraction `at` (a cheap check before a render).
+    Playbook: docs/playbooks/pov-worksim.md."""
+    import json
+    from pathlib import Path
+
+    from wonhee.config import REPO_ROOT
+    from wonhee.edit.worksim import drawio, keys
+    sp = json.loads(Path(spec).expanduser().read_text())
+    if action == "still":
+        total = drawio.still(sp, at, out)
+        return f"sim {total:.0f}s; frame at {at:.2f} -> {out}"
+    if action != "render":
+        raise ValueError(f"unknown worksim action {action!r} (render, still)")
+    msg = drawio.render(sp, out, seconds, start, tail)
+    if keys_out:
+        r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
+        msg += "\n" + keys.render_keys(sp, keys_out, seconds, start, tail, str(r) if r and r.exists() else None)
+    return msg

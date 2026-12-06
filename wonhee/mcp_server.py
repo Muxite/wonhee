@@ -91,6 +91,29 @@ def _deps(settings):
 
 @mcp.tool()
 @_guard
+def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
+            at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False) -> str:
+    """POV work-sim render (the released ER reel's engine): fake draw.io build, scripted cursor, pan/zoom camera.
+    action `render` (plus keystroke audio when keys_out is set) or `still` (one frame at fraction `at`)."""
+    return service.worksim(action, spec, out, seconds, start, tail, at, keys_out,
+                           None if synth_keys else service.WORKSIM_TYPING)
+
+
+@mcp.tool()
+@_guard
+def history(action: str = "show", grep: str | None = None, limit: int = 40, max_usd: float = 1.0,
+            dry_run: bool = False, paperclip: bool = True) -> str:
+    """Muk's past words to Wonhee (his chats and Paperclip comments). action: `show` pulls up raw turns (grep is a
+    regex), `mine` digests new turns with a cheap model, `distill` has the analyst rewrite docs/taste/LEARNED.md."""
+    conn, settings = _open()
+    try:
+        return service.history(conn, settings, action, grep, limit, max_usd, dry_run, paperclip)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
 def scout_ask(text: str, intent_id: int | None = None) -> str:
     """One compile turn of a trend-scout request. Returns questions, or a confirmation to answer with 'go'."""
     conn, settings = _open()

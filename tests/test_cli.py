@@ -227,6 +227,8 @@ def test_mcp_server_tools_and_call(settings):
                      "library_grab": {"urls", "relation"},
                      "nodes_list": {"name"}, "node_run": {"node", "inputs", "params", "wait", "no_cache"},
                      "chain_run": {"chain", "wait", "no_cache"}, "chain_show": {"run_id"}, "export": {"ref", "dest"}, "inspire": {"content_ids", "since", "relation"},
+                "history": {"action", "grep", "limit", "max_usd", "dry_run", "paperclip"},
+                "worksim": {"action", "spec", "out", "seconds", "start", "tail", "at", "keys_out", "synth_keys"},
                      "ideate": {"n", "focus", "engine", "content_ids", "since"},
                      "vibe": {"like", "photos", "name", "engine", "guide", "guide_engine", "set"},
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out"},

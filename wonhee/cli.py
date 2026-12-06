@@ -208,6 +208,18 @@ def _cmd_inspire(a, settings) -> int:
     return 0
 
 
+def _cmd_worksim(a, settings) -> int:
+    print(service.worksim(a.action, a.spec, a.out, a.seconds, a.start, a.tail, a.at, a.keys,
+                          None if a.synth_keys else service.WORKSIM_TYPING))
+    return 0
+
+
+def _cmd_history(a, settings) -> int:
+    print(service.history(_open(settings), settings, a.action, a.grep, a.limit, a.max_usd, a.dry_run,
+                          not a.no_paperclip))
+    return 0
+
+
 def _cmd_postgame(a, settings) -> int:
     try:
         if a.pg == "schema":
@@ -522,6 +534,25 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")
     s.add_argument("--relation", choices=["ours", "friend", "external"]); s.set_defaults(fn=_cmd_inspire)
+    s = sub.add_parser("worksim", help="POV work-sim: fake draw.io build with a scripted cursor, pan/zoom camera "
+                                       "and synced keystrokes (the released ER reel's engine)")
+    s.add_argument("action", choices=["render", "still"]); s.add_argument("spec"); s.add_argument("out")
+    s.add_argument("--seconds", type=float, default=14.0)
+    s.add_argument("--start", type=float, default=0.0, help="sim seconds of empty canvas to skip")
+    s.add_argument("--tail", type=float, default=2.2, help="video seconds for the closing zoom-out reveal")
+    s.add_argument("--at", type=float, default=0.6, help="still: fraction of the build")
+    s.add_argument("--keys", metavar="WAV", help="render: also write keystroke audio locked to the video")
+    s.add_argument("--synth-keys", action="store_true", help="synthesise keys instead of Muk's typing recording")
+    s.set_defaults(fn=_cmd_worksim)
+    s = sub.add_parser("history", help="Muk's past words to Wonhee: show (pull up turns), mine (cheap digests), "
+                                       "distill (analyst rewrites docs/taste/LEARNED.md)")
+    s.add_argument("action", choices=["show", "mine", "distill"])
+    s.add_argument("--grep", help="show: regex over Muk's words and the agent excerpt before them")
+    s.add_argument("--limit", type=int, default=40)
+    s.add_argument("--max-usd", type=float, default=1.0, help="spend cap for this run (over $5 needs Muk's ok)")
+    s.add_argument("--dry-run", action="store_true", help="count turns and estimate cost, call nothing")
+    s.add_argument("--no-paperclip", action="store_true", help="transcripts only")
+    s.set_defaults(fn=_cmd_history)
     s = sub.add_parser("postgame", help="write an Instagram insights snapshot (JSON read off the 9 screenshots) into its "
                                         "post-game analysis and the registry; `postgame schema` prints the JSON shape")
     pg = s.add_subparsers(dest="pg", required=True)

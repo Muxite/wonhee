@@ -1,0 +1,10 @@
+[Unit]
+Description=Wonhee taste refresh: mine Muk's new messages, re-distil docs/taste/LEARNED.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/muk/projects/wonhee
+ExecStart=/home/muk/projects/wonhee/scripts/taste-refresh.sh --commit
+Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=1800
