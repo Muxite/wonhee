@@ -52,3 +52,19 @@ def test_agents_scene_still_and_keys(tmp_path):
     agents.still(sp, 0.5, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)
+
+
+def test_profiler_scene_still_and_keys(tmp_path):
+    from wonhee.edit.worksim import profiler, scene
+    sp = json.loads((EX / "profiler_leak.json").read_text())
+    assert scene(sp) is profiler
+    tl = profiler.timeline(sp)
+    assert len(tl.snaps) >= 10 and len(tl.types) >= 3        # operated: snapshots taken, filters and config typed
+    assert tl.cfg_saved is not None and tl.gc_t is not None  # budget config saved, GC forced
+    end = tl.total - 1.0                                     # in the zoom-out tail
+    assert round(100 * tl.used(end) / sp["budget_mb"]) == 98   # "98% of leak budget used"
+    assert tl.heap(end) < sp["budget_mb"]                    # and the heap never crosses the budget
+    png = tmp_path / "p.png"
+    profiler.still(sp, 0.5, str(png))
+    assert png.stat().st_size > 10_000
+    assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)

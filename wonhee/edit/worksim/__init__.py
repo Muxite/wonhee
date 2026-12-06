@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import importlib
 
-SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim.agents"}
+SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim.agents",
+          "profiler": "wonhee.edit.worksim.profiler"}
 
 
 def scene(spec: dict):

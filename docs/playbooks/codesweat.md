@@ -25,7 +25,7 @@ rust / texture captions and lastdayclaudemax are the same idea. Golden file and 
 (one group folder, no deeper); Paperclip tasks titled `[codesweat-<slug>] reel: …` with the `codesweat` label.
 
 **Toolkit.**
-- `wonhee worksim` scenes (`drawio` for ER/UML diagrams, `agents` for agent orchestration; new scenes per §3) and
+- `wonhee worksim` scenes (`drawio` for ER/UML diagrams, `agents` for agent orchestration, `profiler` for memory leaks; new scenes per §3) and
   `wonhee worksim reel` for the stack.
 - lastdayclaudemax tools, for terminal subjects (benchmarks, cargo, profilers in a TUI): write a small fake script that
   prints the run into a tmux session, record it with `data/lastday-project/cuts/larp_rec.py <sec> <fps> out.jsonl`
@@ -64,7 +64,7 @@ production: `Scene: <tool> — <what the person is visibly doing> — <what the 
 | running several Claude subscriptions / agents | agent orchestration dashboard (`agents`, `agents_osi.json`) | types prompts to 3 agents, approves tool calls, scrolls a flood of subagent messages | dozens of subagents, every usage meter at 100% |
 | maths, proofs, numerics | MATLAB-like IDE: editor + command window + figure (scene to build) | types code, runs it, plots, tweaks a constant | a wall of plots for a trivial result |
 | benchmarks, perf | terminal / benchmark runner + results table (scene to build) | types a flag, re-runs, watches rows land | a hundred runs of ±0.0% |
-| memory leak, profiling | profiler (heap timeline, allocation tree) (scene to build) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
+| memory leak, profiling | DevTools-style memory profiler (`profiler`, `profiler_leak.json`) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
 | Rust / systems tuning | IDE + terminal (`cargo bench`, flamegraph) (scene to build) | edits code, runs, opens the flamegraph | hours of tuning, 0.3% gain |
 | game asset dupes | game-engine content browser (scene to build) | searches, opens, compares near-identical textures | 400 copies of one texture |
 

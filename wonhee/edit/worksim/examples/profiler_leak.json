@@ -1,0 +1,427 @@
+{
+ "scene": "profiler",
+ "seed": 5,
+ "height": 1000,
+ "budget_mb": 512,
+ "page": "checkout-web \u00b7 prod-eu-2",
+ "pre_snaps": [
+  -38.0,
+  -22.0,
+  -9.0
+ ],
+ "config_lines": [
+  "import { budget } from \"fp\";",
+  "",
+  "export default budget({",
+  "  service: \"checkout-web\",",
+  "  footprint: \"enterprise\",",
+  "  snapshotEveryMin: 5,",
+  "@budget",
+  "  onBreach: \"revise\",",
+  "  owner: null,",
+  "});"
+ ],
+ "constructors": [
+  {
+   "name": "Detached HTMLDivElement",
+   "dist": 7,
+   "count": 41900,
+   "shallow": 6.4,
+   "ret": 96.0,
+   "leak": true
+  },
+  {
+   "name": "ResourceFootprintSample",
+   "dist": 5,
+   "count": 88400,
+   "shallow": 7.1,
+   "ret": 71.5,
+   "leak": true
+  },
+  {
+   "name": "EnterpriseToast",
+   "dist": 8,
+   "count": 12600,
+   "shallow": 2.2,
+   "ret": 38.6,
+   "leak": true
+  },
+  {
+   "name": "LeakBudgetPolicy",
+   "dist": 4,
+   "count": 9700,
+   "shallow": 1.0,
+   "ret": 22.4,
+   "leak": true
+  },
+  {
+   "name": "(string)",
+   "dist": 2,
+   "count": 184220,
+   "shallow": 21.4,
+   "ret": 38.2
+  },
+  {
+   "name": "(closure)",
+   "dist": 3,
+   "count": 63118,
+   "shallow": 3.9,
+   "ret": 29.0
+  },
+  {
+   "name": "Array",
+   "dist": 2,
+   "count": 24071,
+   "shallow": 2.8,
+   "ret": 24.7
+  },
+  {
+   "name": "Object",
+   "dist": 1,
+   "count": 152340,
+   "shallow": 9.6,
+   "ret": 21.3
+  },
+  {
+   "name": "(compiled code)",
+   "dist": 3,
+   "count": 17220,
+   "shallow": 12.2,
+   "ret": 12.9
+  },
+  {
+   "name": "AuditTrailEntry",
+   "dist": 6,
+   "count": 8210,
+   "shallow": 0.9,
+   "ret": 9.4
+  },
+  {
+   "name": "Map",
+   "dist": 2,
+   "count": 3088,
+   "shallow": 0.4,
+   "ret": 6.8
+  },
+  {
+   "name": "EventListener",
+   "dist": 4,
+   "count": 6120,
+   "shallow": 0.6,
+   "ret": 5.1
+  },
+  {
+   "name": "Promise",
+   "dist": 3,
+   "count": 2214,
+   "shallow": 0.2,
+   "ret": 3.3
+  }
+ ],
+ "children": {
+  "Detached HTMLDivElement": [
+   {
+    "name": "Detached <div.toast> @48213",
+    "dist": 7,
+    "shallow": 0.0002,
+    "ret": 0.0061
+   },
+   {
+    "name": "Detached <div.banner> @48377",
+    "dist": 7,
+    "shallow": 0.0002,
+    "ret": 0.0058
+   },
+   {
+    "name": "Detached <div.tip> @50912",
+    "dist": 8,
+    "shallow": 0.0002,
+    "ret": 0.0044
+   }
+  ],
+  "ResourceFootprintSample": [
+   {
+    "name": "ResourceFootprintSample @77120",
+    "dist": 5,
+    "shallow": 0.0001,
+    "ret": 0.0042
+   },
+   {
+    "name": "ResourceFootprintSample @77121",
+    "dist": 5,
+    "shallow": 0.0001,
+    "ret": 0.0042
+   }
+  ],
+  "EnterpriseToast": [
+   {
+    "name": "EnterpriseToast @91004",
+    "dist": 8,
+    "shallow": 0.0001,
+    "ret": 0.0031
+   },
+   {
+    "name": "EnterpriseToast @91011",
+    "dist": 8,
+    "shallow": 0.0001,
+    "ret": 0.0031
+   }
+  ]
+ },
+ "retainers": {
+  "Detached HTMLDivElement": [
+   [
+    "[412]",
+    "Array @103947",
+    6
+   ],
+   [
+    "observers",
+    "LeakBudgetMonitor @7712",
+    5
+   ],
+   [
+    "monitor",
+    "ResourceFootprintService @301",
+    3
+   ],
+   [
+    "footprint",
+    "AppStore @88",
+    2
+   ],
+   [
+    "store",
+    "Window / checkout.acme.io",
+    1
+   ]
+  ],
+  "ResourceFootprintSample": [
+   [
+    "samples",
+    "FootprintHistory @5521",
+    5
+   ],
+   [
+    "history",
+    "LeakBudgetMonitor @7712",
+    4
+   ],
+   [
+    "monitor",
+    "ResourceFootprintService @301",
+    3
+   ],
+   [
+    "footprint",
+    "AppStore @88",
+    2
+   ],
+   [
+    "store",
+    "Window / checkout.acme.io",
+    1
+   ]
+  ],
+  "EnterpriseToast": [
+   [
+    "queue",
+    "ToastCenter @6310",
+    6
+   ],
+   [
+    "_listeners",
+    "EventBus @412",
+    4
+   ],
+   [
+    "bus",
+    "ResourceFootprintService @301",
+    3
+   ],
+   [
+    "footprint",
+    "AppStore @88",
+    2
+   ],
+   [
+    "store",
+    "Window / checkout.acme.io",
+    1
+   ]
+  ]
+ },
+ "script": [
+  [
+   "watch",
+   9
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "sort",
+   "retained"
+  ],
+  [
+   "expand",
+   "Detached HTMLDivElement"
+  ],
+  [
+   "select",
+   "Detached <div.toast> @48213"
+  ],
+  [
+   "watch",
+   6
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "compare",
+   2
+  ],
+  [
+   "watch",
+   5
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "sort",
+   "retained"
+  ],
+  [
+   "filter",
+   "Detached"
+  ],
+  [
+   "clearfilter"
+  ],
+  [
+   "gc"
+  ],
+  [
+   "watch",
+   8
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "sort",
+   "retained"
+  ],
+  [
+   "expand",
+   "ResourceFootprintSample"
+  ],
+  [
+   "select",
+   "ResourceFootprintSample @77120"
+  ],
+  [
+   "filter",
+   "Leak"
+  ],
+  [
+   "clearfilter"
+  ],
+  [
+   "watch",
+   5
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "compare",
+   5
+  ],
+  [
+   "watch",
+   4
+  ],
+  [
+   "config",
+   "leakBudgetMB: 512,"
+  ],
+  [
+   "watch",
+   9
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "sort",
+   "retained"
+  ],
+  [
+   "expand",
+   "EnterpriseToast"
+  ],
+  [
+   "select",
+   "EnterpriseToast @91004"
+  ],
+  [
+   "watch",
+   6
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "compare",
+   8
+  ],
+  [
+   "filter",
+   "Budget"
+  ],
+  [
+   "clearfilter"
+  ],
+  [
+   "watch",
+   8
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "sort",
+   "retained"
+  ],
+  [
+   "expand",
+   "Detached HTMLDivElement"
+  ],
+  [
+   "select",
+   "Detached <div.banner> @48377"
+  ],
+  [
+   "watch",
+   7
+  ],
+  [
+   "snapshot"
+  ],
+  [
+   "compare",
+   10
+  ],
+  [
+   "watch",
+   9
+  ],
+  [
+   "wait",
+   3
+  ]
+ ]
+}
