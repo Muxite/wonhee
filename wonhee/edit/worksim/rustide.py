@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 from wonhee.edit.worksim.drawio import ease
 
 FPS = 30
-WD, HD = 1800, 1500
+WD, HD = 1800, 1667   # v6: taller screen so the 1080x1000 top shows the whole width (zoomed out)
 FONT = "/usr/share/fonts/truetype/liberation/Liberation"
 _fc: dict = {}
 
@@ -49,7 +49,7 @@ KEYWORDS = {"fn", "pub", "async", "let", "mut", "impl", "struct", "enum", "stati
 CONTROL = {"if", "else", "match", "return", "for", "while", "loop", "break", "continue"}
 
 EDX0, EDY0, EDX1, EDY1 = 400, 100, WD, 930          # editor area
-TERM = (400, 930, WD, 1450)
+TERM = (400, 930, WD, HD - 50)
 CODE_X, LINE_Y0, LH, CFS = 500, 150, 37, 28
 CW = F(CFS, mono=True).getlength("M")
 PROMPT = "~/checkout-svc $ "
@@ -430,7 +430,7 @@ def chevron(d, x, y):
 
 
 def explorer(d, tl, t, act):
-    d.rectangle([56, 48, 400, 1450], fill=SIDE)
+    d.rectangle([56, 48, 400, HD - 50], fill=SIDE)
     d.text((80, 66), "EXPLORER", font=F(20), fill=DIM)
     chevron(d, 72, 128)
     d.text((96, 118), "CHECKOUT-SVC", font=F(21, b=True), fill=TXT)
@@ -608,17 +608,17 @@ def chrome_top(d, tl, t, act):
         d.text((x, 12), m, font=F(21), fill=(204, 204, 204)); x += d.textlength(m, font=F(21)) + 28
     d.text((WD / 2 + 80, 24), f"{act.split('/')[-1]} — checkout-svc — Visual Studio Code", font=F(20), fill=(170, 170, 170),
            anchor="mm")
-    d.rectangle([0, 48, 56, 1450], fill=ACT)
+    d.rectangle([0, 48, 56, HD - 50], fill=ACT)
     for i in range(5):
         c = (255, 255, 255) if i == 0 else (130, 130, 130)
         d.rounded_rectangle([14, 70 + i * 74, 42, 98 + i * 74], 5, outline=c, width=3)
 
 
 def status_bar(d, tl, t, cr):
-    d.rectangle([0, 1450, WD, 1500], fill=STATUS)
+    d.rectangle([0, HD - 50, WD, HD], fill=STATUS)
     busy = any(a <= t < b for a, b in tl.status_busy)
-    d.text((84, 1475), "main*", font=F(21), fill=(255, 255, 255), anchor="lm")
-    d.text((200, 1475), "rust-analyzer" if not busy else "rust-analyzer: building",
+    d.text((84, HD - 25), "main*", font=F(21), fill=(255, 255, 255), anchor="lm")
+    d.text((200, HD - 25), "rust-analyzer" if not busy else "rust-analyzer: building",
            font=F(21), fill=(255, 255, 255), anchor="lm")
     ln, co = 1, 1
     if cr is not None:
@@ -626,7 +626,7 @@ def status_bar(d, tl, t, cr):
         if cr[2] in lines:
             ln = lines.index(cr[2]) + 1
             co = cr[2].at(t)[1] + 1
-    d.text((1668, 1475), f"Ln {ln}, Col {co}    Spaces: 4    UTF-8    Rust", font=F(21), fill=(255, 255, 255), anchor="rm")
+    d.text((1668, HD - 25), f"Ln {ln}, Col {co}    Spaces: 4    UTF-8    Rust", font=F(21), fill=(255, 255, 255), anchor="rm")
 
 
 def world(tl: Tl, t: float) -> Image.Image:

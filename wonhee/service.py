@@ -1722,7 +1722,8 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         msg += "\n" + keys.render_keys(sp, wav, seconds, start, tail, str(r) if r and r.exists() else None)
         face = str(REPO_ROOT / "data/plane/lastday/WIN_20261107_23_35_47_Pro.mp4")
         bed = REPO_ROOT / "data/lastday-project/out/lastday_v3_typing.wav"
-        kw = dict(keys=wav, secs=seconds, face=face, bed=str(bed) if bed.exists() else None)
+        kw = dict(keys=wav, secs=seconds, face=face, bed=str(bed) if bed.exists() else None,
+                  face_flip=bool(sp.get("face_flip")))
         msg += "\n" + stack(top, str(d / "blank.mp4"), **kw)
         if caption:   # a shell can't easily pass a newline: accept a literal backslash-n as the line break
             msg += "\n" + stack(top, str(d / "preview.mp4"), caption=caption.replace("\\n", "\n"), **kw)
