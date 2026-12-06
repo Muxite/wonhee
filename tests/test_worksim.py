@@ -128,3 +128,14 @@ def test_tmux_scene_is_keyboard_only_and_ends_done(tmp_path):
     tmux.still(sp, 0.5, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)
+
+
+def test_termbench_scene_is_keyboard_only_and_ends_clean(tmp_path):
+    from wonhee.edit.worksim import scene, termbench
+    sp = json.loads((EX / "termbench_electron.json").read_text())
+    assert scene(sp) is termbench
+    tl = termbench.timeline(sp)
+    assert tl.press == [] and tl.types and tl.total > 100
+    png = tmp_path / "s.png"
+    termbench.still(sp, 0.99, str(png))
+    assert png.stat().st_size > 5000

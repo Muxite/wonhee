@@ -1,0 +1,11 @@
+{
+ "scene": "termbench",
+ "height": 1000,
+ "font": 21,
+ "seed": 5,
+ "pr": 48213,
+ "branch": "perf-ipc-cache",
+ "clock": "17:42",
+ "session": "electron",
+ "keys_pitch": 0.85
+}
