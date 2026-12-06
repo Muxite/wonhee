@@ -27,6 +27,9 @@ Reference sets already grabbed and what they showed: [production/references.md](
 
 | You want | Run | Code / doc |
 |---|---|---|
+| A POV "me working on X" top video: fake draw.io build with cursor, typing, pan/zoom camera, synced keystrokes (the released ER reel's engine) | `uv run wonhee worksim still spec.json s.png --at 0.5`, then `worksim render spec.json top.mp4 --seconds 14 --tail 1.8 --keys keys.wav` · MCP `worksim` | `wonhee/edit/worksim/`, examples in `wonhee/edit/worksim/examples/`, [playbook](playbooks/pov-worksim.md) |
+| Compare a cut with its golden (6 frames each, stacked) | `scripts/compare_sheet.sh golden.mp4 cut.mp4 sheet.png` | [taste/GOLDEN.md](taste/GOLDEN.md) |
+| Pull up what Muk said before (his past chats and Paperclip comments) | `uv run wonhee history show --grep "caption|band"` · MCP `history` | [taste/README.md](taste/README.md) |
 | A styled reel from a talking clip | `uv run wonhee reel clip.mp4 --style <name>` (`reel styles` lists them) | [production/reels.md](production/reels.md) |
 | Key out a plain wall, put a backdrop behind a person | node `chroma_key` | `wonhee/edit/chroma.py`, [USAGE › Chroma key](USAGE.md#chroma-key-no-real-green-screen-needed) |
 | Put a title behind the person in a video (they walk in front of the text; optional over-then-behind reveal) | `uv run wonhee node run text_behind --in video=take.mp4 --param text="..." [--param front_until=2.0]` | node `text_behind`, `wonhee/edit/textbehind.py`, [USAGE › Text behind you](USAGE.md#text-behind-you) |
@@ -47,7 +50,8 @@ Reference sets already grabbed and what they showed: [production/references.md](
 
 ## Not in git yet (find it before you rebuild it)
 
-Tooling under gitignored `data/` is easy to lose. The plane skit:
+Tooling under gitignored `data/` is easy to lose (the ER reel's `fake_drawio.py` / `spy_audio.py` were, until they
+became `wonhee worksim`). The plane skit:
 
 - `data/plane/tools/render_skit.py`: spec-driven short-form renderer (per-segment speed, boomerang, word-timed captions,
   `fx` list, `ig` caption style, loop-friendly output). Usage in `data/plane/RESUME.md`.

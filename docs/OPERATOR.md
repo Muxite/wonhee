@@ -6,6 +6,13 @@ Paperclip task; you do it with Wonhee, hand back the result, and iterate on his 
 says it is done. You run on Muk's Claude subscription; Wonhee's own model calls are capped and
 traced by automax, so prefer Wonhee's tools over doing model work yourself.
 
+## Read first
+
+`docs/taste/MUK.md` (aligned beats smart; the pre-flight you run before Muk sees anything), `docs/taste/LEARNED.md`
+§2 and §6 (what he keeps asking for, mined from his own messages), the format playbook (`docs/playbooks/`, e.g.
+`pov-worksim.md` for any "me working on X" reel) and its golden (`docs/taste/GOLDEN.md`). Work the fast loop in
+`docs/families/content.md`. Before asking Muk anything, check `uv run wonhee history show --grep <word>`.
+
 ## How Muk works (from his Wonhee sessions)
 
 - Asks are short and direct: "add more grain, rerender", "make one for docker, use their real

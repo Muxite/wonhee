@@ -5,6 +5,14 @@ publishes himself). Every Paperclip task in the `Wonhee` project is one delivera
 family. Any agent (Claude Code, Codex, Antigravity, Muk's own chat) starts here, then reads the
 deliverable's `STATUS.md`.
 
+## Read first: taste memory (every task, every agent)
+
+Muk's rule: "it isnt about being the smartest agent its about being the most aligned". Before planning, making or
+reviewing anything, read [docs/taste/MUK.md](../taste/MUK.md) (principle + pre-flight), [LEARNED.md](../taste/LEARNED.md)
+§2 and §6 (what he keeps asking for, reviewer checks), the format's playbook in [docs/playbooks/](../playbooks/) and its
+golden in [GOLDEN.md](../taste/GOLDEN.md). Unsure whether he already answered something? `uv run wonhee history show
+--grep <word>` pulls up his past messages before you ask him.
+
 ## What the family shares
 
 | Thing | Where | Rule |
@@ -25,15 +33,21 @@ Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to 
 |---|---|---|
 | `wonhee-lead` | reports to Muk; keeps the content library (`~/projects/wonhee-hq/library/`: releases, projects, reusable assets) and plans from it; splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
 | `wonhee-maker` | (Sonnet) makes every format, one task per session, in its own git worktree (`~/projects/wonhee-wt/pc/`; `data/`, `.env`, `creator.yaml` are symlinks to the main checkout) | 2 runs |
-| `wonhee-reviewer` | reviews every format, replies `pass` or `fix` with timestamped notes | 1 run |
+| `wonhee-reviewer` | reviews every format against its golden, replies `pass` or `fix` with timestamped notes | 1 run |
+| `wonhee-ideas` | (Sonnet) the idea room: one idea card per idea in the **Wonhee ideas** project; Muk says make / park / sharpen; weekly batch of at most 5 | 1 run |
 
 Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview + file attached) → reviewer →
 `wonhee-lead` → Muk (`ready-to-publish`) or back to the maker on `fix`. A content project goes to `wonhee-lead`.
 
-## How a deliverable runs
+## How a deliverable runs (the fast loop)
 
 1. New task: make `data/projects/<date>-<slug>/STATUS.md` (what, sources, current version, outputs,
-   how to re-render). Existing one: read its `STATUS.md` first.
+   how to re-render) with three extra blocks: **Golden** (which GOLDEN.md row you are matching, or "none: new
+   format"), **Must-haves** (from the playbook, as a checklist) and **Muk said** (his verbatim words from the brief and
+   every later comment, newest last; things he removed marked `removed:`). Existing one: read its `STATUS.md` first.
+1b. Draft fast: a still or a 540 px draft in the first minutes, never a full render first. Compare it with the golden
+   (`scripts/compare_sheet.sh golden.mp4 draft.mp4 sheet.png`) and tick the must-haves and every "Muk said" line.
+   A missing must-have means rebuild, not polish. Attach the sheet with the deliverable.
 2. Formats: reels and stories 9:16, feed posts and carousels about 4:5, text kept clear of
    Instagram's UI.
 3. Every visual result: a preview to watch and the full file, both attached to the task.
