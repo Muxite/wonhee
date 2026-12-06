@@ -16,7 +16,7 @@ BED = "data/lastday-project/out/lastday_v3_typing.wav"
 def stack(top: str, out: str, keys: str | None = None, secs: float = 14.0, top_h: int = 1000, band_h: int = 176,
           face: str = FACE, face_in: float = 0.3, face_speed: float = 4.45, face_crop=(405, 0, 1150, 800),
           bed: str | None = BED, bed_in: float = 4.0, keys_db: float = -10, bed_db: float = -5,
-          lufs: float = -8.5, caption: str | None = None) -> str:
+          lufs: float = -3.5, caption: str | None = None) -> str:
     """caption: burn a preliminary caption into the band (the preview variant); None = blank (Muk types it in IG)."""
     face_h = 1920 - top_h - band_h
     cw, ch = face_crop[2] - face_crop[0], face_crop[3] - face_crop[1]
@@ -70,7 +70,7 @@ def _master(keys, bed, bed_in, keys_db, bed_db, lufs, secs) -> str | None:
         src = mix if not out.exists() else out
         tmp = d / "t.wav"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-af",
-                        f"aresample=192000,volume={gain:.2f}dB,alimiter=limit=0.8:attack=1:release=40:level=false,"
+                        f"aresample=192000,volume={gain:.2f}dB,alimiter=limit=0.6:attack=1:release=40:level=false,"
                         "aresample=48000", str(tmp)],
                        check=True)
         tmp.replace(out)

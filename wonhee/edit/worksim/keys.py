@@ -66,12 +66,18 @@ def _variants(rng, rec: str | None) -> dict:
 
 
 def render_keys(spec: dict, out_wav: str, secs: float = 14.0, start: float = 0.0, tail_v: float = 2.2,
-                rec: str | None = None) -> str:
+                rec: str | None = None, pitch: float | None = None) -> str:
+    """pitch < 1 lowers every hit (Muk, 2026-12-06: "you may make the pitch lower"), default spec["keys_pitch"] or 1.
+    Each hit is resampled on its own, so onsets stay locked to the video."""
     mod = scene(spec)
     tl = mod.timeline(spec)
     ev = events(tl, secs, start, tail_v, mod)
     rng = np.random.default_rng(7)
     variants = _variants(rng, rec)
+    pitch = pitch or spec.get("keys_pitch", 1.0)
+    if pitch != 1.0:
+        rs = lambda x: np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x)  # noqa: E731
+        variants = {k: [rs(x) for x in v] for k, v in variants.items()}
     N = int((secs + 0.3) * SR); mix = np.zeros(N); last: dict = {}
     for t, k in ev:
         if t - last.get(k, -9) < 0.012 and k in ("key", "space"):

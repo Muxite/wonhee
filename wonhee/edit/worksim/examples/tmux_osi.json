@@ -1,0 +1,463 @@
+{
+ "scene": "tmux",
+ "height": 1000,
+ "font": 21,
+ "seed": 11,
+ "model": "fable",
+ "repo": "osi-layer-11",
+ "session": "osi-l11",
+ "clock": "02:47",
+ "start_min": 31,
+ "clock_x": 3.0,
+ "cost0": 318.4,
+ "cost_rate": 5.3,
+ "lead_frac": 0.3,
+ "agents": [
+  {
+   "name": "fable-1",
+   "tag": "lead",
+   "verb": "Orchestrating",
+   "tok0": 88.2,
+   "tok_rate": 0.42,
+   "pace": [
+    6,
+    11
+   ],
+   "tools": [
+    [
+     "Task",
+     "fable-3: recheck layer 7",
+     "Done (14 tool uses · 41.2k tokens · 1m 12s)"
+    ],
+    [
+     "Read",
+     "notes/osi.md",
+     "Read 231 lines"
+    ],
+    [
+     "Bash",
+     "git log --oneline | wc -l",
+     "1,284"
+    ],
+    [
+     "Write",
+     "findings/summary.md",
+     "Wrote 96 lines"
+    ]
+   ],
+   "thoughts": [
+    "Layer 9 is politics. Not it.",
+    "fable-4 found a layer 10. Rejecting.",
+    "Merging findings."
+   ]
+  },
+  {
+   "name": "fable-2",
+   "verb": "Spelunking",
+   "tok0": 61.0,
+   "tok_rate": 0.66,
+   "pace": [
+    3.0,
+    6.0
+   ],
+   "tools": [
+    [
+     "Read",
+     "rfc/rfc1149.txt",
+     "Read 412 lines"
+    ],
+    [
+     "Grep",
+     "\"layer 11\" rfc/",
+     "0 matches in 9,412 files"
+    ],
+    [
+     "WebFetch",
+     "rfc-editor.org/rfc/rfc2549",
+     "Received 38.2KB"
+    ],
+    [
+     "Read",
+     "iso/7498-1.pdf",
+     "Read 68 pages"
+    ],
+    [
+     "Grep",
+     "\"layer 8\" rfc/",
+     "3 matches (all jokes)"
+    ],
+    [
+     "Write",
+     "notes/rfc-dig.md",
+     "Wrote 208 lines"
+    ]
+   ],
+   "thoughts": [
+    "RFC 1149 is IP over pigeons. Relevant.",
+    "No standard mentions layer 11 yet."
+   ]
+  },
+  {
+   "name": "fable-3",
+   "verb": "Encapsulating",
+   "tok0": 74.5,
+   "tok_rate": 0.71,
+   "pace": [
+    2.5,
+    5.0
+   ],
+   "tools": [
+    [
+     "Bash",
+     "tcpdump -i eth0 -c 50000",
+     "50000 packets captured"
+    ],
+    [
+     "Bash",
+     "tshark -r cap12.pcap -qz io,phs",
+     "7 layers found"
+    ],
+    [
+     "Bash",
+     "tcpdump -i eth0 -c 50000",
+     "50000 packets captured"
+    ],
+    [
+     "Bash",
+     "python3 decode_l11.py cap12.pcap",
+     "0 frames at layer 11"
+    ],
+    [
+     "Read",
+     "pcap/cap12.txt",
+     "Read 1,024 lines"
+    ]
+   ],
+   "thoughts": [
+    "Still 7 layers. Capturing again.",
+    "Packet 40,113 looks emotional."
+   ]
+  },
+  {
+   "name": "fable-4",
+   "verb": "Subnetting",
+   "tok0": 52.1,
+   "tok_rate": 0.58,
+   "pace": [
+    3.5,
+    6.5
+   ],
+   "tools": [
+    [
+     "Write",
+     "drafts/iso-7498-11.md",
+     "Wrote 181 lines"
+    ],
+    [
+     "Bash",
+     "git commit -am \"L11 draft\"",
+     "1 file changed"
+    ],
+    [
+     "Edit",
+     "drafts/iso-7498-11.md",
+     "Updated 14 lines"
+    ],
+    [
+     "Bash",
+     "vale drafts/",
+     "0 errors"
+    ],
+    [
+     "Write",
+     "drafts/l11-diagram.svg",
+     "Wrote 64 lines"
+    ]
+   ],
+   "thoughts": [
+    "Drafting the ISO amendment.",
+    "Committee review needs 3 more agents."
+   ]
+  },
+  {
+   "name": "fable-5",
+   "verb": "Handshaking",
+   "tok0": 66.8,
+   "tok_rate": 0.63,
+   "pace": [
+    2.5,
+    5.5
+   ],
+   "tools": [
+    [
+     "Bash",
+     "pytest tests/test_layers.py -q",
+     "976 passed"
+    ],
+    [
+     "Bash",
+     "npm test -- osi",
+     "48 passed"
+    ],
+    [
+     "Bash",
+     "pytest -k layer11 -q",
+     "1 FAIL: layer 11 not found"
+    ],
+    [
+     "Bash",
+     "pytest tests/test_layers.py -q",
+     "977 passed"
+    ],
+    [
+     "Bash",
+     "npx tsc --noEmit",
+     "0 errors"
+    ]
+   ],
+   "thoughts": [
+    "Test for layer 11 written before layer 11.",
+    "All green except reality."
+   ]
+  }
+ ],
+ "script": [
+  [
+   "prompt",
+   0,
+   "find the 11th osi layer. use every agent",
+   [
+    [
+     0,
+     "say",
+     "Dispatching 4 fable agents.",
+     1.2
+    ],
+    [
+     0,
+     "spawn",
+     [
+      "fable-2: dig through every RFC",
+      "fable-3: sniff packets",
+      "fable-4: draft the standard",
+      "fable-5: write the tests",
+      "explore-01: map layers 1-7",
+      "explore-02: map layers 8-10"
+     ],
+     2.0
+    ],
+    [
+     1,
+     "say",
+     "Reading every RFC ever written.",
+     3.5
+    ],
+    [
+     2,
+     "say",
+     "Capturing packets until one is layer 11.",
+     3.8
+    ],
+    [
+     3,
+     "say",
+     "Drafting ISO 7498-11.",
+     4.0
+    ],
+    [
+     4,
+     "say",
+     "Writing tests for a layer that doesn't exist.",
+     4.2
+    ]
+   ]
+  ],
+  [
+   "work",
+   30
+  ],
+  [
+   "prompt",
+   2,
+   "@fable-3 capture 500 more times",
+   [
+    [
+     2,
+     "spawn",
+     [
+      "sniffer-01: eth0",
+      "sniffer-02: wlan0",
+      "sniffer-03: loopback",
+      "sniffer-04: the printer",
+      "sniffer-05: bluetooth",
+      "sniffer-06: the fridge",
+      "sniffer-07: usb-c hub",
+      "sniffer-08: the smart bulb",
+      "sniffer-09: airpods",
+      "sniffer-10: the microwave"
+     ],
+     1.5
+    ]
+   ]
+  ],
+  [
+   "work",
+   32
+  ],
+  [
+   "prompt",
+   1,
+   "@fable-2 check the pigeon rfc again",
+   [
+    [
+     1,
+     "spawn",
+     [
+      "rfc-01: RFC 1149",
+      "rfc-02: RFC 2549",
+      "rfc-03: RFC 6214",
+      "rfc-04: every April 1st RFC",
+      "rfc-05: RFC 2324 (coffee)",
+      "rfc-06: RFC 7168 (tea)"
+     ],
+     1.4
+    ]
+   ]
+  ],
+  [
+   "work",
+   30
+  ],
+  [
+   "prompt",
+   0,
+   "layer 8 is the user. 9 politics. 10 money. keep going",
+   [
+    [
+     0,
+     "say",
+     "Confirmed L8 user, L9 politics, L10 money.",
+     1.4
+    ],
+    [
+     0,
+     "spawn",
+     [
+      "meta-01: interview the user",
+      "meta-02: read the budget",
+      "meta-03: attend the meeting",
+      "meta-04: watch fable-1",
+      "meta-05: watch meta-04",
+      "meta-06: write the minutes"
+     ],
+     2.6
+    ]
+   ]
+  ],
+  [
+   "work",
+   34
+  ],
+  [
+   "prompt",
+   4,
+   "@fable-5 make the layer 11 test pass",
+   [
+    [
+     4,
+     "spawn",
+     [
+      "test-01: mock layer 11",
+      "test-02: mock the mock",
+      "test-03: delete the assert",
+      "test-04: rerun until green",
+      "test-05: blame flaky network"
+     ],
+     1.2
+    ]
+   ]
+  ],
+  [
+   "work",
+   30
+  ],
+  [
+   "prompt",
+   3,
+   "@fable-4 who is layer 11",
+   [
+    [
+     3,
+     "spawn",
+     [
+      "iso-01: committee chair",
+      "iso-02: committee vice chair",
+      "iso-03: dissenting opinion",
+      "iso-04: second dissent",
+      "iso-05: tie-breaker",
+      "iso-06: minutes"
+     ],
+     0.8
+    ],
+    [
+     3,
+     "say",
+     "Every packet passes through the agents first.",
+     5.0
+    ]
+   ]
+  ],
+  [
+   "work",
+   22
+  ],
+  [
+   "prompt",
+   0,
+   "ship it",
+   [
+    [
+     0,
+     "say",
+     "Merging 5 branches, 39 subagent reports.",
+     1.0
+    ]
+   ]
+  ],
+  [
+   "wait",
+   2
+  ],
+  [
+   "done",
+   2,
+   "✓ 0 frames at layer 11 (2.4M captured)"
+  ],
+  [
+   "done",
+   1,
+   "✓ merged notes/rfc-dig.md"
+  ],
+  [
+   "done",
+   4,
+   "✓ 978 passed"
+  ],
+  [
+   "done",
+   3,
+   "✓ ISO 7498-11 draft merged"
+  ],
+  [
+   "done",
+   0,
+   "OSI layers, final:",
+   "  L8   user",
+   "  L9   politics",
+   "  L10  money",
+   "  L11  5 fable agents",
+   "✓ Layer 11 confirmed: it's us."
+  ]
+ ],
+ "keys_pitch": 0.85
+}

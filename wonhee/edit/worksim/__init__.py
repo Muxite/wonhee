@@ -11,7 +11,8 @@ SCENES = {"drawio": "wonhee.edit.worksim.drawio", "agents": "wonhee.edit.worksim
           "profiler": "wonhee.edit.worksim.profiler",
           "bench": "wonhee.edit.worksim.bench",
           "contentbrowser": "wonhee.edit.worksim.contentbrowser",
-          "rustide": "wonhee.edit.worksim.rustide"}
+          "rustide": "wonhee.edit.worksim.rustide",
+          "tmux": "wonhee.edit.worksim.tmux"}
 
 
 def scene(spec: dict):

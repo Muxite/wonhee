@@ -38,6 +38,26 @@ rust / texture captions and lastdayclaudemax are the same idea. Golden file and 
 > Muk, 2026-12-06: "how to handle zooming and panning so it looks just like a real editor takes work. all tasks for
 > this POV thing have failed to live up to the original ER diagram that i published."
 
+## Round-2 rules (Muk, 2026-12-06 16:43; apply to every active codesweat task)
+
+> "maintain the same lower video as the super successful ER diagram code sweat video. follow the same audio
+> methodology … you may make the pitch lower. keep it loud. clicks and keystrokes match the video. mouse and movement
+> is not always required … you gotta think of what software we are simulating and pretending to use … try to avoid
+> looking super confused, try to follow the idea of the ERD one, copy something real in a real format. the ERD one is
+> near indistinguishable from a real diagram drawer program."
+
+1. **Name the real software first** and copy it in its real format: its layout, glyphs, colours, chrome and the
+   way it reacts. The ER reel is near indistinguishable from draw.io; that is the bar. No invented hybrids, no
+   "dashboard of everything" that reads as confused. Skill: `.claude/skills/codesweat/SKILL.md`.
+2. **Inputs and camera follow the app.** Mouse only if the real app is used with a mouse; pan/zoom only if the real
+   app has a canvas or zoom feature (M1, M2). Otherwise a fixed full-screen app, sized to read on a phone.
+3. **Same lower video as G1** and **G1's audio method** (`wonhee worksim reel` does both; keys pitch via spec
+   `keys_pitch`; mastered about -10 LUFS, peak under -1 dB).
+4. Agents / Claude subjects: Claude Code in tmux (`tmux` scene; real reference: the lastdayclaudemax screen clips in
+   `data/plane/lastday/` and the larp dashboard `data/lastday-project/larp/rec1.jsonl`; Muk's reference shots in
+   `data/refs/codesweat/`). Muk: "I don't think any of these examples are the best. you gotta make your own good
+   looking super busy high speed agent control plane mock".
+
 ## 0. The idea: the caption's subject picks the tool (read this first)
 
 > Muk, 2026-12-06: "the top video … is a human-like indistinguishable from a human building a UML diagram recording.
@@ -61,7 +81,7 @@ production: `Scene: <tool> — <what the person is visibly doing> — <what the 
 |---|---|---|---|
 | database / ER design | draw.io, **Chen** notation (`drawio`, `chen_c.json`) | drops entities, types attributes, wires diamonds | absurd sprawl for 5 users |
 | class / software design, UML | draw.io UML (`drawio`, `uml.json`) | adds classes, fields, inheritance arrows | a cathedral of classes |
-| running several Claude subscriptions / agents | agent orchestration dashboard (`agents`, `agents_osi.json`) | types prompts to 3 agents, approves tool calls, scrolls a flood of subagent messages | dozens of subagents, every usage meter at 100% |
+| running several Claude agents / subscriptions | **Claude Code in one tmux window** (`tmux`, `tmux_osi.json`), as in lastdayclaudemax; not a web dashboard | types prompts into the lead pane, @-mentions agents, tool calls and background subagents stream in every pane; no camera, no mouse | dozens of subagents, the cost in the header, `5/5 done` |
 | maths, proofs, numerics | MATLAB-like IDE: editor + command window + figure (scene to build) | types code, runs it, plots, tweaks a constant | a wall of plots for a trivial result |
 | benchmarks, perf | terminal + benchmark dashboard (`bench`, `bench_electron.json`) | types the bench command, watches rows land and a wall of run-cells fill, spots a -0.3% scare, flips a flag in the diff, re-runs | 2,000 runs of ±0.0%, `no performance gain detected ✓` |
 | memory leak, profiling | DevTools-style memory profiler (`profiler`, `profiler_leak.json`) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
@@ -80,13 +100,13 @@ The picture must sell **"a real person is doing real, hard work right now"**. Th
 | # | Must-have | Why | How the ER reel does it |
 |---|---|---|---|
 | M0 | **The tool fits the caption** (§0): a viewer would believe it is a real recording of exactly the captioned work | the joke is the relationship between caption and screen; UML under a "3 Claude subscriptions" caption makes no sense | Chen ER diagram under a database caption |
-| M1 | **Operated software, not motion graphics.** A cursor moves, clicks, drags; text is typed letter by letter into a real-looking app | bars filling and boxes appearing on their own read as an animation, not as work | `wonhee worksim`: scripted cursor with overshoot-and-correct, press squish, drag ghost, double-click to edit, typed text with caret |
-| M2 | **A camera that behaves like a person in an editor**: pans to where the next thing goes, zooms in to type, zooms out to wire, ends on a big zoom-out of the whole sprawl | a fixed canvas looks like a render; real people pan and zoom constantly | `camera: "auto"`, eased log-space zoom, `focus()` per action, the grid scales and moves with the camera, zoom % in the toolbar updates |
+| M1 | **Operated software, not motion graphics.** Text is typed letter by letter into a real-looking app; a cursor moves, clicks, drags *if the real app is mouse-driven* (a terminal is keyboard only) | bars filling and boxes appearing on their own read as an animation, not as work | `wonhee worksim`: scripted cursor with overshoot-and-correct, press squish, drag ghost, double-click to edit, typed text with caret |
+| M2 | **A camera only where the real app has one.** In a canvas editor (draw.io, Figma, a map) the person pans and zooms: to where the next thing goes, in to type, out to wire, a big zoom-out at the end. In a terminal, IDE, DevTools, dashboard or file browser there is no camera: the full app stays on screen, laid out and sized to be legible at 1080 px, and the reveal is the app's own (a scrolled wall, a thumbnail slider, a final summary) | Muk, 2026-12-06: "the reason we zoom and pan in ER is because it's a draw.io-like diagram editor. you don't need to zoom and pan around an agent dashboard (unless you introduce a feature that requires it)" | `camera: "auto"`, eased log-space zoom, `focus()` per action, the grid scales and moves with the camera, zoom % in the toolbar updates |
 | M3 | **Real app chrome**: menu bar, file name, "Unsaved changes" → "All changes saved" on Ctrl+S, shape palette, search box, shortcut pills (Enter, Tab, Ctrl+S) | chrome is what makes the brain say "draw.io", not "video" | painted over the canvas every frame, so shapes run off the edges and clip like the real app |
 | M4 | **Dense but plausible content**: realistic names and fields, a coherent layout (every table next to what it links to), built non-linearly (tables and links interleaved, starting from a few existing tables) | Muk: "make the ids somewhat realistic but the application genuinely absurd in scope"; "reorg the erd to be more coherent"; "mix in drawing tables and drawing relations" | `pre` tables at t=0; `order` interleaves drop/fill/edge domain by domain; `gen_chen_coherent.py` lays out on a grid |
 | M5 | **Speed hides imperfections**: build sped ~24-31x, the reveal near real time | sped-up work reads as intense; jitter disappears | sim ~330 s → 14 s; `--tail 1.8` gives the zoom-out 1.8 s of video |
-| M6 | **Face below, sped up, looking like intensive work** | "speed up my webcam a lot and make it look like I'm doing intensive work" | lastday webcam take at 4.45x, cropped to hide the sweater logo |
-| M7 | **Loud keyboard, synced, throughout**: Muk's real typing, cut into hits and locked to each keystroke and click, plus a continuous typing bed | "add loud ass audio in line with clicks and keyboard usage"; "make it louder and increase the keyboard sounds throughout it" | `--keys` (cuts hits from `typing_raw.wav`), bed `lastday_v3_typing.wav` from 4 s at -5 dB, mastered to about -9 LUFS / -1 dBTP |
+| M6 | **Face below: the same lower video as G1** (same take, crop and speed, never a different clip), looking like intensive work | "speed up my webcam a lot and make it look like I'm doing intensive work" | lastday webcam take at 4.45x, cropped to hide the sweater logo |
+| M7 | **Loud keyboard, synced, throughout, G1's method**: Muk's real typing, cut into hits and locked to each keystroke and click, plus a continuous typing bed; the hits may be pitched lower (spec `keys_pitch`, e.g. 0.85); about -10 LUFS | "add loud ass audio in line with clicks and keyboard usage"; "make it louder and increase the keyboard sounds throughout it" | `--keys` (cuts hits from `typing_raw.wav`), bed `lastday_v3_typing.wav` from 4 s at -5 dB, mastered to about -9 LUFS / -1 dBTP |
 | M8 | **Caption native, in a band between diagram and face**, premise readable by ~2 s | caption on top covered the content; "we should put the caption in the middle" | clean file has no text; Muk types it in IG (Classic, white, pinched ~80%) in the black band |
 | M9 | **Legible complexity in a human order**: one focus area readable on a phone at any moment; steps in the order a person would do them (look, type, run, check, fix), with pauses and corrections; the whole ends far too big for the silly goal | Muk, 2026-12-06: "a certain level of legible speed up complexity in a human order" | camera zooms to the cell being typed, then pulls out to wire it; tables drawn next to the one they link to; a run is typed, waited on, read, then tweaked |
 

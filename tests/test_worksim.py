@@ -114,3 +114,17 @@ def test_rustide_scene_still_and_keys(tmp_path):
     rustide.still(sp, 0.98, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)
+
+
+def test_tmux_scene_is_keyboard_only_and_ends_done(tmp_path):
+    from wonhee.edit.worksim import scene, tmux
+    sp = json.loads((EX / "tmux_osi.json").read_text())
+    assert scene(sp) is tmux
+    tl = tmux.timeline(sp)
+    assert len(tl.agents) == 5 and not tl.press                  # 5 agents, no mouse
+    assert sum(tl.subs(i, tl.total) for i in range(5)) >= 24       # dozens of subagents
+    assert all(tl.total - 7 >= a["done"] - 1e-6 for a in tl.agents)  # every pane done before the hold
+    png = tmp_path / "t.png"
+    tmux.still(sp, 0.5, str(png))
+    assert png.stat().st_size > 10_000
+    assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)
