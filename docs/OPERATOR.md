@@ -44,8 +44,15 @@ you read first and update before you stop. One Paperclip task is one conversatio
 - **Use Wonhee's tools first** (`uv run wonhee node list`, `docs/TOOLS.md`). A project's own scripts are fine
   for that project; promote anything reused (AGENTS.md › Shared work).
 - **Team hand-off** (tasks from `wonhee-lead`): when the deliverable is ready, assign the task to `wonhee-lead`
-  with status `in_review` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`);
-  it routes review. A task Muk assigned you directly goes back to Muk as before.
+  with status `todo` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`;
+  Paperclip refuses `in_review` for an agent); it routes review. A task Muk assigned you directly goes back to
+  Muk as `in_review`, as before.
+- **Your run ends at your final answer; Paperclip kills anything still running 5 s later.** Background commands
+  are off. Run renders and tests in the foreground (Bash timeout up to 60 min), the tests you touched first. Never
+  end a run with "the suite is running, I'll hand off when it reports": the process dies with the run.
+- **Code fixes are yours, not Muk's.** A tool fix with its tests passing goes onto `main` yourself (rebase,
+  fast-forward) and gets pushed; never hand Muk a "merge as is or fix first" choice. If `main` already has failing
+  tests that are not yours, say which in one line and open a task for them to `wonhee-lead`; don't hold your fix.
 - **Your worktree**: each task runs in its own git worktree; `data/` is the shared main-checkout data, so work
   only in your deliverable's `data/projects/<date>-<slug>/`.
 - **Deliver** in the task comment: what you made (one or two lines), the preview, the download,
