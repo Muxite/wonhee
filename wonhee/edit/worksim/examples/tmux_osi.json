@@ -10,7 +10,7 @@
  "start_min": 31,
  "clock_x": 3.0,
  "cost0": 1028.0,
- "lead_frac": 0.2,
+ "lead_frac": 0.26,
  "agents": [
   {
    "name": "orchestrator",
@@ -700,5 +700,6 @@
   ]
  ],
  "keys_pitch": 0.85,
- "cost_bursts": true
+ "cost_bursts": true,
+ "cost_pos": "status"
 }
