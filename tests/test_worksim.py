@@ -84,3 +84,18 @@ def test_bench_scene_still_keys_and_arc(tmp_path):
     bench.still(sp, 0.98, str(png))
     assert png.stat().st_size > 10_000
     assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)
+
+
+def test_contentbrowser_scene_still_and_keys(tmp_path):
+    from wonhee.edit.worksim import contentbrowser, scene
+    sp = json.loads((EX / "texture_dupes.json").read_text())
+    assert scene(sp) is contentbrowser
+    tl = contentbrowser.timeline(sp)
+    assert tl.n == sp["final_n"] and len(tl.types) >= 4         # operated: copies renamed by typing
+    assert tl.met_t is not None and tl.met_t < tl.total - 7     # crosses the AAA line before the zoom-out
+    assert round(tl.gb(tl.total), 1) == sp["final_gb"]
+    assert contentbrowser.capacity(contentbrowser.S_MIN) >= sp["final_n"]
+    png = tmp_path / "c.png"
+    contentbrowser.still(sp, 0.5, str(png))
+    assert png.stat().st_size > 10_000
+    assert "events" in keys.render_keys(sp, str(tmp_path / "k.wav"), secs=1.0)

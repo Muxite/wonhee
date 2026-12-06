@@ -25,7 +25,7 @@ rust / texture captions and lastdayclaudemax are the same idea. Golden file and 
 (one group folder, no deeper); Paperclip tasks titled `[codesweat-<slug>] reel: …` with the `codesweat` label.
 
 **Toolkit.**
-- `wonhee worksim` scenes (`drawio` for ER/UML diagrams, `agents` for agent orchestration, `profiler` for memory leaks, `bench` for terminal + benchmark dashboards; new scenes per §3) and
+- `wonhee worksim` scenes (`drawio` for ER/UML diagrams, `agents` for agent orchestration, `profiler` for memory leaks, `bench` for terminal + benchmark dashboards, `contentbrowser` for asset dupes; new scenes per §3) and
   `wonhee worksim reel` for the stack.
 - lastdayclaudemax tools, for terminal subjects (benchmarks, cargo, profilers in a TUI): write a small fake script that
   prints the run into a tmux session, record it with `data/lastday-project/cuts/larp_rec.py <sec> <fps> out.jsonl`
@@ -66,7 +66,7 @@ production: `Scene: <tool> — <what the person is visibly doing> — <what the 
 | benchmarks, perf | terminal + benchmark dashboard (`bench`, `bench_electron.json`) | types the bench command, watches rows land and a wall of run-cells fill, spots a -0.3% scare, flips a flag in the diff, re-runs | 2,000 runs of ±0.0%, `no performance gain detected ✓` |
 | memory leak, profiling | DevTools-style memory profiler (`profiler`, `profiler_leak.json`) | records, drills into allocations, takes snapshots | the leak is 4 bytes |
 | Rust / systems tuning | IDE + terminal (`cargo bench`, flamegraph) (scene to build) | edits code, runs, opens the flamegraph | hours of tuning, 0.3% gain |
-| game asset dupes | game-engine content browser (scene to build) | searches, opens, compares near-identical textures | 400 copies of one texture |
+| game asset dupes | game-engine content browser (`contentbrowser`, `texture_dupes.json`) | searches, opens, compares near-identical textures | 400 copies of one texture |
 
 Not in the table? Ask "what app would be on Muk's screen if he really did this?" and write that as the Scene line.
 If no worksim scene draws it yet, **build the scene** (a module in `wonhee/edit/worksim/`, registered in `SCENES`,
