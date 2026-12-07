@@ -12,14 +12,20 @@ from pathlib import Path
 
 FACE = "data/plane/lastday/WIN_20261107_23_35_47_Pro.mp4"
 BED = "data/lastday-project/out/lastday_v3_typing.wav"
+# G1 used (405, 0, 1150, 800): about 1.35x on his face, centred right, so in a reel the like/share/repost rail
+# (x > 920 below y ~760) sat on it. Muk, 2026-12-07: "why they kept my face so zoomed in and didn't mirror it so that
+# I'm not blocked by the like share repost buttons". Same take and speed as G1; a wider crop (about 20% less zoom),
+# mirrored, puts his face at ~40% of the width, clear of the rail. h=960 stops above the sweater crest and its text,
+# which would read backwards once mirrored.
+FACE_CROP = (194, 0, 1394, 960)
 
 
 def stack(top: str, out: str, keys: str | None = None, secs: float = 14.0, top_h: int = 1000, band_h: int = 176,
-          face: str = FACE, face_in: float = 0.3, face_speed: float = 4.45, face_crop=(405, 0, 1150, 800),
+          face: str = FACE, face_in: float = 0.3, face_speed: float = 4.45, face_crop=FACE_CROP,
           bed: str | None = BED, bed_in: float = 4.0, keys_db: float = -10, bed_db: float = -5,
-          lufs: float = -3.5, caption: str | None = None, face_flip: bool = False) -> str:
-    """face_crop is (x, y, w, h) as in G1's timeline.json, not (x1, y1, x2, y2).
-    face_flip: mirror the face so it sits left of Instagram's like/share column (Muk, AUT-77 v6).
+          lufs: float = -3.5, caption: str | None = None, face_flip: bool = True) -> str:
+    """face_crop is (x, y, w, h) in the source frame (before the mirror), not (x1, y1, x2, y2).
+    face_flip: mirror the face so it sits left of Instagram's like/share column. On by default (see FACE_CROP).
     caption: burn a preliminary caption into the band (the preview variant); None = blank (Muk types it in IG)."""
     face_h = 1920 - top_h - band_h
     cw, ch = face_crop[2], face_crop[3]

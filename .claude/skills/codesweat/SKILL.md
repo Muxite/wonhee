@@ -58,12 +58,14 @@ Spec in `wonhee/edit/worksim/examples/`. A still test in `tests/test_worksim.py`
 ## 5. Render the reel (G1's lower video and audio, unchanged)
 
 `uv run wonhee worksim reel spec.json data/projects/<date>-codesweat-<slug>/vN --seconds 14 --tail 1.8 --caption 'line 1\nline 2'`
-gives `blank.mp4` (post this; Muk types the caption in IG) and `preview.mp4`, with G1's face take, crop and speed,
+gives `blank.mp4` (post this; Muk types the caption in IG) and `preview.mp4`, with G1's face take and speed
+(mirrored and zoomed out by default so the face clears IG's like/share rail; don't override `face_crop`/`face_flip`),
 G1's keystroke method (real typing hits locked to every key; set `"keys_pitch": 0.85` in the spec for lower keys)
 and the typing bed, mastered loud (about -10 LUFS, peak under -1 dB). Never swap the face clip or the audio method.
 
 ## 6. Compare, tick, deliver
 
+- Check Muk's face on the sheet: left of centre, nothing of it under the right rail (x > 920).
 - `scripts/compare_sheet.sh data/golden/G1-er-diagram/clean.mp4 vN/preview.mp4 vN/vs-G1.png`.
 - In `STATUS.md`, tick M0-M9 with one line each (M2 says "no camera: <app> has none" where that applies).
 - `scripts/drive_safe.py push <dir> codesweat/<slug>/outputs/vN`.
