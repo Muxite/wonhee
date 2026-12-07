@@ -293,3 +293,14 @@ def test_worksim_fx_target_routing(tmp_path, monkeypatch):
     import pytest
     with pytest.raises(ValueError):
         run({"target": "nope"})
+
+
+def test_topfx_localized_schedule():
+    """AUT-178: localized bursts carry a rect (fractions, inside the frame), start at `first`; rects differ per rect_seed."""
+    from wonhee.edit.worksim.topfx import schedule
+    sp = {"irregular": True, "localized": True}
+    a = schedule(sp, 14.0)
+    assert a == schedule(sp, 14.0) and a[0]["start"] == 2.0
+    assert all(0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1 for x0, y0, x1, y1 in (b["rect"] for b in a))
+    b = schedule(sp, 14.0, rect_seed=1)
+    assert [x["start"] for x in a] == [x["start"] for x in b] and [x["rect"] for x in a] != [x["rect"] for x in b]

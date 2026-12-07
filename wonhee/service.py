@@ -1802,7 +1802,7 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
             fkw = {k: kw[k] for k in ("face", "face_flip", "face_crop") if k in kw}
             raw, fxd = str(d / "face_raw.mp4"), str(d / "face_fx.mp4")
             face_strip(raw, seconds, **fkw)
-            fx_face = {**fx, "seed": fx.get("seed", topfx.DEFAULTS["seed"]) + 1}
+            fx_face = {**fx, "seed": fx.get("seed", topfx.DEFAULTS["seed"]) + 1, "rect_seed": 1}
             msg += "\n" + topfx.apply(raw, fxd, fx_face)
             kw.update(face=fxd, face_in=0.0, face_speed=1.0, face_crop=(0, 0, 1080, 744), face_flip=False)
         msg += "\n" + stack(top, str(d / "blank.mp4"), **kw)
