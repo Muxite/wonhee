@@ -1,6 +1,6 @@
 # Art effect index
 
-Total: 202 effects.
+Total: 203 effects.
 
 Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art.catalog --out docs/art/INDEX.md`
 
@@ -13,7 +13,7 @@ Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art
 | data | 6 |
 | dither | 4 |
 | dots | 17 |
-| feature | 18 |
+| feature | 19 |
 | grade | 36 |
 | graph | 28 |
 | layers | 2 |
@@ -116,6 +116,7 @@ Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art
 
 | Effect name | Tags | Description | Params | Inputs |
 | --- | --- | --- | --- | --- |
+| cyberpsycho | source, glitch, cyberpunk, cyberpsycho, hud, bloom, chromatic | Cyberpsycho overload on a source image: sharpened, warped, colour-banded (crimson, cyan, toxic green, purple, | aberration=0.01 — RGB channel split as a fraction of width, strongest at silhouettes; tear=0.06 — max horizontal tear shift as a fraction of width (0 = none); also sets the corrupted-block count; bloom=0.9 — extreme highlight bloom strength (0 = none); colour=0.7 — 0..1 strength of the crimson / cyan / toxic green / purple colour bands; desat=0.22 — fraction of colour bands that are desaturated frames; hud=0.6 — 0..1 HUD corruption amount (0 = none); warp=0.7 — spatial distortion: stretched, bulged and duplicated patches (0 = none); sharp=0.8 — hyperprocessed clarity: unsharp mask before the damage (0 = none); tunnel=0.0 — peripheral tunnel vision (0 = off; it adds a focal point, so it is opt-in); grain=0.4 — sensor noise amount; crop='feature' — how a source of another aspect is cropped: feature (by detail) \| center; zoom=0.0 — 0 = auto; 0.3-0.9 forces a crop of that fraction of the frame-fitting window, centred on the densest region (use on screenshots with empty margins); local=0.8 — 0..1 local-contrast equalisation of the source tone (spreads detail over the whole frame); hue_from_source=False — re-key the palette to the source's dominant hue (keeps role lightnesses) | none |
 | feature-blueprint-notes | source, blueprint, technical, edges, annotation, all-over | Technical drawing of the source: a drafting grid, the image's multi-scale | grid=30 — minor grid pitch px at 1500 wide; boxes=46 — max annotation boxes; edge=0.55 — edge threshold 0..1 (lower = more lines); crop='feature' — how a source of another aspect is cropped: feature (by detail) \| center; zoom=0.0 — 0 = auto; 0.3-0.9 forces a crop of that fraction of the frame-fitting window, centred on the densest region (use on screenshots with empty margins); local=0.8 — 0..1 local-contrast equalisation of the source tone (spreads detail over the whole frame); hue_from_source=False — re-key the palette to the source's dominant hue (keeps role lightnesses) | none |
 | feature-circuit-traces | source, circuit, pcb, contours, all-over, technical | Photo-to-circuit: tone contours of the source are simplified, snapped to | levels=9 — number of tone levels traced; grid=12 — route grid pitch (px at 1500 wide); min_len=14 — shortest trace kept (points); pads=0.5 — 0..1 pad / via density; crop='feature' — how a source of another aspect is cropped: feature (by detail) \| center; zoom=0.0 — 0 = auto; 0.3-0.9 forces a crop of that fraction of the frame-fitting window, centred on the densest region (use on screenshots with empty margins); local=0.8 — 0..1 local-contrast equalisation of the source tone (spreads detail over the whole frame); hue_from_source=False — re-key the palette to the source's dominant hue (keeps role lightnesses) | none |
 | feature-contour-relief | source, contours, topographic, all-over, luminance | Topographic map of the image: luminance is the height. Banded fill, | levels=16 — number of contour levels; index=4 — every Nth line is an index line (accent); shade=0.5 — 0..1 hillshade relief strength; smooth=3.5 — tone smoothing (px at 1500 wide); crop='feature' — how a source of another aspect is cropped: feature (by detail) \| center; zoom=0.0 — 0 = auto; 0.3-0.9 forces a crop of that fraction of the frame-fitting window, centred on the densest region (use on screenshots with empty margins); local=0.8 — 0..1 local-contrast equalisation of the source tone (spreads detail over the whole frame); hue_from_source=False — re-key the palette to the source's dominant hue (keeps role lightnesses) | none |
