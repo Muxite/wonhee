@@ -1693,6 +1693,70 @@ def history(conn, settings, action: str, grep: str | None = None, limit: int = 4
     raise ValueError(f"unknown history action {action!r} (show, mine, distill)")
 
 
+RECOLOR_EXAMPLE = {
+    "clips": ["footage/take.mp4"], "clip_start": 0.0,
+    "title": "Recolor", "subtitle": "Steal a palette from anything you stare at.",
+    "palettes": [{"ref": "refs/flamegraph.png", "name": "Thermal throttle", "status": "k-means, k=5 · OKLab"},
+                 {"ref": "refs/tmux.png", "name": "Phosphor tmux"},
+                 {"colors": ["#1b1030", "#5b2a86", "#e0457b", "#ffb86b", "#fff3e0"], "name": "Hex list"}],
+    "beat": 2.8, "pull": 1.1, "preroll": 0.35, "theme": "light", "loop": True, "sfx": True,
+}
+
+
+def recolor(action: str, src: str | None = None, out: str | None = None, *, ref: str | None = None,
+            colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
+            keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None,
+            seed: int = 0) -> tuple[bool, str]:
+    """Palette recolor (engine wonhee/edit/recolor.py, usage docs/production/recolor.md).
+    `palette` src=picture: the k colours (hex, dark to light) as JSON. `image` / `video`: regrade src into the
+    palette of `ref` (or the hex `colors`) and write `out` (video: one ffmpeg lut3d pass, audio copied; `cube` also
+    keeps the .cube). `reel` src=spec.json: the palette-pull demo reel to `out` (default out/reel.mp4 beside the
+    spec); with `at` (seconds) it writes storyboard stills into `out` (default out/stills/) instead. `example`
+    prints a starter reel spec."""
+    import json
+
+    from pydantic import ValidationError
+
+    from wonhee.edit import recolor as rc
+
+    if action == "example":
+        return True, json.dumps(RECOLOR_EXAMPLE, indent=1, ensure_ascii=False)
+    if not src or not Path(src).expanduser().exists():
+        return False, f"{action}: give an existing src (got {src!r})"
+    srcp = Path(src).expanduser()
+    if action == "palette":
+        pal = rc.extract(rc.load_rgb(srcp, 800), k, seed)
+        return True, json.dumps(pal.to_json())
+    if action in ("image", "video"):
+        if not out:
+            return False, f"{action}: give out"
+        if not (ref or colors):
+            return False, f"{action}: give ref (a picture) or colors (hex list)"
+        if ref and not Path(ref).expanduser().exists():
+            return False, f"ref not found: {ref}"
+        g = rc.Grade(strength, keep_luma, keep_chroma)
+        kw = dict(colors=colors, k=k, g=g, seed=seed)
+        r = Path(ref).expanduser() if ref else None
+        pal = (rc.recolor_image(srcp, r, out, **kw) if action == "image"
+               else rc.recolor_video(srcp, r, out, cube=cube, **kw))
+        return True, f"{out}\npalette {' '.join(pal.hex())}"
+    if action == "reel":
+        try:
+            spec = rc.ReelSpec(**json.loads(srcp.read_text(encoding="utf-8")))
+        except (ValidationError, json.JSONDecodeError) as e:
+            return False, f"bad spec: {e}"
+        try:
+            if at:
+                rep = rc.render_reel(spec, Path(out) if out else srcp.parent / "out" / "stills", base=srcp.parent,
+                                     stills=at)
+            else:
+                rep = rc.render_reel(spec, Path(out) if out else srcp.parent / "out" / "reel.mp4", base=srcp.parent)
+        except (FileNotFoundError, ValueError) as e:
+            return False, f"reel: {e}"
+        return True, json.dumps(rep, indent=1)
+    return False, f"unknown recolor action {action!r} (palette, image, video, reel, example)"
+
+
 WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk's real typing (lastday take)
 
 

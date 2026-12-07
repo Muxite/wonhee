@@ -344,6 +344,14 @@ def _cmd_picmerge(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_recolor(a, settings) -> int:
+    ok, text = service.recolor(a.action, a.src, a.out, ref=a.ref, colors=a.colors.split(",") if a.colors else None,
+                               k=a.k, strength=a.strength, keep_luma=a.keep_luma, keep_chroma=a.keep_chroma,
+                               at=[float(x) for x in a.at.split(",")] if a.at else None, cube=a.cube, seed=a.seed)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_wrapped(a, settings) -> int:
     ok, text = service.wrapped(settings, a.spec, example=a.example, video=a.video, seconds=a.seconds, out=a.out,
                                post=a.post)
@@ -522,6 +530,21 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
     s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
     s.set_defaults(fn=_cmd_picmerge)
+    s = sub.add_parser("recolor", help="pull a palette from any picture and regrade a photo/video into it; "
+                       "`reel` renders the palette-pull demo reel (docs/production/recolor.md)")
+    s.add_argument("action", choices=["palette", "image", "video", "reel", "example"])
+    s.add_argument("src", nargs="?", help="picture (palette), photo (image), clip (video) or spec.json (reel)")
+    s.add_argument("out", nargs="?", help="output file; reel: .mp4 (default out/reel.mp4 beside the spec)")
+    s.add_argument("--ref", help="picture to pull the palette from")
+    s.add_argument("--colors", metavar="#hex,#hex,...", help="fixed palette instead of --ref")
+    s.add_argument("-k", type=int, default=5, help="palette size")
+    s.add_argument("--strength", type=float, default=1.0)
+    s.add_argument("--keep-luma", type=float, default=0.45, help="0 = lightness from the palette, 1 = source's")
+    s.add_argument("--keep-chroma", type=float, default=0.25, help="share of the source's own colour kept")
+    s.add_argument("--at", metavar="S,S,...", help="reel: write stills at these seconds instead of the video")
+    s.add_argument("--cube", help="video: also keep the 33^3 .cube LUT here")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(fn=_cmd_recolor)
     s = sub.add_parser("wrapped", help="Wrapped-style story cards (any picture, any text) as PNG or a looping video")
     s.add_argument("spec", nargs="?", metavar="SPEC.json", help="one card or a list; see --example")
     s.add_argument("--example", metavar="profile|stats|songs|artist", help="print a starter spec and exit")

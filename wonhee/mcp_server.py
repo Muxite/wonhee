@@ -245,6 +245,20 @@ def larp(task: str, image: str | None = None, video: str | None = None, pick: in
 
 @mcp.tool()
 @_guard
+def recolor(action: str, src: str | None = None, out: str | None = None, ref: str | None = None,
+            colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
+            keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None, seed: int = 0) -> str:
+    """Palette recolor. action `palette` (src = picture: its k colours as JSON), `image` / `video` (regrade src into
+    the palette of `ref` or hex `colors`, write `out`), `reel` (src = spec.json: the palette-pull demo reel, 9:16;
+    with `at` = seconds it writes storyboard stills instead), `example` (a starter reel spec). Usage:
+    docs/production/recolor.md."""
+    ok, text = service.recolor(action, src, out, ref=ref, colors=colors, k=min(max(k, 2), 8), strength=strength,
+                               keep_luma=keep_luma, keep_chroma=keep_chroma, at=at, cube=cube, seed=seed)
+    return text
+
+
+@mcp.tool()
+@_guard
 def wrapped(spec: str | None = None, example: str | None = None, video: bool = False, seconds: float = 6.0,
             out: str | None = None, post: bool = False) -> str:
     """Wrapped-style 1080x1920 story cards with any picture and text. spec: path to a JSON card (or list of cards);

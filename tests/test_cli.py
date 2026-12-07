@@ -241,7 +241,7 @@ def test_mcp_server_tools_and_call(settings):
                      "larp": {"task", "image", "video", "pick", "engine", "register"},
                      "reel": {"video", "style", "title", "cta", "items", "insets", "set"}, "reel_styles": set(),
                      "slop_next": {"n", "engine"},
-                     "picmerge": {"series", "levels", "n", "seed", "max_steps", "tries", "seconds", "ramp", "out"}, "wrapped": {"spec", "example", "video", "seconds", "out", "post"}, "slop_pick": {"repo"}, "slop_render": {"dossier", "script"}}
+                     "picmerge": {"series", "levels", "n", "seed", "max_steps", "tries", "seconds", "ramp", "out"}, "wrapped": {"spec", "example", "video", "seconds", "out", "post"}, "recolor": {"action", "src", "out", "ref", "colors", "k", "strength", "keep_luma", "keep_chroma", "at", "cube", "seed"}, "slop_pick": {"repo"}, "slop_render": {"dossier", "script"}}
     expected.update({
         "creative_project_create": {"name"},
         "creative_project_brief_save": {"content", "project_id", "source"},
