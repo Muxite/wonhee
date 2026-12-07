@@ -228,6 +228,45 @@ def test_topfx_spike_raises_mix(tmp_path):
     assert diff(2) > diff(15) + 5 or diff(22) > diff(15) + 5       # spike frames (0-1s, 2-3s) vs calm (1.5s)
 
 
+def test_topfx_irregular_schedule():
+    """AUT-176: schedule is seeded, starts at `first`, gaps in range, minor and major both occur over 14 s."""
+    from wonhee.edit.worksim.topfx import IRREGULAR, schedule
+    a = schedule({"irregular": True}, 14.0)
+    assert a == schedule({"irregular": True}, 14.0)
+    assert a != schedule({"irregular": True, "seed": 12}, 14.0)
+    assert a[0]["start"] == 2.0
+    for p, n in zip(a, a[1:]):
+        assert 1.0 - 1e-2 <= n["start"] - (p["start"] + p["len"]) <= 4.0 + 1e-2
+    assert {b["kind"] for b in a} == {"minor", "major"}
+    for b in a:
+        k = IRREGULAR[b["kind"]]
+        assert k["len"][0] - 1e-3 <= b["len"] <= k["len"][1] + 1e-3 and k["mix"][0] - 1e-3 <= b["mix"] <= k["mix"][1] + 1e-3
+
+
+def test_topfx_irregular_writes_spikes_json(tmp_path):
+    """The schedule lands in spikes.json beside the output, and bursts raise the mix; periodic mode writes none."""
+    import json
+    import subprocess
+    import cv2
+    from wonhee.edit.worksim import topfx
+    src = tmp_path / "in.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x120:r=10:d=6", "-pix_fmt", "yuv420p",
+                    "-crf", "10", str(src)], check=True)
+    out = tmp_path / "o" / "out.mp4"; out.parent.mkdir()
+    base = {"start": 0.0, "ramp": 0.01, "fps": 5, "clean": 0, "mix": [0.05, 0.05]}
+    topfx.apply(str(src), str(out), {**base, "spike": {"irregular": True, "first": 2.0, "gap": [1.0, 1.5]}})
+    sched = json.loads((out.parent / "spikes.json").read_text())
+    assert sched[0]["start"] == 2.0 and sched == topfx.schedule({"irregular": True, "first": 2.0, "gap": [1.0, 1.5]}, 6.0)
+
+    def frame(p, i):
+        c = cv2.VideoCapture(str(p)); c.set(cv2.CAP_PROP_POS_FRAMES, i); return c.read()[1].astype(int)
+    d = lambda i: abs(frame(src, i) - frame(out, i)).mean()
+    assert d(21) > d(5) + 5                                  # inside the first burst vs calm at 0.5 s
+    out2 = tmp_path / "o2"; out2.mkdir()
+    topfx.apply(str(src), str(out2 / "x.mp4"), {**base, "spike": {"every": 2.0, "len": 1.0, "mix": 0.9}})
+    assert not (out2 / "spikes.json").exists()
+
+
 def test_worksim_fx_target_routing(tmp_path, monkeypatch):
     """AUT-173: target top (default) touches only the top, face only the face strip, both does both; bad value raises."""
     import json

@@ -11,7 +11,13 @@ spec: {"fx": {"effect": "cyberpsycho", "start": 3.0, "end": null, "fps": 12, "mi
 
 `target` (AUT-173) is read by service.worksim, not here: "top" (default), "face" or "both" picks which video(s) get the
 effect. `spike` (default none = the v10 look) lifts the mix to `spike.mix` for `len` seconds every `every` seconds,
-counted from `start` (a spike begins at start, start+every, ...); outside spikes the normal `mix` range applies."""
+counted from `start` (a spike begins at start, start+every, ...); outside spikes the normal `mix` range applies.
+
+Irregular spikes (AUT-176): `"spike": {"irregular": true, "first": 2.0, "gap": [1.0, 4.0], "major_chance": 0.33,
+"minor": {"len": [0.15, 0.35], "mix": [0.7, 0.8]}, "major": {"len": [0.5, 1.0], "mix": [0.9, 1.0]}, "seed": 11}`.
+The whole schedule is drawn once from `seed` (own rng, so frame noise is untouched): the first burst starts exactly at
+`first` (seconds of video time), each next one starts after a gap drawn from `gap` once the previous ends, and is major
+with probability `major_chance`. It is written to `spikes.json` beside the output. Times before `start` stay clean."""
 from __future__ import annotations
 
 import subprocess
@@ -33,6 +39,29 @@ def in_spike(t: float, start: float, spike: dict | None) -> bool:
     return (t - start) % spike["every"] < spike["len"]
 
 
+IRREGULAR = {"irregular": True, "first": 2.0, "gap": [1.0, 4.0], "major_chance": 0.33,
+             "minor": {"len": [0.15, 0.35], "mix": [0.7, 0.8]}, "major": {"len": [0.5, 1.0], "mix": [0.9, 1.0]},
+             "seed": 11}
+
+
+def schedule(spike: dict, duration: float) -> list[dict]:
+    """Draw the burst list [{start, len, mix, kind}] for a clip of `duration` s. Deterministic per spike["seed"]."""
+    sp = {**IRREGULAR, **spike}
+    rng = np.random.default_rng(sp["seed"])
+    out, t = [], float(sp["first"])
+    while t < duration:
+        kind = "major" if rng.random() < sp["major_chance"] else "minor"
+        k = sp[kind]
+        ln, mix = float(rng.uniform(*k["len"])), float(rng.uniform(*k["mix"]))
+        out.append({"start": round(t, 3), "len": round(ln, 3), "mix": round(mix, 3), "kind": kind})
+        t += ln + float(rng.uniform(*sp["gap"]))
+    return out
+
+
+def burst_at(t: float, sched: list[dict]) -> dict | None:
+    return next((b for b in sched if b["start"] <= t < b["start"] + b["len"]), None)
+
+
 def apply(top: str, out: str, fx: dict) -> str:
     from wonhee.art import compose
     c = {**DEFAULTS, **fx}
@@ -43,6 +72,13 @@ def apply(top: str, out: str, fx: dict) -> str:
                            "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "14", "-preset", "fast",
                            "-pix_fmt", "yuv420p", out], stdin=subprocess.PIPE)
     rng = np.random.default_rng(c["seed"])
+    sp = c.get("spike")
+    sched = None
+    if sp and sp.get("irregular"):
+        import json
+        from pathlib import Path
+        sched = schedule(sp, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) / fps)
+        (Path(out).parent / "spikes.json").write_text(json.dumps(sched, indent=1))
     step = max(1, round(fps / c["fps"]))
     i, held, n_fx = 0, None, 0
     while True:
@@ -55,7 +91,11 @@ def apply(top: str, out: str, fx: dict) -> str:
             if held is None or (i % step == 0):
                 k = min(1.0, (t - c["start"]) / max(c["ramp"], 1e-6))
                 m = 0.12 if rng.random() < c["clean"] else rng.uniform(*c["mix"])
-                if in_spike(t, c["start"], c.get("spike")):
+                if sched is not None:
+                    b = burst_at(t, sched)
+                    if b:
+                        m = b["mix"]
+                elif in_spike(t, c["start"], sp):
                     m = c["spike"]["mix"]   # a burst: always overloaded, never a near-clean frame
                 m *= k
                 rgb = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
