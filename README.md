@@ -50,6 +50,7 @@ the next idea.
 | **Fake a green screen** | Keys out a plain wall by detecting the backdrop colour, with a person mask that protects a white shirt. |
 | **Match your photos** | Applies or develops looks, adjusts colour, and composes posters, carousels and collages. |
 | **Fix sound and subtitles** | Transcribes, translates, denoises and balances loudness. |
+| **Recolor anything** | Pulls a palette from any picture and regrades a photo or clip into it, or renders the palette-pull reel (the ElevenLabs "Huedini" demo format): `wonhee recolor video take.mp4 out.mp4 --ref ref.png`, `wonhee recolor reel spec.json`. See [recolor](docs/production/recolor.md). |
 | **Make a backdrop** | About 200 deterministic [image effects](docs/ART.md): seeded code with palettes, so the same input gives the same picture. |
 | **Show off code** | Turns repos and history into visuals, and records terminal skits and app demos in offline containers. |
 | **Read the results** | Stores any public reel by URL with its metrics and analysis (speech, shots, on-screen text, look). See the [tools index](docs/TOOLS.md). |

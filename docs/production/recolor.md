@@ -5,6 +5,9 @@ reel**: a product-demo card where rings lift colours off a reference, drop them 
 above wipes into the new grade, beat after beat. Engine `wonhee/edit/recolor.py`, tests `tests/test_recolor.py`.
 CPU only, no model, no DB.
 
+**Name:** the format comes from ElevenLabs' **"Huedini"** palette-recolor demo (also searched as "houdini"; it has
+nothing to do with SideFX Houdini). In Wonhee it is called **recolor** (Muk, 2026-12-07: "we can keep that name").
+
 ## Where the format comes from (study, 2026-12-07)
 
 Muk sent a third-party product reel (an AI company's "recolor any image or video with a colour palette" demo, 40 s,

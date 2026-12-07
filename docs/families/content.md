@@ -21,7 +21,7 @@ golden in [GOLDEN.md](../taste/GOLDEN.md). Unsure whether he already answered so
 | Who Muk is on camera, niches, voice | `data/brief/*.md` | read before ideas or captions |
 | Footage, stills, renders | `data/projects/<date>-<slug>/`, `data/media/` | point at clips by path; never copy a clip twice |
 | Reel styles | `uv run wonhee reel styles` (legend, explainer, scrapbook, series, list, lecture) | start from a style before writing a new renderer |
-| Looks, cards, layouts | `wonhee/art/`, `wonhee/edit/`, `wonhee wrapped`, `wonhee slop`, `wonhee picmerge` | a look used twice becomes a `--set look=<preset>` or a node |
+| Looks, cards, layouts | `wonhee/art/`, `wonhee/edit/`, `wonhee wrapped`, `wonhee slop`, `wonhee picmerge`, `wonhee recolor` (palette regrade + palette-pull reel, the "Huedini" format: [recolor.md](../production/recolor.md)) | a look used twice becomes a `--set look=<preset>` or a node |
 | Nodes and chains | `uv run wonhee node list`, `docs/TOOLS.md` | prefer a node over a one-off script |
 | Drive | `scripts/drive_safe.py` | footage read-only, writes under `outputs/` only |
 | Past results | `docs/postgame/` | what worked; reuse the winners' structure |
