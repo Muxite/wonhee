@@ -52,6 +52,9 @@ def clean(path: str) -> str:
     parts = [x for x in p.split("/") if x not in ("", ".")]
     if any(x == ".." for x in parts):
         raise Refused(f"'..' not allowed: {path!r}")
+    if parts and parts[0] == "content":
+        # Paths are already rooted at content/; a leading content/ lands in content/content/ where nobody looks.
+        raise Refused(f"drop the leading 'content/' (paths are already relative to it): {path!r}")
     return "/".join(parts)
 
 
