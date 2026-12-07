@@ -6,7 +6,12 @@ frame is mixed over the clean frame, and some frames drop back to near-clean: th
 overloaded. Frames are re-rendered at `fps` (default 12) with a new seed each, and held in between (also the glitch look).
 
 spec: {"fx": {"effect": "cyberpsycho", "start": 3.0, "end": null, "fps": 12, "mix": [0.4, 0.65], "clean": 0.3,
-              "ramp": 0.4, "seed": 7, "palette": "ember", "params": {"warp": 0.3, "tear": 0.4, "hud": 0.5}}}"""
+              "ramp": 0.4, "seed": 7, "palette": "ember", "params": {"warp": 0.3, "tear": 0.4, "hud": 0.5},
+              "target": "top", "spike": {"every": 4.0, "len": 0.8, "mix": 0.85}}}
+
+`target` (AUT-173) is read by service.worksim, not here: "top" (default), "face" or "both" picks which video(s) get the
+effect. `spike` (default none = the v10 look) lifts the mix to `spike.mix` for `len` seconds every `every` seconds,
+counted from `start` (a spike begins at start, start+every, ...); outside spikes the normal `mix` range applies."""
 from __future__ import annotations
 
 import subprocess
@@ -16,6 +21,16 @@ import numpy as np
 
 DEFAULTS = {"effect": "cyberpsycho", "start": 3.0, "end": None, "fps": 12, "mix": [0.4, 0.65], "clean": 0.3,
             "ramp": 0.4, "seed": 7, "palette": "ember", "params": {"warp": 0.3, "tear": 0.4, "hud": 0.5}}
+
+
+TARGETS = ("top", "face", "both")
+
+
+def in_spike(t: float, start: float, spike: dict | None) -> bool:
+    """True while time t falls in a burst: the first `len` seconds of every `every`-second cycle from `start`."""
+    if not spike or t < start:
+        return False
+    return (t - start) % spike["every"] < spike["len"]
 
 
 def apply(top: str, out: str, fx: dict) -> str:
@@ -40,6 +55,8 @@ def apply(top: str, out: str, fx: dict) -> str:
             if held is None or (i % step == 0):
                 k = min(1.0, (t - c["start"]) / max(c["ramp"], 1e-6))
                 m = 0.12 if rng.random() < c["clean"] else rng.uniform(*c["mix"])
+                if in_spike(t, c["start"], c.get("spike")):
+                    m = c["spike"]["mix"]   # a burst: always overloaded, never a near-clean frame
                 m *= k
                 rgb = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
                 img = compose.render_effect(c["effect"], size=(W, H), seed=int(rng.integers(1 << 30)),

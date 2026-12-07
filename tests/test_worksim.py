@@ -195,3 +195,62 @@ def test_topfx_leaves_frames_before_start_and_changes_after(tmp_path):
         c = cv2.VideoCapture(str(p)); c.set(cv2.CAP_PROP_POS_FRAMES, i); return c.read()[1].astype(int)
     assert abs(frame(src, 2) - frame(out, 2)).mean() < 3        # before start: only re-encode noise
     assert abs(frame(src, 15) - frame(out, 15)).mean() > 8      # after: the effect is mixed in
+
+
+def test_topfx_spike_timing():
+    """AUT-173: a spike is the first `len` s of every `every`-s cycle counted from fx.start; none by default."""
+    from wonhee.edit.worksim.topfx import in_spike
+    sp = {"every": 4.0, "len": 0.8, "mix": 0.85}
+    assert not in_spike(3.5, 3.0, None)                 # default: no spikes, v10 look
+    assert not in_spike(2.9, 3.0, sp)                   # before start
+    assert in_spike(3.0, 3.0, sp) and in_spike(3.79, 3.0, sp)
+    assert not in_spike(3.81, 3.0, sp) and not in_spike(6.9, 3.0, sp)
+    assert in_spike(7.0, 3.0, sp) and in_spike(11.5, 3.0, sp)
+
+
+def test_topfx_spike_raises_mix(tmp_path):
+    """Inside a spike the effect is stronger than outside it (same seed, mix range pinned low)."""
+    import subprocess
+    import cv2
+    from wonhee.edit.worksim import topfx
+    src = tmp_path / "in.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x120:r=10:d=4", "-pix_fmt", "yuv420p",
+                    "-crf", "10", str(src)], check=True)
+    out = tmp_path / "out.mp4"
+    topfx.apply(str(src), str(out), {"start": 0.0, "ramp": 0.01, "fps": 5, "clean": 0, "mix": [0.2, 0.2],
+                                     "spike": {"every": 2.0, "len": 1.0, "mix": 0.9}})
+
+    def diff(i):
+        a, b = cv2.VideoCapture(str(src)), cv2.VideoCapture(str(out))
+        for c in (a, b):
+            c.set(cv2.CAP_PROP_POS_FRAMES, i)
+        return abs(a.read()[1].astype(int) - b.read()[1].astype(int)).mean()
+    assert diff(2) > diff(15) + 5 or diff(22) > diff(15) + 5       # spike frames (0-1s, 2-3s) vs calm (1.5s)
+
+
+def test_worksim_fx_target_routing(tmp_path, monkeypatch):
+    """AUT-173: target top (default) touches only the top, face only the face strip, both does both; bad value raises."""
+    import json
+    from wonhee import service
+    from wonhee.edit.worksim import keys, stack as stk, topfx
+    calls = []
+    scene = type("S", (), {"render": staticmethod(lambda sp, out, *a: (open(out, "wb").close(), "r")[1])})
+    monkeypatch.setattr("wonhee.edit.worksim.scene", lambda sp: scene)
+    monkeypatch.setattr(topfx, "apply", lambda src, out, fx: (calls.append(("fx", out.rsplit("/", 1)[1], fx.get("seed"))), "x")[1])
+    monkeypatch.setattr(keys, "render_keys", lambda *a, **k: "k")
+    monkeypatch.setattr(stk, "stack", lambda top, out, **kw: (calls.append(("stack", kw["face_flip"])), "s")[1])
+    monkeypatch.setattr(stk, "face_strip", lambda out, secs, **kw: out)
+
+    def run(fx):
+        calls.clear()
+        sp = tmp_path / "s.json"; sp.write_text(json.dumps({"fx": fx} if fx else {}))
+        service.worksim("reel", str(sp), str(tmp_path / "o"), rec=None)
+        return [c for c in calls if c[0] == "fx"]
+    assert [c[1] for c in run({"seed": 7})] == ["top.mp4"]
+    assert [c[1] for c in run({"target": "top"})] == ["top.mp4"]
+    assert run({"target": "face", "seed": 7}) == [("fx", "face_fx.mp4", 8)]
+    assert [c[1] for c in run({"target": "both"})] == ["top.mp4", "face_fx.mp4"]
+    assert run(None) == []
+    import pytest
+    with pytest.raises(ValueError):
+        run({"target": "nope"})

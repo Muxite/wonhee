@@ -85,3 +85,17 @@ def _master(keys, bed, bed_in, keys_db, bed_db, lufs, secs) -> str | None:
                        check=True)
         tmp.replace(out)
     return str(out)
+
+
+def face_strip(out: str, secs: float, top_h: int = 1000, band_h: int = 176, face: str = FACE, face_in: float = 0.3,
+               face_speed: float = 4.45, face_crop=FACE_CROP, face_flip: bool = True) -> str:
+    """Pre-render the face exactly as `stack` frames it (speed, crop, mirror, scale) as its own 1080 x face_h, 30 fps
+    clip, so an effect can run on it. Feed it back to `stack` with face_in=0, face_speed=1, face_crop=(0, 0, 1080,
+    face_h), face_flip=False: those filters are then no-ops. Near-lossless, since it is encoded twice."""
+    face_h = 1920 - top_h - band_h
+    vf = (f"setpts=PTS/{face_speed},crop={face_crop[2]}:{face_crop[3]}:{face_crop[0]}:{face_crop[1]}"
+          f"{',hflip' if face_flip else ''},scale=1080:{face_h}:force_original_aspect_ratio=increase,"
+          f"crop=1080:{face_h},setsar=1,fps=30")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(face_in), "-i", face, "-vf", vf, "-t", str(secs), "-an",
+                    "-c:v", "libx264", "-crf", "12", "-preset", "fast", "-pix_fmt", "yuv420p", out], check=True)
+    return out

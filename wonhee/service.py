@@ -1771,7 +1771,7 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
     from pathlib import Path
 
     from wonhee.config import REPO_ROOT
-    from wonhee.edit.worksim import keys, scene
+    from wonhee.edit.worksim import keys, scene, topfx
     sp = json.loads(Path(spec).expanduser().read_text())
     drawio = scene(sp)   # the spec's scene module (drawio, agents, ...)
     if action == "still":
@@ -1782,10 +1782,13 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         d = Path(out).expanduser(); d.mkdir(parents=True, exist_ok=True)
         top, wav = str(d / "top.mp4"), str(d / "keys.wav")
         msg = drawio.render(sp, top, seconds, start, tail)
-        if sp.get("fx"):   # an art effect over the top from fx.start (AUT-155); band, face and audio untouched
-            from wonhee.edit.worksim import topfx
+        fx = sp.get("fx")
+        target = (fx or {}).get("target", "top")
+        if fx and target not in topfx.TARGETS:
+            raise ValueError(f"fx.target {target!r}: use one of {topfx.TARGETS}")
+        if fx and target in ("top", "both"):   # an art effect over the top from fx.start (AUT-155)
             clean = str(d / "top_clean.mp4"); Path(top).replace(clean)
-            msg += "\n" + topfx.apply(clean, top, sp["fx"])
+            msg += "\n" + topfx.apply(clean, top, fx)
         r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
         msg += "\n" + keys.render_keys(sp, wav, seconds, start, tail, str(r) if r and r.exists() else None)
         face = str(REPO_ROOT / "data/plane/lastday/WIN_20261107_23_35_47_Pro.mp4")
@@ -1794,6 +1797,14 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
                   face_flip=bool(sp.get("face_flip", True)))
         if sp.get("face_crop"):   # override stack.FACE_CROP (x, y, w, h); default is the IG-safe mirrored framing
             kw["face_crop"] = tuple(sp["face_crop"])
+        if fx and target in ("face", "both"):   # AUT-173: same effect on the face strip, its own seed, same spike times
+            from wonhee.edit.worksim.stack import face_strip
+            fkw = {k: kw[k] for k in ("face", "face_flip", "face_crop") if k in kw}
+            raw, fxd = str(d / "face_raw.mp4"), str(d / "face_fx.mp4")
+            face_strip(raw, seconds, **fkw)
+            fx_face = {**fx, "seed": fx.get("seed", topfx.DEFAULTS["seed"]) + 1}
+            msg += "\n" + topfx.apply(raw, fxd, fx_face)
+            kw.update(face=fxd, face_in=0.0, face_speed=1.0, face_crop=(0, 0, 1080, 744), face_flip=False)
         msg += "\n" + stack(top, str(d / "blank.mp4"), **kw)
         if caption:   # a shell can't easily pass a newline: accept a literal backslash-n as the line break
             msg += "\n" + stack(top, str(d / "preview.mp4"), caption=caption.replace("\\n", "\n"), **kw)
