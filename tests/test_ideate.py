@@ -122,3 +122,26 @@ def test_too_few_ideas_fails_the_step(conn, settings, fake_llm, tiny_video, tiny
                    IdeaReply=[{"new": [idea("lonely")], "shoot_list": [plate("desk")]}])
     text, path = service.ideate(conn, settings, deps, n=12)
     assert path is None and "only 1 of 12 ideas" in text
+
+
+def test_ideas_name_their_trait_stack_and_unknown_traits_are_dropped():
+    a = idea("stacked")
+    a.update(stack=[4, 1, 3, 99, 0, 4], retention_engine="debt", empty_jobs=["closer"])
+    s = ix.IdeaSet.model_validate({"ideas": [a, idea("plain")], "shoot_list": [plate("desk")]})
+    notes = ix.clean(s, post_ids=set(), brief_ids=set())
+    assert s.ideas[0].stack == [4, 1, 3] and s.ideas[1].stack == [] and s.ideas[1].retention_engine == "neither"
+    assert sorted(n.split(":")[0] for n in notes) == ["UNKNOWN_TRAIT idea 0", "UNKNOWN_TRAIT idea 0"]
+    md = ix.report(ix.to_json(s), {}, {})
+    assert "- traits: 4 + 1 + 3 (debt); empty job: closer" in md
+    assert "- traits:" not in md.split("**1. plain**")[1]  # an idea with no stack prints no traits line
+
+
+def test_ideate_prompt_carries_the_trait_guide(conn, settings, fake_llm, tiny_video, tiny_jpg, local_calls):
+    deps = _store(conn, settings, fake_llm, tiny_video, tiny_jpg)
+    c1 = conn.execute("SELECT id FROM content_item ORDER BY id").fetchone()[0]
+    fake_llm.queue(Teardown=[teardown_reply(), teardown_reply()], IdeaReply=[{
+        "blends": [], "from_inspiration": [dict(idea("a", insp=[f"c{c1}"]), stack=[4, 1], retention_engine="debt")],
+        "from_brief": [idea("b")], "new": [], "shoot_list": [plate("desk")]}])
+    service.ideate(conn, settings, deps, n=3)
+    call = [c for c in fake_llm.calls() if c["response_format"]["json_schema"]["name"] == "IdeaReply"][0]
+    assert "TRAITS (engagement field guide)" in call["prompt"] and "Payoff debt" in call["prompt"]

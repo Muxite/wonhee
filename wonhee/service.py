@@ -1572,7 +1572,7 @@ def postgame_ingest(conn, settings, images: list[str], slug: str, posted: str, t
     snap = postgame.snapshot_from_reading(reading, slug=slug, posted=posted, taken=taken, clip_seconds=clip_seconds)
     keep = postgame.keep_reading(snap)
     out = postgame.commit(snap, write=not dry_run, force=force)
-    return f"read {len(paths)} screenshots (run {run_id}); reading kept in {keep}\n{out}"
+    return f"read {len(paths)} screenshots (run {run_id}); reading kept in {keep}\n{out}\n{postgame.TRAIT_PROMPT}"
 
 
 def postgame_schema() -> str:

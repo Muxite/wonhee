@@ -18,6 +18,8 @@ from wonhee.edit.text import Preset as TextPreset
 from wonhee.inspire.schema import Camera, Format
 
 Origin = Literal["inspiration", "own", "blend", "new"]
+Job = Literal["setup", "hook", "joke", "closer", "comment"]  # the five jobs of docs/taste/TRAITS.md
+TRAIT_COUNT = 34
 ORIGINS: tuple[str, ...] = ("blend", "inspiration", "own", "new")
 _CREF = re.compile(r"^c(\d+)$")
 
@@ -46,6 +48,9 @@ class Idea(BaseModel):
     look: LookPreset | None = None
     effort_minutes: int = Field(ge=0, le=2000)
     cost_usd: float = Field(ge=0, le=500)
+    stack: list[int] = Field(default_factory=list, description="engagement trait numbers 1-34 from TRAITS.md")
+    retention_engine: Literal["debt", "escalation", "neither"] = "neither"
+    empty_jobs: list[Job] = Field(default_factory=list, description="of the five jobs, those no trait covers")
 
 
 class IdeaSet(BaseModel):
@@ -123,6 +128,10 @@ def clean(s: IdeaSet, post_ids: set[int], brief_ids: set[str]) -> list[str]:
         for bad in set(idea.plates) - set(keep_p):
             notes.append(f"idea {i}: no plate {bad}")
         idea.inspiration, idea.brief, idea.plates = keep_c, keep_b, keep_p
+        keep_t = [t for t in dict.fromkeys(idea.stack) if 1 <= t <= TRAIT_COUNT]
+        for bad in set(idea.stack) - set(keep_t):
+            notes.append(f"UNKNOWN_TRAIT idea {i}: no trait {bad}")
+        idea.stack = keep_t
         if idea.line:
             idea.line = idea.line.strip().strip('"“”').strip() or None
     return notes
@@ -169,6 +178,9 @@ def report(data: dict, posts: dict[int, str], brief: dict[str, str], header: str
             if refs:
                 out.append("- from: " + "; ".join(refs))
             out.append(f"- how: {i['how']}")
+            if i.get("stack") or i.get("empty_jobs"):
+                out.append(f"- traits: {' + '.join(map(str, i.get('stack', []))) or '-'} ({i.get('retention_engine', 'neither')})"
+                           + (f"; empty job: {', '.join(i['empty_jobs'])}" if i.get("empty_jobs") else ""))
             if i["plates"]:
                 out.append(f"- film: {', '.join(f'P{p}' for p in i['plates'])}")
             if render:

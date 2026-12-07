@@ -365,6 +365,14 @@ def keep_reading(snap: Snapshot, snap_dir: Path | None = None) -> Path:
     return p
 
 
+TRAIT_PROMPT = """
+Next, PGA section 3 (written by a person; this tool never fills it): fill the Traits block from docs/taste/TRAITS.md.
+  - Which traits (by number) were present or absent, against the stack predicted in section 1?
+  - Outcome vs taxonomy: watch (avg watch vs clip, skip), rewatch (views per viewer), comments, shares (per like).
+  - No shares: closer (26) or contrast (12) missing. No comments: no comment engine (27-31). No rewatch: nothing unfinished.
+  - Mark every guess as a guess; unknown numbers stay blank."""
+
+
 SCHEMA_EXAMPLE = {
     "slug": "2026-11-10-last-day-claude-max", "posted": "2026-11-10", "taken": "2026-11-16 18:08", "clip_seconds": 10.0,
     "summary": {"views": 5939, "viewers": 3529, "views_instagram": 5205, "views_facebook": 734, "avg_watch_s": 6, "follows": 0},

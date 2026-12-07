@@ -156,7 +156,9 @@ def test_ingest_reads_checks_and_writes(conn, settings, fake_llm, home, shot):
     fake_llm.queue(PostgameReading=[READING])
     out = service.postgame_ingest(conn, settings, [str(shot)], "2026-11-11-weekend", "2026-11-11", "2026-11-16 18:13")
     assert "read 1 screenshots" in out and "inserted the day-5 snapshot" in out
+    assert "docs/taste/TRAITS.md" in out and "No shares: closer (26)" in out  # prompts for section 3, never writes it
     text = (pga_dir / "2026-11-11-weekend.md").read_text()
+    assert "Traits" not in text
     assert "| views | 4,439 |" in text and "skip **48.3%** (typical)" in text
     assert (snaps / "inbox" / "2026-11-11-weekend-2026-11-16.json").exists()
     assert (snaps / "2026-11-11-weekend" / "2026-11-16.json").exists()

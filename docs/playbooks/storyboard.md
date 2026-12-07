@@ -25,6 +25,25 @@ Write it in the brief as `Relationship: <old> is to <old subject> what <new> is 
 line (tool, what the person visibly does, the reveal). If the relationship is not clear from his words, ask him
 (§4). Do not guess and build.
 
+## 1b. Name the trait stack
+
+After the relationship and before the storyboard, say which engagement traits the piece uses and which job each does
+([TRAITS.md](../taste/TRAITS.md); the plane's withheld payoff is in [PLANE.md](../taste/PLANE.md)). Five lines in the brief:
+
+1. **Five jobs, one trait each:** setup, hook/retention, joke, closer, comment engine. Name each by number and name; an
+   empty job is stated, not hidden. Two traits on one job are redundant, not additive.
+2. **Debt or escalation, pick one:** withhold a known payoff (1, short, still, loops) or escalate (11, 13, ledger).
+   Withholding and escalating in one reel leaves the viewer not knowing what they are waiting for.
+3. **Roleplayable comment slot:** what will a commenter type? If the answer is "lol", open a slot (a scenario to play, a
+   list to extend, one arguable detail). Never fill it yourself in the caption.
+4. **Frame-one contrast:** the two things that should not coexist (or the owed beat) are legible at 0.0-0.5 s
+   (§5). No exposition.
+5. **Closer:** what the last beat is: human or financial (26), not a spec or a tool name. For a debt reel, the
+   refusal is the closer.
+
+Then write the predicted outcomes (watch, rewatch, comments, shares) in `STATUS.md`; they go into the PGA, section 1.
+Simple still wins: the stack is a check on the idea, not a reason to add effects.
+
 ## 2. Storyboard before you build
 
 Script → storyboard → shots, like a film. Iterate on the cheap layer.
@@ -73,6 +92,7 @@ check the hook at `00:00-00:01` first.
 
 - [ ] Muk's words verbatim; every noun and verb treated as a requirement.
 - [ ] `Relationship:` line solved by thinking about the new subject, not relabelling the old one.
+- [ ] Trait stack named (five jobs, debt or escalation, roleplayable comment slot, frame-one contrast, closer); outcomes predicted.
 - [ ] `Scene:` / script beats, plus the hook, sent to Muk and OK'd (new concepts).
 - [ ] Storyboard stills and timings before the full render.
 - [ ] Only what is on screen is built, and the sample data is sized to screen time.

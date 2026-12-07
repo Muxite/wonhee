@@ -11,7 +11,9 @@ Muk's rule: "it isnt about being the smartest agent its about being the most ali
 reviewing anything, read [docs/taste/MUK.md](../taste/MUK.md) (principle + pre-flight), the method in
 [docs/playbooks/storyboard.md](../playbooks/storyboard.md) (relationship → storyboard → build), [LEARNED.md](../taste/LEARNED.md)
 §2 and §6 (what he keeps asking for, reviewer checks), the format's playbook in [docs/playbooks/](../playbooks/) and its
-golden in [GOLDEN.md](../taste/GOLDEN.md). Unsure whether he already answered something? `uv run wonhee history show
+golden in [GOLDEN.md](../taste/GOLDEN.md). For an idea, a brief or a "why did it work" question, also read
+[TRAITS.md](../taste/TRAITS.md) (34 engagement traits, five jobs, known stacks) and, for any static or loop reel,
+[PLANE.md](../taste/PLANE.md) (the withheld payoff). Name the trait stack before building. Unsure whether he already answered something? `uv run wonhee history show
 --grep <word>` pulls up his past messages before you ask him.
 
 ## What the family shares
