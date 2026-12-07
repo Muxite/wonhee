@@ -1782,6 +1782,10 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         d = Path(out).expanduser(); d.mkdir(parents=True, exist_ok=True)
         top, wav = str(d / "top.mp4"), str(d / "keys.wav")
         msg = drawio.render(sp, top, seconds, start, tail)
+        if sp.get("fx"):   # an art effect over the top from fx.start (AUT-155); band, face and audio untouched
+            from wonhee.edit.worksim import topfx
+            clean = str(d / "top_clean.mp4"); Path(top).replace(clean)
+            msg += "\n" + topfx.apply(clean, top, sp["fx"])
         r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
         msg += "\n" + keys.render_keys(sp, wav, seconds, start, tail, str(r) if r and r.exists() else None)
         face = str(REPO_ROOT / "data/plane/lastday/WIN_20261107_23_35_47_Pro.mp4")

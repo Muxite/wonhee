@@ -178,3 +178,20 @@ def test_stack_face_crop_is_x_y_w_h(monkeypatch):
     stk.stack("top.mp4", "out.mp4", bed=None)
     fc = calls[0][calls[0].index("-filter_complex") + 1]
     assert "crop=1394:960:194:0,hflip" in fc
+
+
+def test_topfx_leaves_frames_before_start_and_changes_after(tmp_path):
+    """spec "fx" (AUT-155): the art effect only touches frames from fx.start on."""
+    import subprocess
+    import cv2
+    from wonhee.edit.worksim import topfx
+    src = tmp_path / "in.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x120:r=10:d=2", "-pix_fmt", "yuv420p",
+                    "-crf", "10", str(src)], check=True)
+    out = tmp_path / "out.mp4"
+    topfx.apply(str(src), str(out), {"start": 1.0, "fps": 5, "clean": 0})
+
+    def frame(p, i):
+        c = cv2.VideoCapture(str(p)); c.set(cv2.CAP_PROP_POS_FRAMES, i); return c.read()[1].astype(int)
+    assert abs(frame(src, 2) - frame(out, 2)).mean() < 3        # before start: only re-encode noise
+    assert abs(frame(src, 15) - frame(out, 15)).mean() > 8      # after: the effect is mixed in
