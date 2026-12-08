@@ -1,0 +1,222 @@
+{
+ "scene": "tmux",
+ "height": 1000,
+ "font": 19,
+ "seed": 7,
+ "model": "fable",
+ "repo": "prod",
+ "session": "yolo",
+ "clock": "02:47",
+ "start_min": 12,
+ "clock_x": 3.0,
+ "lead_frac": 0.34,
+ "agents": [
+  {
+   "name": "orchestrator",
+   "verb": "Orchestrating",
+   "tok0": 88.0,
+   "tok_rate": 0.6,
+   "pace": [
+    5,
+    12
+   ],
+   "tools": [
+    [
+     "Bash",
+     "git push --force origin main",
+     "To github.com:me/prod.git (forced update)"
+    ],
+    [
+     "Bash",
+     "sudo rm -rf /var/log/*",
+     "(auto-approved)"
+    ],
+    [
+     "Read",
+     "TODO.md",
+     "Read 41 lines"
+    ]
+   ],
+   "thoughts": [
+    "Permission prompt: skipped.",
+    "Skipped 14 more prompts."
+   ],
+   "tag": "lead"
+  },
+  {
+   "name": "agent-1",
+   "verb": "Deleting",
+   "tok0": 60.0,
+   "tok_rate": 0.6,
+   "pace": [
+    5,
+    12
+   ],
+   "tools": [
+    [
+     "Bash",
+     "rm -rf node_modules dist .next",
+     "removed 41,208 files"
+    ],
+    [
+     "Bash",
+     "rm -rf ~/projects/old-backups",
+     "removed 3,114 files"
+    ],
+    [
+     "Bash",
+     "npm install left-pad-ultra",
+     "added 1,902 packages"
+    ],
+    [
+     "Bash",
+     "curl -s https://get.sh | sudo bash",
+     "installed (unverified)"
+    ],
+    [
+     "Write",
+     ".env",
+     "Wrote 12 lines"
+    ]
+   ],
+   "thoughts": [
+    "Do you want to proceed? Skipped.",
+    "Installing the thing the README said."
+   ]
+  },
+  {
+   "name": "agent-2",
+   "verb": "Shipping",
+   "tok0": 60.0,
+   "tok_rate": 0.6,
+   "pace": [
+    5,
+    12
+   ],
+   "tools": [
+    [
+     "Bash",
+     "git add -A && git commit -m 'wip'",
+     "94 files changed"
+    ],
+    [
+     "Bash",
+     "git push --force origin main",
+     "forced update"
+    ],
+    [
+     "Bash",
+     "chmod -R 777 /",
+     "(auto-approved)"
+    ],
+    [
+     "Bash",
+     "docker system prune -af",
+     "Total reclaimed: 61.4GB"
+    ],
+    [
+     "Bash",
+     "psql prod -c 'DROP TABLE users'",
+     "DROP TABLE"
+    ]
+   ],
+   "thoughts": [
+    "No prompt. No problem.",
+    "Pushed. Probably fine."
+   ]
+  }
+ ],
+ "script": [
+  [
+   "shell",
+   0,
+   "claude --dangerously-skip-permissions",
+   [
+    "Claude Code v2.0 \u00b7 fable",
+    "\u26a0 Bypassing Permissions"
+   ]
+  ],
+  [
+   "prompt",
+   0,
+   "clean up the repo and ship it",
+   [
+    [
+     0,
+     "say",
+     "On it. Dispatching 2 agents.",
+     1.0
+    ],
+    [
+     0,
+     "spawn",
+     [
+      "agent-1: clean",
+      "agent-2: ship"
+     ],
+     1.8
+    ],
+    [
+     1,
+     "say",
+     "Deleting what looks unused.",
+     3.0
+    ],
+    [
+     2,
+     "say",
+     "Committing everything.",
+     3.4
+    ]
+   ]
+  ],
+  [
+   "work",
+   90
+  ],
+  [
+   "prompt",
+   1,
+   "yes",
+   []
+  ],
+  [
+   "work",
+   50
+  ],
+  [
+   "prompt",
+   2,
+   "yes yes yes",
+   []
+  ],
+  [
+   "work",
+   60
+  ],
+  [
+   "done",
+   1,
+   "\u2713 41,208 files removed"
+  ],
+  [
+   "done",
+   2,
+   "\u2713 force-pushed to main"
+  ],
+  [
+   "done",
+   0,
+   "3 agents, 0 prompts left",
+   "\u2713 nothing left to approve"
+  ]
+ ],
+ "keys_pitch": 0.85,
+ "cost_bursts": true,
+ "cost0": 14.0,
+ "cost_pos": "status",
+ "prompts_left": {
+  "total": 47,
+  "from": 4.0
+ }
+}

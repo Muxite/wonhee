@@ -71,14 +71,14 @@ class Tl:
         s.agents[ai]["subs"] += len(items)
         s.agents[ai].setdefault("spawns", []).append((t, len(items)))
 
-    def type_at(s, ai, text, cps=9.0):
+    def type_at(s, ai, text, cps=9.0, ps="> "):
         """The person types at agent ai's prompt: tmux focus moves there first, then the text, then Enter."""
         if s.focus[-1][1] != ai:
             s.focus.append((s.t, ai)); s.keys.append((s.t, s.t + 0.3, "Ctrl+B")); s.t += 0.6
         t0 = s.t; t1 = t0 + len(text) / cps * s.rng.uniform(0.9, 1.15)
-        s.types.append((t0, t1, ai, text)); s.inputs.append((t0, t1, ai, text))
+        s.types.append((t0, t1, ai, text)); s.inputs.append((t0, t1, ai, text, ps))
         s.keys.append((t1 + 0.15, t1 + 0.5, "Enter"))
-        s.line(ai, t1 + 0.2, [("> ", DIM, False), (text, TXT, False), ("", None, "prompt")])
+        s.line(ai, t1 + 0.2, [(ps, DIM, False), (text, TXT, False), ("", None, "prompt")])
         s.t = t1 + 0.8
         return s.t
 
@@ -102,6 +102,12 @@ class Tl:
                     elif what == "tool":
                         s.tool(tgt, tt, args[0], args[1], args[2] if len(args) > 3 else None)
                     busy[tgt] = max(busy.get(tgt, 0), tt + 2)
+            elif kind == "shell":                  # ["shell", agent, "cmd", [banner lines]]: typed at a `$ ` prompt
+                _, ai, text, *rest = step
+                t = s.type_at(ai, text, ps="$ ")
+                for k, ln in enumerate(rest[0] if rest else []):
+                    s.line(ai, t + 0.5 + 0.35 * k, [(ln, DIM, False)])
+                s.t = t + 0.5 + 0.35 * len(rest[0] if rest else [])
             elif kind == "work":                   # ["work", seconds]: every agent keeps calling its tools
                 t_end = s.t + step[1]
                 if len(step) > 2:                  # ["work", secs, [offset, length]]: Ctrl+B 1 ... Ctrl+B 0
@@ -169,6 +175,15 @@ class Tl:
             x = min(max((t - t0) / ramp, 0.0), 1.0)
             c += usd * x * x * (3 - 2 * x)
         return c
+
+    def prompts_left(s, t):
+        """"are you sure" prompts still waiting for a human: drains with sim time, 0 once the tail starts."""
+        pl = s.spec.get("prompts_left")
+        if not pl:
+            return None
+        t0, t1 = pl.get("from", 6.0), s.total - TAIL_S
+        x = min(max((t - t0) / max(t1 - t0, 1e-6), 0.0), 1.0)
+        return int(round(pl["total"] * (1 - x)))
 
     def bursting(s, t):
         return any(t0 <= t < t0 + ramp for t0, _u, ramp in s.bursts)
@@ -388,7 +403,7 @@ def frame(tl: Tl, t: float) -> Image.Image:
             d.text((x1 - 14 - rw, y0 + 3), right, font=F(fs - 3), fill=DIM)
         # body: last lines that fit, then the spinner line and the prompt
         inner_w = x1 - x0 - 30
-        typing = [(a0, a1, txt) for a0, a1, ai, txt in tl.inputs if ai == i and a0 <= t]
+        typing = [(a0, a1, txt, ps) for a0, a1, ai, txt, ps in tl.inputs if ai == i and a0 <= t]
         cur = typing[-1] if typing and t < typing[-1][1] + 0.15 else None
         rows = int((y1 - y0 - lh * 1.4) // lh)
         foot = 2 if busy or cur else 1
@@ -410,12 +425,12 @@ def frame(tl: Tl, t: float) -> Image.Image:
             _draw_segs(d, x0 + 14, yb, [("✓ ", GREEN, False), ("done", GREEN, True),
                                         (f" · {tl.tokens(i, t):.1f}k tokens", DIM, False)], fs, inner_w)
         if cur:
-            a0, a1, txt = cur
+            a0, a1, txt, ps = cur
             k = int(len(txt) * min(1.0, (t - a0) / max(a1 - a0, 1e-6)))
             shown = txt[:k]
             yp = y1 - lh - 2
-            _draw_segs(d, x0 + 14, yp, [("> ", DIM, False), (shown, TXT, False)], fs, inner_w - cw)
-            cx = x0 + 14 + F(fs).getlength("> " + shown)
+            _draw_segs(d, x0 + 14, yp, [(ps, DIM, False), (shown, TXT, False)], fs, inner_w - cw)
+            cx = x0 + 14 + F(fs).getlength(ps + shown)
             if cx < x1 - 16:
                 d.rectangle([cx, yp + 2, cx + cw * 0.9, yp + lh - 4], fill=(205, 205, 230))
     # tmux status line
@@ -424,6 +439,9 @@ def frame(tl: Tl, t: float) -> Image.Image:
     left = f"[{tl.spec.get('session', 'osi')}] 0:agents{'' if mon else '*'} 1:monitor{'*' if mon else ''}"
     done = sum(1 for a in tl.agents if t >= a["done"])
     right = f"● {done}/{len(tl.agents)} done  \"jifan\" {tl.spec.get('clock', '19:30')}"
+    pl = tl.prompts_left(t)
+    if pl is not None:                              # the reveal: the approvals counter hits 0
+        left += f"   prompts left {pl}"
     d.text((6, sy + 2), left, font=F(fs - 1), fill=(0, 0, 0))
     d.text((tl.vw - 8 - F(fs - 1).getlength(right), sy + 2), right, font=F(fs - 1), fill=(0, 0, 0))
     if in_status:

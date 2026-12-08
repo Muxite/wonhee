@@ -304,3 +304,11 @@ def test_topfx_localized_schedule():
     assert all(0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1 for x0, y0, x1, y1 in (b["rect"] for b in a))
     b = schedule(sp, 14.0, rect_seed=1)
     assert [x["start"] for x in a] == [x["start"] for x in b] and [x["rect"] for x in a] != [x["rect"] for x in b]
+
+
+def test_tmux_yolo_shell_prompt_and_prompts_left_drain_to_zero():
+    from wonhee.edit.worksim import tmux
+    sp = json.loads((EX / "tmux_yolo.json").read_text())
+    tl = tmux.timeline(sp)
+    assert tl.inputs[0][4] == "$ " and tl.inputs[0][3].startswith("claude --dangerously")
+    assert tl.prompts_left(0.0) == sp["prompts_left"]["total"] and tl.prompts_left(tl.total) == 0
