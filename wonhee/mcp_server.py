@@ -76,6 +76,9 @@ def _guard(fn):
         except Exception:  # noqa: BLE001
             log = _safe_log(f"mcp {fn.__name__}")
             return f"unexpected error — see {log}"
+    # Python 3.14 (PEP 649) makes functools.wraps skip annotations, so mcp could not find the Context
+    # parameter on the wrapper and leaked `ctx` into the tool's input schema. Copy them explicitly.
+    wrapper.__annotations__ = dict(fn.__annotations__)
     return wrapper
 
 

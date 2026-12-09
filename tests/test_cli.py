@@ -272,6 +272,7 @@ def test_mcp_server_tools_and_call(settings):
         "stagecraft_dataset": {"title", "paragraph_count", "trials", "seed"},
         "stagecraft_build": {"brief", "title", "duration_seconds", "surface", "orientation", "primitive", "presentation", "reference_asset_ids", "width", "height", "dashboard_aspect_ratio", "caption_above_dashboard", "forbidden_text", "base_job_id", "caption", "prepare_only", "profiler_asset_id", "benchmark"},
         "stagecraft_submit": {"spec", "project_id", "request_key", "route"},
+        "photobash": {"spec", "images", "out", "style", "seed", "size"},
         "stagecraft_show": {"job_id", "project_id"}, "stagecraft_review": {"job_id", "source_file"}, "stagecraft_retry": {"job_id", "project_id"},
     })
     assert props == expected

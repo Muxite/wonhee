@@ -22,7 +22,7 @@ def test_dataset_tool_binds_host_identity_and_completes_once(conn,settings,monke
     assert queued['operation']=='dataset' and queued['state']=='queued'
     duplicate=fn(title='Random paragraph echoes',paragraph_count=16,trials=2,ctx=context(project['id']))
     assert queued['id']==duplicate['id']
-    repo=Path(stagecraft.__file__).resolve().parents[2]/'stagecraft'
+    repo=Path(os.environ.get('WONHEE_STAGECRAFT_REPO',str(Path(stagecraft.__file__).resolve().parents[2]/'stagecraft')))  # same lookup as stagecraft._call; worktrees set the env var
     subprocess.run([str(repo/'.venv/bin/stagecraft'),'worker','--once'],cwd=repo,
                    env={**os.environ,'STAGECRAFT_HOME':str(home)},capture_output=True,text=True,check=True,timeout=60)
     result=stagecraft.stagecraft_show(conn,settings,job_id=queued['id'],project_id=project['id'])
