@@ -245,6 +245,17 @@ def larp(task: str, image: str | None = None, video: str | None = None, pick: in
 
 @mcp.tool()
 @_guard
+def photobash(images: list[str], out: str, spec: str | None = None, style: str = "film", seed: int = 0,
+              size: str = "1080x1350") -> str:
+    """Photobash: layer several photos (masks, blend modes, art effects, a finishing stack) into one picture `out`.
+    `style` dream | noir | print | glitch | film draws a seeded plan; `spec` is a JSON file for full control. The
+    resolved spec is written to `<out>.json`. Usage: docs/production/photobash.md. Never publishes."""
+    ok, text = service.photobash(images, out, spec=spec, style=style, seed=seed, size=size)
+    return text
+
+
+@mcp.tool()
+@_guard
 def recolor(action: str, src: str | None = None, out: str | None = None, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None, seed: int = 0) -> str:

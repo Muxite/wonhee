@@ -344,6 +344,12 @@ def _cmd_picmerge(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_photobash(a, settings) -> int:
+    ok, text = service.photobash(a.images, a.out, spec=a.spec, style=a.style, seed=a.seed, size=a.size)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_recolor(a, settings) -> int:
     ok, text = service.recolor(a.action, a.src, a.out, ref=a.ref, colors=a.colors.split(",") if a.colors else None,
                                k=a.k, strength=a.strength, keep_luma=a.keep_luma, keep_chroma=a.keep_chroma,
@@ -530,6 +536,15 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
     s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
     s.set_defaults(fn=_cmd_picmerge)
+    s = sub.add_parser("photobash", help="layer several photos with masks, blends and art effects into one picture "
+                       "(docs/production/photobash.md)")
+    s.add_argument("images", nargs="+", help="photos; the first is the base unless --spec says otherwise")
+    s.add_argument("--out", required=True, help="output picture (.png / .jpg); <out>.json keeps the resolved spec")
+    s.add_argument("--spec", help="spec JSON; without it a plan is drawn from --style and --seed")
+    s.add_argument("--style", default="film", choices=["dream", "noir", "print", "glitch", "film"])
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--size", default="1080x1350", help="WxH (4:5 feed default)")
+    s.set_defaults(fn=_cmd_photobash)
     s = sub.add_parser("recolor", help="pull a palette from any picture and regrade a photo/video into it; "
                        "`reel` renders the palette-pull demo reel (docs/production/recolor.md)")
     s.add_argument("action", choices=["palette", "image", "video", "reel", "example"])

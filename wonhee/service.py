@@ -1703,6 +1703,35 @@ RECOLOR_EXAMPLE = {
 }
 
 
+def photobash(images: list[str], out: str, *, spec: str | None = None, style: str = "film", seed: int = 0,
+              size: str = "1080x1350") -> tuple[bool, str]:
+    """Photobash several photos into one picture (engine wonhee/art/photobash.py, usage docs/production/photobash.md).
+    `spec` is a JSON file (see the engine docstring); without it a seeded plan for `style` is used. Writes `out`
+    (png/jpg) and the resolved spec beside it as `<out>.json`. Never publishes."""
+    import json
+
+    from wonhee.art import compose, photobash as pb
+
+    files = [Path(i).expanduser() for i in images]
+    missing = [str(f) for f in files if not f.is_file()]
+    if missing:
+        return False, f"photobash: not found: {', '.join(missing)}"
+    try:
+        w, h = (int(x) for x in size.lower().split("x"))
+        sp = json.loads(Path(spec).expanduser().read_text()) if spec else pb.plan(len(files), style, seed, (w, h))
+        if spec and "size" not in sp:
+            sp["size"] = [w, h]
+        arrs = [compose.load(str(f)) for f in files]
+        img = pb.render(arrs, sp)
+    except (ValueError, KeyError, OSError) as e:
+        return False, f"photobash: {e}"
+    dest = Path(out).expanduser()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    compose.save(img, str(dest))
+    dest.with_name(dest.name + ".json").write_text(json.dumps({**sp, "images": [str(f) for f in files]}, indent=1))
+    return True, f"photobash: {len(files)} photo(s), {len(sp.get('layers', []))} layer(s) -> {dest} (spec: {dest}.json)"
+
+
 def recolor(action: str, src: str | None = None, out: str | None = None, *, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None,
