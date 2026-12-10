@@ -95,3 +95,10 @@ def test_service_reports_missing_file_and_bad_style(tmp_path):
     compose.save(_imgs(1)[0], str(f))
     ok, text = service.photobash([str(f)], str(tmp_path / "o.png"), style="zzz")
     assert not ok and "style" in text
+
+
+def test_kmeans_seeding_survives_near_flat_input():
+    # near-identical points make the k-means++ distances tiny; the old `+ 1e-12` made p not sum to 1
+    x = np.full((200, 3), 0.5) + np.random.default_rng(0).normal(0, 1e-9, (200, 3))
+    cent, lab = F._kmeans(x, 5, np.random.default_rng(1))
+    assert cent.shape == (5, 3) and lab.shape == (200,)

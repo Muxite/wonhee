@@ -207,8 +207,10 @@ def _kmeans(x: np.ndarray, k: int, rng, iters: int = 14):
     cent = [x[rng.integers(len(x))]]
     for _ in range(k - 1):
         d = np.min([((x - c) ** 2).sum(1) for c in cent], axis=0)
-        p = d / (d.sum() + 1e-12)
-        cent.append(x[rng.choice(len(x), p=p)])
+        tot = d.sum()
+        # flat input: all distances ~0, so fall back to uniform (p must sum to exactly 1)
+        p = d / tot if tot > 1e-9 else np.full(len(x), 1.0 / len(x))
+        cent.append(x[rng.choice(len(x), p=p / p.sum())])
     cent = np.array(cent)
     for _ in range(iters):
         lab = np.argmin(((x[:, None, :] - cent[None]) ** 2).sum(-1), axis=1)
