@@ -54,6 +54,9 @@ Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview 
    Simulated software: build only what the camera sees; size sample data to screen time.
 1b. Draft fast: a still or a 540 px draft in the first minutes, never a full render first. Compare it with the golden
    (`scripts/compare_sheet.sh golden.mp4 draft.mp4 sheet.png`) and tick the must-haves and every "Muk said" line.
+   Before hand-off, also run the measured compare (`uv run wonhee breakdown final.mp4 --golden golden.mp4
+   --layout codesweat -o outputs/vN/compare.md` for codesweat; `--layout full` otherwise) and attach `compare.md`. Fix
+   every `fail` row, or say in the hand-off comment why it does not apply.
    A missing must-have means rebuild, not polish. Attach the sheet with the deliverable.
 2. Formats: reels and stories 9:16, feed posts and carousels about 4:5, text kept clear of
    Instagram's UI.
