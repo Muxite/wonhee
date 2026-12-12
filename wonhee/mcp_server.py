@@ -99,7 +99,7 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     (card, map, timeline with cut times and frame numbers, motion curves per region, loudness, typing hits) to
     `out` and returns the card; read the map, then only the file a question needs. With `golden`: a measured
     pass/warn/fail compare of `video` against it (catches a static top half, a dead first half second, quiet or
-    sparse typing). `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review."""
+    sparse typing) plus a synced side-by-side video (golden left) to watch; a still golden makes motion n/a. `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review."""
     ok, text = service.breakdown(video, out, layout, golden)
     return text if ok else "FAIL\n" + text
 

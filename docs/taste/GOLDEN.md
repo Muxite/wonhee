@@ -1,12 +1,14 @@
 # Golden exemplars
 
 A golden is a piece Muk published and stood behind. Every new deliverable in the same format is compared against
-its golden **before** anyone shows it to Muk: the maker makes the side-by-side sheet, the reviewer watches the golden
-first and checks the format's must-haves. "Clean and on-brief" is not the bar; "as good as the golden" is.
+its golden **before** anyone shows it to Muk: the maker makes the side-by-side compare, the reviewer watches the golden
+first and checks the format's must-haves. The golden is the bar for feel and quality, not a template: each reel and its
+edit are bespoke; what carries over is the shared taste (TRAITS.md, PLANE.md, LEARNED.md, the PGAs). "Clean and on-brief" is not the bar; "as good as the golden" is.
 
 Files live under `data/golden/<id>/` (gitignored, on jifan): `clean.mp4` (a link to the posted file), `frames.png`
-(contact sheet), and whatever rebuilds it. Make a comparison with
-`scripts/compare_sheet.sh data/golden/<id>/clean.mp4 <your.mp4> <out.png>`.
+(a reference strip, not a check), and whatever rebuilds it. Compare with
+`uv run wonhee breakdown <your.mp4> --golden data/golden/<id>/clean.mp4 [--layout codesweat] -o <out.md>`: a measured
+table plus `<out>.mp4`, the two playing side by side in sync. A still sheet is not a check for anything that moves.
 
 | id | Piece | Format family | Why it is golden | Must-haves | Rebuild |
 |---|---|---|---|---|---|

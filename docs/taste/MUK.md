@@ -38,8 +38,10 @@ Muk, 2026-12-06: "it isnt about being the smartest agent its about being 'the mo
   **"Muk said"** list (every instruction he gave on this project, newest last, removed things marked `removed:`).
 - [ ] codesweat: a `Scene:` line (tool, what the person does, the reveal) that fits the caption, confirmed by Muk.
 - [ ] New concept: `Relationship:` + `Scene:`/script + half-second hook sent to Muk and OK'd ([storyboard.md](../playbooks/storyboard.md) §4).
-- [ ] Draft at 540 px or a still first; compare with the golden (`scripts/compare_sheet.sh`).
-- [ ] Measured compare against the golden passes (`wonhee breakdown cut.mp4 --golden <golden> --layout codesweat`); explain any `fail` row or fix it.
+- [ ] Draft fast in the piece's own medium: a still for a photo, a rendered clip for anything that moves (never judge
+  motion, typing, camera or a hook from stills).
+- [ ] Compare with the golden in motion (`wonhee breakdown cut.mp4 --golden <golden> [--layout codesweat]`): watch
+  `compare.mp4` with sound; fix or explain every `fail` row.
 - [ ] Tick every must-have and every "Muk said" line against the cut. Anything unticked is not ready.
 - [ ] Audio: loud (about -9 LUFS for POV/larp), never silent, typing and clicks synced where there is typing.
 - [ ] Caption: the band or IG-standard placement, never over the content; deliver a blank variant he captions in IG.

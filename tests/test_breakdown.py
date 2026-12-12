@@ -134,3 +134,26 @@ def test_service_package_and_compare(clips, tmp_path):
     assert not ok and "Measured compare: fail" in (tmp_path / "cmp.md").read_text()
     ok, text = service.breakdown(str(tmp_path / "missing.mp4"))
     assert not ok and "no such file" in text
+
+
+def test_still_golden_makes_motion_not_the_bar(clips):
+    """A locked-shot golden (G2, the plane skit) must not fail a still draft on motion, nor pass a busy one on it."""
+    g = bd.measure(clips["static"], "codesweat")
+    for draft in ("static", "good"):
+        checks = bd.compare(g, bd.measure(clips[draft], "codesweat"))
+        motion = [c for c in checks if c.name.startswith("top")]
+        assert [c.status for c in motion] == ["n/a"], motion
+        assert not any(c.status == "fail" for c in checks)
+
+
+def test_side_by_side_video(clips, tmp_path):
+    from wonhee.media import probe
+    out = bd.side_by_side(clips["golden"], clips["silent"], tmp_path / "sbs.mp4", height=384)
+    p = probe(out)
+    assert p.height == 384 and p.width == 2 * 216 + 16
+    assert abs(p.duration_ms / 1000 - 3.0) < 0.2
+
+
+def test_service_compare_writes_video_beside_md(clips, tmp_path):
+    ok, text = service.breakdown(str(clips["good"]), str(tmp_path / "c.md"), "codesweat", golden=str(clips["golden"]))
+    assert ok and (tmp_path / "c.mp4").exists() and "side-by-side video" in (tmp_path / "c.md").read_text()

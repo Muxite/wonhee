@@ -48,12 +48,16 @@ that already copies the right app (`drawio`, `tmux`, `bench`, `profiler`, `rusti
 the video. `tmux.py` is the template for a keyboard-only, camera-less app; `drawio.py` for a canvas with a camera.
 Spec in `wonhee/edit/worksim/examples/`. A still test in `tests/test_worksim.py`; `uv run pytest` green.
 
-## 4. Check stills before rendering
+## 4. Stills for still questions, then render
 
-`uv run wonhee worksim still spec.json s.png --at 0.05` (and 0.35, 0.7, 0.99). Open each at phone size and ask:
+Stills can only answer still questions. `uv run wonhee worksim still spec.json s.png --at 0.05` (and 0.35, 0.7,
+0.99). Open each at phone size and ask:
 - Would someone who uses that app believe this is a screenshot of it? Fix anything that breaks the illusion.
 - Is every line in the focus area readable? Missing glyphs (boxes) mean the font lacks them: substitute.
 - Does it look busy but not confused?
+
+Then render and watch the clip. Typing rhythm, cursor, camera, build order and the half-second hook exist only in
+motion; never judge them from stills.
 
 ## 5. Render the reel (G1's lower video and audio, unchanged)
 
@@ -65,8 +69,9 @@ and the typing bed, mastered loud (about -10 LUFS, peak under -1 dB). Never swap
 
 ## 6. Compare, tick, deliver
 
-- Check Muk's face on the sheet: left of centre, nothing of it under the right rail (x > 920).
-- `scripts/compare_sheet.sh data/golden/G1-er-diagram/clean.mp4 vN/preview.mp4 vN/vs-G1.png`.
+- `uv run wonhee breakdown vN/blank.mp4 --golden data/golden/G1-er-diagram/clean.mp4 --layout codesweat -o vN/compare.md`
+  (writes `vN/compare.mp4` too). Watch it with sound: Muk's face left of centre and clear of the red rail box (x > 920)
+  the whole way through, the top readable, the keys on the action. Fix every `fail` row.
 - In `STATUS.md`, tick M0-M9 with one line each (M2 says "no camera: <app> has none" where that applies).
 - `scripts/drive_safe.py push <dir> codesweat/<slug>/outputs/vN`.
 - Hand off to `wonhee-lead` as `in_review`, with the Drive path on the first line.

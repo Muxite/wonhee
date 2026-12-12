@@ -34,6 +34,7 @@ CURVE_FULL = 0.30          # change share that maps to digit 9
 HOOK_S = 0.5               # Muk's half second (storyboard.md §5)
 SILENT_DB = -50.0          # RMS dBFS under which a half second counts as silent
 BLACK_LUMA = 16            # mean grey level under which a frame counts as black
+STILL_P90 = 0.01           # a golden whose main region's p90 change is below this is a still shot (G2 measures ~0)
 
 # Regions as (name, top, bottom) fractions of the height. `codesweat` is the G1 stack (worksim/stack.py:
 # top 1000 px, band 176 px, face the rest of 1920).
@@ -269,8 +270,10 @@ class Check:
 
 def _ratio_check(name, serves, g, d, fail_below, warn_below, why_fail, fmt="{:.3f}") -> Check:
     gs, ds = (fmt.format(g) if g is not None else "-"), (fmt.format(d) if d is not None else "-")
-    if g is None or d is None or g <= 0:
+    if g is None or d is None:
         return Check(name, serves, gs, ds, "warn", "not measurable on one of the files")
+    if g <= 0:
+        return Check(name, serves, gs, ds, "n/a", "the golden has none of this, so it is not the bar")
     r = d / g
     if r < fail_below:
         return Check(name, serves, gs, ds, "fail", f"{r:.0%} of the golden; {why_fail}")
@@ -280,7 +283,7 @@ def _ratio_check(name, serves, g, d, fail_below, warn_below, why_fail, fmt="{:.3
 
 
 def compare(golden: Breakdown, draft: Breakdown) -> list[Check]:
-    """Measured checks of `draft` against `golden`. They catch what a still sheet hides (a top half that never
+    """Measured checks of `draft` against `golden`. They catch what a still frame hides (a top half that never
     moves, a dead first half second, quiet or sparse typing). They cannot judge scene fit (M0), legibility or the
     joke: a pass here is necessary, not sufficient."""
     out: list[Check] = []
@@ -288,14 +291,23 @@ def compare(golden: Breakdown, draft: Breakdown) -> list[Check]:
     g, d = golden.region(main), draft.region(main)
     if g is None or d is None:
         raise ValueError(f"both files need the same layout (golden {golden.layout}, draft {draft.layout})")
+    if g.p90 < STILL_P90:
+        # A still golden (the plane skit, G2: one locked shot) makes stillness the bar, not motion. Motion ratios
+        # against it would be noise, so they are reported, not judged; the eye check decides.
+        out.append(Check(f"{main} motion", "format is a still shot", f"{g.p90:.3f}", f"{d.p90:.3f}", "n/a",
+                         "the golden is a still shot; motion is not measured against it"))
+        main_motion = False
+    else:
+        main_motion = True
     # Calibration: G1 top p90 0.136 / spread 17.3 / hook 0.062; the five 2026-12-05 static dashboards reach at most
     # p90 0.039 (29%), spread 7.1 (41%), hook 0.021 (33%); the six operated reels at least 0.136 / 14.3 / 0.046.
-    out.append(_ratio_check(f"{main} motion (p90 change)", "M1 operated software, M9 complexity", g.p90, d.p90,
-                            0.4, 0.7, "the picture barely moves: the static-dashboard miss of 2026-12-05"))
-    out.append(_ratio_check(f"{main} spread (cells touched)", "M1/M2 cursor, typing and camera across the screen",
-                            g.spread, d.spread, 0.6, 0.8, "change stays in one small widget", "{:.1f}"))
-    out.append(_ratio_check(f"hook: {main} change in first {HOOK_S}s", "storyboard §5 the half second",
-                            g.hook, d.hook, 0.5, 0.75, "the first half second is still"))
+    motion = [] if not main_motion else [_ratio_check(f"{main} motion (p90 change)", "M1 operated software, M9 complexity", g.p90, d.p90,
+                            0.4, 0.7, "the picture barely moves: the static-dashboard miss of 2026-12-05"),
+        _ratio_check(f"{main} spread (cells touched)", "M1/M2 cursor, typing and camera across the screen",
+                     g.spread, d.spread, 0.6, 0.8, "change stays in one small widget", "{:.1f}"),
+        _ratio_check(f"hook: {main} change in first {HOOK_S}s", "storyboard §5 the half second",
+                     g.hook, d.hook, 0.5, 0.75, "the first half second is still")]
+    out += motion
     if draft.black_start:
         out.append(Check("first frame", "storyboard §5", "black" if golden.black_start else "picture", "black",
                          "fail", "the reel opens on black: no fade-ins"))
@@ -303,7 +315,8 @@ def compare(golden: Breakdown, draft: Breakdown) -> list[Check]:
     out.append(Check("duration", "M5 speed (the arc fits the length)", f"{golden.duration:.1f}s",
                      f"{draft.duration:.1f}s", "pass" if 0.75 <= ratio <= 1.35 else "warn", f"{ratio:.0%} of the golden"))
     if not draft.audio:
-        out.append(Check("audio", "M7 loud keyboard", "yes" if golden.audio else "no", "none", "fail", "silent file"))
+        out.append(Check("audio", "M7 loud keyboard", "yes" if golden.audio else "no", "none",
+                         "fail" if golden.audio else "n/a", "silent file" if golden.audio else "the golden is silent too"))
     else:
         if golden.lufs is not None and draft.lufs is not None:
             gap = draft.lufs - golden.lufs
@@ -318,6 +331,29 @@ def compare(golden: Breakdown, draft: Breakdown) -> list[Check]:
         if draft.silent_runs:
             out.append(Check("silent stretches", "M7 never silent", str(golden.silent_runs), str(draft.silent_runs),
                              "fail", "audio drops out for 1 s or more"))
+    return out
+
+
+def side_by_side(golden: str | Path, draft: str | Path, out: str | Path, height: int = 960) -> Path:
+    """Golden (left) and draft (right) playing in sync at `height` px, with the draft's audio, padded to the longer
+    of the two. Instagram's overlay zones are outlined in red on both (header y<140, action rail x>920 from y 760 to 1530,
+    caption y>=1530 of a 1080x1920 frame). This replaces the 6-frame still sheet for anything that moves: a still
+    sheet cannot show that nothing moves, which is how the 2026-12-05 dashboards passed review."""
+    out = Path(out).expanduser()
+    zones = ("drawbox=x=0:y=0:w=iw:h=ih*140/1920:color=red@0.7:t=2,"
+             "drawbox=x=iw*920/1080:y=ih*760/1920:w=iw*160/1080:h=ih*770/1920:color=red@0.7:t=2,"
+             "drawbox=x=0:y=ih*1530/1920:w=iw:h=ih*390/1920:color=red@0.7:t=2")
+    w = int(round(height * 9 / 16 / 2)) * 2
+    lane = f"fps=30,scale={w}:{height}:force_original_aspect_ratio=decrease,pad={w}:{height}:(ow-iw)/2:(oh-ih)/2,{zones},setsar=1"
+    fc = (f"[0:v]{lane},tpad=stop=-1:stop_mode=clone[g];[1:v]{lane},tpad=stop=-1:stop_mode=clone[d];"
+          f"[g][d]hstack=inputs=2,pad=iw+16:ih:8:0:color=black[v]")
+    dur = max((probe(Path(p)).duration_ms or 0) for p in (golden, draft)) / 1000 or None
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(golden), "-i", str(draft), "-filter_complex", fc,
+           "-map", "[v]", "-map", "1:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k"]
+    if dur:
+        cmd += ["-t", f"{dur:.3f}"]
+    subprocess.run(cmd + [str(out)], check=True)
     return out
 
 
@@ -337,6 +373,8 @@ def compare_md(golden: Breakdown, draft: Breakdown, checks: list[Check]) -> str:
         *rows, "",
         "Motion curves (one digit per 0.5 s, 0 still, 9 = 30% or more of the region changed):", "",
         f"    golden {gm.name:<5} {gm.curve}", f"    draft  {dm.name:<5} {dm.curve}", "",
+        "Watch the side-by-side video (golden left, draft right, in sync, Instagram zones outlined) before deciding: "
+        "a still frame cannot show rhythm, typing or camera. "
         "These are measured proxies. A pass does not mean the scene fits the caption (M0), reads on a phone, or is "
         "funny: still watch the golden, then the draft. A fail means a reviewer must not pass it without saying why.",
     ])

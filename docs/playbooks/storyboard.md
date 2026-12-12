@@ -54,6 +54,9 @@ Script → storyboard → shots, like a film. Iterate on the cheap layer.
    sends), with the timing (seconds per beat, speed-up factor) and the camera (where it pans and zooms).
 3. **Shots / build:** only now write the renderer, spec or edit, and render.
 
+Storyboard stills plan what the beats are. They are not a check of how the piece moves: rhythm, typing, camera and
+the hook are judged only on a rendered clip, watched with sound.
+
 Muk sees the script or storyboard (one message) before the full build whenever the concept is new. Changing a line
 costs seconds; changing a render costs a run.
 

@@ -1791,7 +1791,8 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     """Measured shot-by-shot breakdown (engine wonhee/analyze/breakdown.py; CPU, no model, about 2 s a reel).
     Without `golden`: write a VIDEO.md package for `video` into `out` (default `<video>.breakdown/`) and return its
     card. With `golden`: measure both and compare (top-half motion, spread, the half-second hook, loudness, typing
-    hits, silences); write the table to `out` when given (a .md file). ok is False when any check fails.
+    hits, silences); write the table to `out` (a .md file; default `<video>.vs-golden.md`) and a synced side-by-side
+    video beside it (same name, .mp4) to watch. ok is False when any check fails.
     `layout` is `full` or `codesweat` (the G1 stack: top / band / face)."""
     from pathlib import Path
 
@@ -1809,10 +1810,12 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     gb, db = bd.measure(g, golden_layout or layout), bd.measure(v, layout)
     checks = bd.compare(gb, db)
     md = bd.compare_md(gb, db, checks)
-    if out:
-        Path(out).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        Path(out).expanduser().write_text(md + "\n")
-        md += f"\n\nwritten: {out}"
+    md_path = Path(out).expanduser() if out else v.with_name(v.stem + ".vs-golden.md")
+    md_path.parent.mkdir(parents=True, exist_ok=True)
+    video = bd.side_by_side(g, v, md_path.with_suffix(".mp4"))
+    md += f"\n\nside-by-side video: {video}"
+    md_path.write_text(md + "\n")
+    md += f"\nwritten: {md_path}"
     return bd.verdict(checks) != "fail", md
 
 

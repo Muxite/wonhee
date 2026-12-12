@@ -52,12 +52,14 @@ Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview 
    `Scene:` lines (or the script beats) and the half-second hook in `STATUS.md`. If the brief has no Muk-approved
    scene for a new concept, write it, comment it on the task with a still, and stop until the lead or Muk OKs it.
    Simulated software: build only what the camera sees; size sample data to screen time.
-1b. Draft fast: a still or a 540 px draft in the first minutes, never a full render first. Compare it with the golden
-   (`scripts/compare_sheet.sh golden.mp4 draft.mp4 sheet.png`) and tick the must-haves and every "Muk said" line.
-   Before hand-off, also run the measured compare (`uv run wonhee breakdown final.mp4 --golden golden.mp4
-   --layout codesweat -o outputs/vN/compare.md` for codesweat; `--layout full` otherwise) and attach `compare.md`. Fix
+1b. Draft fast, in the medium it lives in: a photo or carousel can be judged from a still; anything that moves is
+   judged from a rendered clip (a short or low-res render is fine, a still is not). Compare it with the golden
+   (`uv run wonhee breakdown draft.mp4 --golden golden.mp4 [--layout codesweat] -o outputs/vN/compare.md`, which also
+   writes `compare.mp4`, both in sync), watch it with sound, and tick the must-haves and every "Muk said" line. Fix
    every `fail` row, or say in the hand-off comment why it does not apply.
-   A missing must-have means rebuild, not polish. Attach the sheet with the deliverable.
+   A missing must-have means rebuild, not polish. Attach `compare.md` and `compare.mp4` with the deliverable.
+   The golden and the shared taste (TRAITS, PLANE, LEARNED, the PGAs) are reused on every piece; the edit itself is
+   bespoke to the idea, never a re-skin of the golden.
 2. Formats: reels and stories 9:16, feed posts and carousels about 4:5, text kept clear of
    Instagram's UI.
 3. Every visual result: a preview to watch and the full file, both attached to the task.

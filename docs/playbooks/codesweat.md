@@ -123,21 +123,23 @@ progress bars": the "I'm working through" part is the format, and it was dropped
    shipped: `chen_c.json` = the posted ER reel, `spy26c.json` = the crow's-foot version, `uml.json` = the UML reel).
    Generators: `examples/gen_chen_coherent.py` (Chen layout on a grid from a table list), `gen_coherent.py`,
    `gen_uml.py`. Aim for 10-26 entities: enough sprawl for the zoom-out to land, few enough to stay readable.
-2. **Still first** (seconds, free): `uv run wonhee worksim still spec.json /tmp/s.png --at 0.5` and `--at 0.98`.
-   Check layout coherence and the end state before rendering anything.
-3. **Render top + keys** (~1-2 min CPU):
+2. **Stills answer still questions only** (seconds, free): `uv run wonhee worksim still spec.json /tmp/s.png --at
+   0.5` and `--at 0.98` show whether the app looks real, glyphs render and the end state is coherent. They cannot show
+   the format's point (typing rhythm, cursor, camera, the build order, the hook), so never sign anything off from them.
+3. **Render and watch** (~1-2 min CPU; this is the first real check, not a luxury):
    `uv run wonhee worksim render spec.json top.mp4 --seconds 14 --tail 1.8 --keys keys.wav`
    (spec `"layout": "split", "height": 900` for the stacked reel; `"zoom": 1.4` for Chen shapes.)
 4. **Stack** (one command, does 3 too): `uv run wonhee worksim reel spec.json OUTDIR --seconds 14 --tail 1.8
    --caption "line one\nline two"` writes `blank.mp4` and `preview.mp4` in the G1 layout (top 1080x1000, black band,
    face at 4.45x, mirrored, IG-safe crop, keys -10 dB + typing bed -5 dB, two-pass mastered to about -10.5 LUFS, true peak under -0.5).
-5. **Compare against the golden before handing off**, twice:
-   - measured: `uv run wonhee breakdown blank.mp4 --golden data/golden/G1-er-diagram/clean.mp4 --layout codesweat
-     -o compare.md`. Any `fail` row blocks hand-off. It catches what the sheet hides: a top half that barely moves
-     (all five 2026-12-05 static dashboards fail it at 2-29% of G1's motion; every operated reel since passes), a
-     still first half second, quiet or sparse typing, silences. Paste the table into `STATUS.md`.
-   - by eye: `scripts/compare_sheet.sh golden.mp4 yours.mp4 sheet.png` (6 frames each, stacked). The measured pass
-     says nothing about scene fit (M0) or legibility; this does.
+5. **Compare against the golden before handing off**, in motion:
+   `uv run wonhee breakdown blank.mp4 --golden data/golden/G1-er-diagram/clean.mp4 --layout codesweat -o vN/compare.md`
+   writes the measured table and `vN/compare.mp4` (golden left, yours right, in sync, IG zones outlined). Watch the
+   whole video at phone size, with sound: that is where scene fit (M0), legibility, rhythm and the face position are
+   judged. Any `fail` row blocks hand-off: a top half that barely moves (all five 2026-12-05 static dashboards fail at
+   2-29% of G1's motion; every operated reel since passes), a still first half second, quiet or sparse typing,
+   silences. Paste the table into `STATUS.md`. The golden sets the bar for the feel, not a template: the edit stays
+   bespoke to its caption.
    Tick M0-M9 in `STATUS.md`. Then two variants: preview (prelim caption) and blank.
 
 ## 3. Building a new scene

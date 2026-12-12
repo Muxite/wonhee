@@ -583,7 +583,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("video"); s.add_argument("-o", "--out", help="package folder, or the compare .md file")
     s.add_argument("--layout", choices=["full", "codesweat"], default="full",
                    help="regions to track; codesweat = the G1 stack (top / band / face)")
-    s.add_argument("--golden", metavar="MP4", help="compare VIDEO against this golden instead of writing a package")
+    s.add_argument("--golden", metavar="MP4", help="compare VIDEO against this golden instead of writing a package; also writes a synced "
+                   "side-by-side .mp4 beside the .md")
     s.set_defaults(fn=_cmd_breakdown)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
