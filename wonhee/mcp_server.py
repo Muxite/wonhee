@@ -94,6 +94,18 @@ def _deps(settings):
 
 @mcp.tool()
 @_guard
+def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None) -> str:
+    """Measured shot-by-shot breakdown of a reel (CPU, no model). Without `golden`: writes a VIDEO.md package
+    (card, map, timeline with cut times and frame numbers, motion curves per region, loudness, typing hits) to
+    `out` and returns the card; read the map, then only the file a question needs. With `golden`: a measured
+    pass/warn/fail compare of `video` against it (catches a static top half, a dead first half second, quiet or
+    sparse typing). `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review."""
+    ok, text = service.breakdown(video, out, layout, golden)
+    return text if ok else "FAIL\n" + text
+
+
+@mcp.tool()
+@_guard
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False, caption: str | None = None) -> str:
     """codesweat: a human-looking screen recording of the work the caption is about, in the fitting tool (spec

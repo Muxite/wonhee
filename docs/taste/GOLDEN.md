@@ -17,6 +17,11 @@ Files live under `data/golden/<id>/` (gitignored, on jifan): `clean.mp4` (a link
 Evidence for G1 being cut H: H was rendered 2026-11-30 01:19 UTC, Muk wrote "ok posted" at 01:38 with no render in
 between, and his 2026-12-05 brief names "POV designing database for app with 5 users (1 dev account)".
 
+**G1 measured profile** (`wonhee breakdown data/golden/G1-er-diagram/clean.mp4 --layout codesweat`, 2026-12-12): 14.0 s,
+one shot; top moves in 96% of steps, p90 change 0.136, spread 17.3 of 36 cells, first 0.5 s 0.062; -9.5 LUFS,
+-0.7 dBTP, 11.6 typing hits/s, no silence. Top curve `1233313131414233233425255550` (the closing zoom-out is the 5s at
+the end). Drafts are measured against these numbers with `--golden`; see codesweat.md §2 step 5.
+
 **Adding a golden.** When Muk posts a piece and it does well (or he says it is the bar), add a row: the posted file,
 why it is golden in his words, and 3-8 must-haves a reviewer can check by watching. Remove a golden only when Muk says
 it is no longer the bar.

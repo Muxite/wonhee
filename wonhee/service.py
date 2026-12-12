@@ -1786,6 +1786,36 @@ def recolor(action: str, src: str | None = None, out: str | None = None, *, ref:
     return False, f"unknown recolor action {action!r} (palette, image, video, reel, example)"
 
 
+def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None,
+              golden_layout: str | None = None) -> tuple[bool, str]:
+    """Measured shot-by-shot breakdown (engine wonhee/analyze/breakdown.py; CPU, no model, about 2 s a reel).
+    Without `golden`: write a VIDEO.md package for `video` into `out` (default `<video>.breakdown/`) and return its
+    card. With `golden`: measure both and compare (top-half motion, spread, the half-second hook, loudness, typing
+    hits, silences); write the table to `out` when given (a .md file). ok is False when any check fails.
+    `layout` is `full` or `codesweat` (the G1 stack: top / band / face)."""
+    from pathlib import Path
+
+    from wonhee.analyze import breakdown as bd
+    v = Path(video).expanduser()
+    if not v.is_file():
+        return False, f"no such file: {v}"
+    if golden is None:
+        b = bd.measure(v, layout)
+        root = bd.write_package(b, out or str(v.with_suffix("")) + ".breakdown")
+        return True, (root / "VIDEO.md").read_text() + f"\npackage: {root}"
+    g = Path(golden).expanduser()
+    if not g.is_file():
+        return False, f"no such golden: {g}"
+    gb, db = bd.measure(g, golden_layout or layout), bd.measure(v, layout)
+    checks = bd.compare(gb, db)
+    md = bd.compare_md(gb, db, checks)
+    if out:
+        Path(out).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        Path(out).expanduser().write_text(md + "\n")
+        md += f"\n\nwritten: {out}"
+    return bd.verdict(checks) != "fail", md
+
+
 WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk's real typing (lastday take)
 
 

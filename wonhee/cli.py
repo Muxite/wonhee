@@ -208,6 +208,12 @@ def _cmd_inspire(a, settings) -> int:
     return 0
 
 
+def _cmd_breakdown(a, settings) -> int:
+    ok, text = service.breakdown(a.video, a.out, a.layout, a.golden)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_worksim(a, settings) -> int:
     print(service.worksim(a.action, a.spec, a.out, a.seconds, a.start, a.tail, a.at, a.keys,
                           None if a.synth_keys else service.WORKSIM_TYPING, a.caption))
@@ -572,6 +578,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")
     s.add_argument("--relation", choices=["ours", "friend", "external"]); s.set_defaults(fn=_cmd_inspire)
+    s = sub.add_parser("breakdown", help="measured shot-by-shot breakdown of a reel as a VIDEO.md package; with "
+                       "--golden, a measured pass/warn/fail compare against the golden (CPU, no model)")
+    s.add_argument("video"); s.add_argument("-o", "--out", help="package folder, or the compare .md file")
+    s.add_argument("--layout", choices=["full", "codesweat"], default="full",
+                   help="regions to track; codesweat = the G1 stack (top / band / face)")
+    s.add_argument("--golden", metavar="MP4", help="compare VIDEO against this golden instead of writing a package")
+    s.set_defaults(fn=_cmd_breakdown)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
     s.add_argument("action", choices=["render", "still", "reel"]); s.add_argument("spec")

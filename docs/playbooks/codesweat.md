@@ -131,8 +131,14 @@ progress bars": the "I'm working through" part is the format, and it was dropped
 4. **Stack** (one command, does 3 too): `uv run wonhee worksim reel spec.json OUTDIR --seconds 14 --tail 1.8
    --caption "line one\nline two"` writes `blank.mp4` and `preview.mp4` in the G1 layout (top 1080x1000, black band,
    face at 4.45x, mirrored, IG-safe crop, keys -10 dB + typing bed -5 dB, two-pass mastered to about -10.5 LUFS, true peak under -0.5).
-5. **Compare against the golden before handing off**: `scripts/compare_sheet.sh golden.mp4 yours.mp4 sheet.png`
-   (6 frames each, stacked). Tick M1-M8 in `STATUS.md`. Then two variants: preview (prelim caption) and blank.
+5. **Compare against the golden before handing off**, twice:
+   - measured: `uv run wonhee breakdown blank.mp4 --golden data/golden/G1-er-diagram/clean.mp4 --layout codesweat
+     -o compare.md`. Any `fail` row blocks hand-off. It catches what the sheet hides: a top half that barely moves
+     (all five 2026-12-05 static dashboards fail it at 2-29% of G1's motion; every operated reel since passes), a
+     still first half second, quiet or sparse typing, silences. Paste the table into `STATUS.md`.
+   - by eye: `scripts/compare_sheet.sh golden.mp4 yours.mp4 sheet.png` (6 frames each, stacked). The measured pass
+     says nothing about scene fit (M0) or legibility; this does.
+   Tick M0-M9 in `STATUS.md`. Then two variants: preview (prelim caption) and blank.
 
 ## 3. Building a new scene
 
