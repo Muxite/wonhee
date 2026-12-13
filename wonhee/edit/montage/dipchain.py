@@ -83,10 +83,11 @@ def vignette_png(size: tuple[int, int], ratio: float, path: Path) -> Path:
     return path
 
 
-def ig_classic(text: str, y: float = 0.30, size: float = 0.026) -> TextSpec:
-    """The study's caption look: small white sans, no stroke or box, a soft shadow (cap height 2-3.5% of the
-    frame). y is the centre height as a fraction of the frame."""
-    return TextSpec(text, preset="outline", size_frac=size, stroke_em=0.0, at=(0.5, y), width_frac=0.84)
+def ig_classic(text: str, y: float = 0.30, size: float = 0.026, stroke: float = 0.0) -> TextSpec:
+    """The study's caption look: small white sans, no box, a soft shadow (cap height 2-3.5% of the frame). y is
+    the centre height as a fraction of the frame. stroke: black outline in em; 0 = none (DgsF31), about 0.1 = the
+    thick TikTok stroke of the wake-up trend (DeZOeh)."""
+    return TextSpec(text, preset="outline", size_frac=size, stroke_em=stroke, at=(0.5, y), width_frac=0.84)
 
 
 def _frames_of(seg: Seg, fps: int) -> int:

@@ -150,3 +150,12 @@ def test_rich_text_accent_word_and_staggered_lines():
     first_left = np.nonzero(on[:mid].any(axis=0))[0][0]
     second_left = np.nonzero(on[mid:].any(axis=0))[0][0]
     assert abs(first_left - 180) < 12 and abs(second_left - 30) < 12
+
+
+def test_ig_classic_stroke_draws_a_dark_outline():
+    from wonhee.edit.montage.dipchain import ig_classic
+    from wonhee.edit.text import render_layer
+    plain = np.asarray(render_layer(ig_classic("cosplay con", 0.5, 0.05), (600, 800))).astype(int)
+    thick = np.asarray(render_layer(ig_classic("cosplay con", 0.5, 0.05, stroke=0.1), (600, 800))).astype(int)
+    dark = lambda a: int(((a[..., 3] > 200) & (a[..., :3].max(axis=2) < 60)).sum())  # noqa: E731
+    assert dark(thick) > 3 * max(dark(plain), 50)

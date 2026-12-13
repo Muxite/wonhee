@@ -177,6 +177,7 @@ class DipChainParams(BaseModel):
     vignette: float = Field(default=1.0, gt=0.2, le=1.0)
     caption_y: float = Field(default=0.30, ge=0.05, le=0.95)
     caption_size: float = Field(default=0.026, ge=0.012, le=0.08)
+    caption_stroke: float = Field(default=0.0, ge=0.0, le=0.15)  # em; about 0.1 for the wake-up trend's thick stroke
     audio_start_s: float = Field(default=0.0, ge=0)
 
     @field_validator("dips")
@@ -201,7 +202,7 @@ def dip_chain_fn(ctx, inputs, p: DipChainParams) -> dict[str, str]:
     if len(p.dips) not in (1, len(segs) - 1):
         raise ValueError(f"give one dip or {len(segs) - 1} (one per join), not {len(p.dips)}")
     dips = [Dip(x.color, x.up, x.hold, x.down) for x in (p.dips * (len(segs) - 1) if len(p.dips) == 1 else p.dips)]
-    caps = [dipchain.ig_classic(s.caption, p.caption_y, p.caption_size) if s.caption else None for s in p.segments]
+    caps = [dipchain.ig_classic(s.caption, p.caption_y, p.caption_size, p.caption_stroke) if s.caption else None for s in p.segments]
     audio = media.path_for(d, inputs["audio"]) if inputs.get("audio") else None
     with tempfile.TemporaryDirectory(prefix="wonhee-dipchain-") as tmp:
         out = Path(tmp) / "dipchain.mp4"
@@ -221,7 +222,7 @@ registry.register(Node("montage", 1, {"images": "images?", "plan": "text?", "aud
                        "comes out as JSON text and can be hand-edited and fed back in."))
 registry.register(Node("sfx", 1, {}, {"file": "file"}, SfxParams, sfx_fn,
                        "Synthesize one named sound effect to a wav (type file; no samples, seeded)."))
-registry.register(Node("dip_chain", 1, {"video": "video", "video_b": "video?", "video_c": "video?", "audio": "file?"},
+registry.register(Node("dip_chain", 2, {"video": "video", "video_b": "video?", "video_c": "video?", "audio": "file?"},
                        {"video": "video"}, DipChainParams, dip_chain_fn,
                        "Segments of up to three videos joined by frame-exact dips to a colour (up / hold / down "
                        "frames, linear), captions that change only under the colour, optional vignette over the "
