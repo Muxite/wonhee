@@ -9,7 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Literal
 
-Preset = Literal["moody", "grain", "moody_grain", "digicam", "faded", "bw_grain", "warm_pink", "cool_night", "lofi_cam", "none"]
+Preset = Literal["moody", "grain", "moody_grain", "digicam", "faded", "bw_grain", "warm_pink", "cool_night", "lofi_cam",
+                 "mono_crush", "none"]
 
 MONO_FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
@@ -65,6 +66,22 @@ def _lofi_cam(k: float) -> list[str]:
             f"vignette=angle=PI/{_f(1 + 3.2 * k)}"]
 
 
+def _mono_crush(k: float) -> list[str]:
+    # the trend-insert B&W (reference study 2026-12-13, DeZOeh / Df2E / DgsF31): no colour, crushed blacks and
+    # clipped whites, luma std ~87-106 against ~60 for the warm footage around it
+    lo, hi = 0.12 * k, 1 - 0.10 * k
+    return ["hue=s=0", f"curves=all='0/0 {_f(lo)}/0 {_f(hi)}/1 1/1'", f"eq=contrast={_f(1 + 0.12 * k)}"]
+
+
+def box_filter(width: int, height: int, aspect: float, color: str = "black") -> str:
+    """Letterbox: the picture cover-fitted into a centred `aspect` (w/h) box on a `color` frame of width x height,
+    e.g. 1.28 for the B&W insert in DeZOeh, 1.0 for DgsF31's square box."""
+    bw = width - width % 2
+    bh = min(height, round(bw / aspect / 2) * 2)
+    return (f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:{color},setsar=1")
+
+
 # preset -> (grade, default grain strength at intensity 1)
 PRESETS: dict[str, tuple[Callable[[float], list[str]], int]] = {
     "moody": (_moody, 0),
@@ -76,6 +93,7 @@ PRESETS: dict[str, tuple[Callable[[float], list[str]], int]] = {
     "warm_pink": (_warm_pink, 0),
     "cool_night": (_cool_night, 0),
     "lofi_cam": (_lofi_cam, 8),
+    "mono_crush": (_mono_crush, 0),
     "none": (lambda k: [], 0),
 }
 

@@ -167,3 +167,74 @@ def windows_for(in_ms: int, out_ms: int | None, states: list[AnimState]) -> list
     if out_ms is None or out_ms > t:
         out.append((t, out_ms, states[-1]))
     return out
+
+
+# ---- dip chains: clips joined by dips, captions that swap only under the colour ----------------------------------
+
+@dataclass(frozen=True)
+class DipSpan:
+    """Where one dip lands on the output timeline (frames, end exclusive)."""
+    start: int            # first up-ramp frame (inside the outgoing clip)
+    hold_start: int       # first inserted colour frame
+    hold_end: int         # one past the last colour frame
+    end: int              # one past the last down-ramp frame (inside the incoming clip)
+    covered: tuple[int, ...]   # output frames where the colour covers >= 50%
+
+
+def dip_layout(clip_frames: list[int], dips: list) -> tuple[list[tuple[int, int]], list[DipSpan], int]:
+    """Output frame ranges of each clip (start, end exclusive), of each dip, and the total frame count, for clips of
+    `clip_frames` frames joined by `dips` (one fewer than clips; transitions.Dip). Holds add frames; ramps overlay
+    the clips' own frames, so a clip must be at least as long as the ramps that touch it."""
+    if len(dips) != len(clip_frames) - 1:
+        raise ValueError(f"{len(clip_frames)} clips need {len(clip_frames) - 1} dips, got {len(dips)}")
+    clips, spans, pos = [], [], 0
+    for i, n in enumerate(clip_frames):
+        need = (dips[i - 1].down if i > 0 else 0) + (dips[i].up if i < len(dips) else 0)
+        if n < need:
+            raise ValueError(f"clip {i} has {n} frames, fewer than the {need} its dip ramps need")
+        clips.append((pos, pos + n))
+        pos += n
+        if i < len(dips):
+            d = dips[i]
+            start, h0, h1 = pos - d.up, pos, pos + d.hold
+            end = h1 + d.down
+            cov = tuple(start + k for k in d.covered())
+            spans.append(DipSpan(start, h0, h1, end, cov))
+            pos = h1
+    return clips, spans, pos
+
+
+def swap_frame(span: DipSpan, at: str = "peak") -> int:
+    """The output frame where the caption changes under a dip: `first` / `peak` / `last` frame of the >= 50% window.
+    `peak` is the middle of the hold (DeZOeh swaps 4 frames into a 6-frame hold), or the strongest ramp frame when
+    there is no hold."""
+    cov = span.covered
+    if not cov:
+        raise ValueError("this dip never covers half the picture; a caption cannot swap under it")
+    if at == "first":
+        return cov[0]
+    if at == "last":
+        return cov[-1]
+    if at != "peak":
+        raise ValueError(f"swap at must be first, peak or last, not {at!r}")
+    if span.hold_end > span.hold_start:
+        return (span.hold_start + span.hold_end) // 2
+    return span.hold_start - 1 if span.hold_start - 1 in cov else cov[len(cov) // 2]
+
+
+def caption_windows(spans: list[DipSpan], total: int, at: str = "peak") -> list[tuple[int, int]]:
+    """One caption per clip: (first frame, end exclusive) on the output, each swap under its dip."""
+    cuts = [swap_frame(s, at) for s in spans]
+    bounds = [0] + cuts + [total]
+    return [(a, b) for a, b in zip(bounds, bounds[1:])]
+
+
+def check_caption_swaps(windows: list[tuple[int, int]], spans: list[DipSpan]) -> None:
+    """Raise if any caption change lands where the colour covers less than half the picture (the reference rule:
+    captions change only under a dip's colour, never in plain view)."""
+    covered = set().union(*[set(s.covered) for s in spans]) if spans else set()
+    for (a, b), (c, _) in zip(windows, windows[1:]):
+        if b != c:
+            raise ValueError(f"captions must hand over on one frame: {b} != {c}")
+        if b not in covered:
+            raise ValueError(f"caption swap at output frame {b} is not under a dip's colour (>= 50%)")

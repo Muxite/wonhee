@@ -148,6 +148,68 @@ def sfx_fn(ctx, inputs, p: SfxParams) -> dict[str, str]:
         return {"file": repo.save_file(ctx.conn, ctx.settings.media_dir, wav, "audio", "audio/wav")}
 
 
+class DipSegment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    src: str = Field(default="a", pattern="^[abc]$")   # which input: video (a), video_b (b) or video_c (c)
+    start_s: float = Field(default=0.0, ge=0)
+    frames: int = Field(gt=0, le=3000)
+    caption: str | None = None
+
+
+class DipSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    color: str = "white"
+    up: int = Field(default=6, ge=0, le=60)
+    hold: int = Field(default=6, ge=0, le=120)
+    down: int = Field(default=6, ge=0, le=60)
+
+
+class DipChainParams(BaseModel):
+    """The "ask, ask, ask, yes" edit (reference study 2026-12-13): segments of up to three sources joined by dips to
+    a colour, one caption per segment that changes only under the colour. dips: one per join, or a single one
+    reused for every join. vignette: corner / centre luma of a white frame (1 = none, 0.615 = the DeZOeh look)."""
+    model_config = ConfigDict(extra="forbid")
+    segments: list[DipSegment] = Field(min_length=2, max_length=40)
+    dips: list[DipSpec] = Field(default_factory=lambda: [DipSpec()], min_length=1)
+    fps: int = Field(default=30, ge=12, le=60)
+    size: tuple[int, int] = (1080, 1920)
+    swap_at: str = Field(default="peak", pattern="^(first|peak|last)$")
+    vignette: float = Field(default=1.0, gt=0.2, le=1.0)
+    caption_y: float = Field(default=0.30, ge=0.05, le=0.95)
+    caption_size: float = Field(default=0.026, ge=0.012, le=0.08)
+    audio_start_s: float = Field(default=0.0, ge=0)
+
+    @field_validator("dips")
+    @classmethod
+    def _dips_valid(cls, v):
+        for d in v:
+            from wonhee.edit.montage.transitions import Dip
+            Dip(d.color, d.up, d.hold, d.down)
+        return v
+
+
+def dip_chain_fn(ctx, inputs, p: DipChainParams) -> dict[str, str]:
+    from wonhee.edit.montage import dipchain
+    from wonhee.edit.montage.transitions import Dip
+    d = ctx.settings.media_dir
+    srcs = {"a": inputs.get("video"), "b": inputs.get("video_b"), "c": inputs.get("video_c")}
+    segs = []
+    for s in p.segments:
+        if not srcs[s.src]:
+            raise ValueError(f"segment uses source {s.src!r} but that input is not connected")
+        segs.append(dipchain.Seg(str(media.path_for(d, srcs[s.src])), s.start_s, s.frames))
+    if len(p.dips) not in (1, len(segs) - 1):
+        raise ValueError(f"give one dip or {len(segs) - 1} (one per join), not {len(p.dips)}")
+    dips = [Dip(x.color, x.up, x.hold, x.down) for x in (p.dips * (len(segs) - 1) if len(p.dips) == 1 else p.dips)]
+    caps = [dipchain.ig_classic(s.caption, p.caption_y, p.caption_size) if s.caption else None for s in p.segments]
+    audio = media.path_for(d, inputs["audio"]) if inputs.get("audio") else None
+    with tempfile.TemporaryDirectory(prefix="wonhee-dipchain-") as tmp:
+        out = Path(tmp) / "dipchain.mp4"
+        dipchain.render(segs, dips, out, tuple(p.size), p.fps, caps, p.swap_at, p.vignette, audio,
+                              p.audio_start_s)
+        return {"video": _store_video(ctx, out)}
+
+
 registry.register(Node("join_videos", 1, {"video": "video", "video_b": "video"}, {"video": "video"}, JoinParams,
                        join_videos_fn, "Crossfade video into video_b with a named transition (ffmpeg xfade or "
                        "custom); length a+b-duration, audio crossfaded."))
@@ -159,3 +221,8 @@ registry.register(Node("montage", 1, {"images": "images?", "plan": "text?", "aud
                        "comes out as JSON text and can be hand-edited and fed back in."))
 registry.register(Node("sfx", 1, {}, {"file": "file"}, SfxParams, sfx_fn,
                        "Synthesize one named sound effect to a wav (type file; no samples, seeded)."))
+registry.register(Node("dip_chain", 1, {"video": "video", "video_b": "video?", "video_c": "video?", "audio": "file?"},
+                       {"video": "video"}, DipChainParams, dip_chain_fn,
+                       "Segments of up to three videos joined by frame-exact dips to a colour (up / hold / down "
+                       "frames, linear), captions that change only under the colour, optional vignette over the "
+                       "white: the 'ask, ask, ask, yes' edit."))

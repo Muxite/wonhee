@@ -27,6 +27,7 @@ class LookParams(BaseModel):
 
 class VideoLookParams(LookParams):
     encoder: Literal["auto", "nvenc", "x264"] = "auto"  # auto: NVENC if it works here, else x264
+    box_aspect: float | None = Field(default=None, ge=0.5, le=3.0)  # letterbox into a w/h box on black (1.28, 1.0)
     quality: int = Field(default=20, ge=12, le=35)  # x264 CRF / NVENC CQ
 
 
@@ -51,6 +52,9 @@ def look_fn(ctx, inputs, p: VideoLookParams) -> dict[str, str]:
         tmpd = Path(tmp)
         vf = filter_chain(p.preset, p.intensity, video=True, grain=p.grain, datestamp_file=_stamp(tmpd, p),
                           height=info.height)
+        if p.box_aspect:
+            from wonhee.edit.looks import box_filter
+            vf = box_filter(info.width, info.height, p.box_aspect) + "," + vf
         out = tmpd / "out.mp4"
         enc = {"nvenc": ["-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", str(p.quality),
                          "-b:v", "0"],
@@ -88,7 +92,8 @@ def look_image_fn(ctx, inputs, p: LookParams) -> dict[str, str]:
 
 registry.register(Node("look", 1, {"video": "video"}, {"video": "video"}, VideoLookParams, look_fn,
                        "Grade a video with a named look (moody, grain, digicam, faded, bw_grain, warm_pink, "
-                       "cool_night), optional digicam date stamp; one encode."))
+                       "cool_night, mono_crush), optional digicam date stamp, optional letterbox (box_aspect); "
+                       "one encode."))
 registry.register(Node("look_image", 1, {"image": "image"}, {"image": "image"}, LookParams, look_image_fn,
                        "Grade a photo with a named look (moody, grain, digicam, faded, bw_grain, warm_pink, "
                        "cool_night), optional digicam date stamp."))

@@ -9,6 +9,8 @@ TextSpec fields; with all of them at their defaults a spec renders exactly as it
 """
 from __future__ import annotations
 
+import re
+
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -122,6 +124,14 @@ class TextSpec:
     # at: the block's exact centre as (x, y) fractions of the frame, overriding `position`; clamped into the safe band
     # and the 2% margin. None (the default) keeps the position's anchor and centres horizontally.
     at: tuple[float, float] | None = None
+    # Rich text (reference study 2026-12-13, DfUTSXviQ0W): `accent` words (matched case-insensitively, punctuation
+    # ignored) are drawn in `accent_colour`, slanted like an italic when `accent_italic`; `line_x` puts each line's left
+    # edge at that fraction of the frame width (a staggered, zig-zag block; the last value repeats), overriding the
+    # centring and `at`'s x.
+    accent: tuple[str, ...] = ()
+    accent_colour: str = "#ffd60a"
+    accent_italic: bool = True
+    line_x: tuple[float, ...] | None = None
 
     def __post_init__(self):
         if self.at is not None and not all(0 <= v <= 1 for v in self.at):
@@ -331,9 +341,18 @@ def _render_lines(spec: TextSpec, size: tuple[int, int]) -> tuple[list[Image.Ima
 
     pad = 2 * st.pad + 2  # each text strip carries its stroke on both sides; neighbours overlap by it
 
+    accents = {re.sub(r"[^\w]", "", a).lower() for a in spec.accent}
+    st_acc = replace(st, fill=spec.accent_colour)
+
     def unit(s: str) -> list[tuple[Image.Image, int]]:
-        return [(im, 0 if k == "emoji" else pad)
-                for k, t in runs(s) for im in [_piece(fonts, st, k, t, line_h, base_y)]]
+        hot = bool(accents) and re.sub(r"[^\w]", "", s).lower() in accents
+        out_parts = []
+        for k, t in runs(s):
+            im = _piece(fonts, st_acc if hot else st, k, t, line_h, base_y)
+            if hot and spec.accent_italic and k != "emoji":
+                im = _shear(im, 11.0)
+            out_parts.append((im, 0 if k == "emoji" else pad))
+        return out_parts
 
     def advance(parts) -> int:
         return sum(im.width - p for im, p in parts)
@@ -466,7 +485,10 @@ def render_layer(spec: TextSpec, size: tuple[int, int]) -> Image.Image:
         pad = round(px * 0.55)
         colour = (0, 0, 0, 235) if spec.band == "dark" else (255, 255, 255, 240)
         ImageDraw.Draw(layer).rectangle((0, y0 - pad, W, y0 + block_h + pad), fill=colour)
-    if spec.at is None:
+    if spec.line_x:
+        xs = [round(W * spec.line_x[min(i, len(spec.line_x) - 1)]) for i in range(len(lines))]
+        xs = [max(0, min(x, W - l.width)) for x, l in zip(xs, lines)]
+    elif spec.at is None:
         xs = [max(0, (W - l.width) // 2) for l in lines]
     else:  # the block (widest line) is centred on at[0], then kept inside the same 2% margin as the height
         bw, m = max(l.width for l in lines), round(W * 0.02)
