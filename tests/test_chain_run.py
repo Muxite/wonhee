@@ -291,3 +291,35 @@ def test_resume_chain_rejects_scout_only_keys(conn, settings, toys):
     with pytest.raises(ValueError) as e:
         service.resume(conn, settings, None, rid, "a", {"count": 3})
     assert "unknown --set key(s) count" in str(e.value) and "no_cache, cost_cap_usd, force" in str(e.value)
+
+
+def test_step_records_node_and_usage_counts_it(conn, settings, toys):
+    """Node usage log (DESIGN contract 7, migration 0029): every node step records its node, cache hits too."""
+    chain = chain_of([{"id": "a", "node": "src"}, {"id": "b", "node": "upper", "in": {"in": "a.out"}}])
+    for _ in range(2):   # the second run is all cache hits
+        r = start(conn, settings, chain)
+        go(conn, settings, chain, r)
+    rows = conn.execute("SELECT stage, node, node_version FROM step WHERE run_id=? ORDER BY id", (r,)).fetchall()
+    assert [(x["stage"], x["node"]) for x in rows] == [("a", "src"), ("b", "upper")]
+    assert all(x["node_version"] is not None for x in rows)
+    text = service.node_usage(conn)
+    upper = next(ln for ln in text.splitlines() if ln.startswith("upper "))
+    assert upper.split()[1:6] == ["2", "2", "2", "0", "1"]   # runs, steps, ok, failed, cached
+    assert "toy chain" in upper
+    assert "never ran" in text and "to_srt" in text.split("never ran", 1)[1]
+    assert service.node_usage(conn, project="nope").count("\n") == 0
+    assert "no node steps recorded since 2999-01-01" in service.node_usage(conn, since="2999-01-01")
+
+
+def test_migration_backfills_node_from_compiled_chain(conn, settings, toys):
+    from pathlib import Path
+
+    import wonhee.db as db
+    chain = chain_of([{"id": "a", "node": "src"}])
+    r = start(conn, settings, chain)
+    go(conn, settings, chain, r)
+    conn.execute("UPDATE step SET node=NULL WHERE run_id=?", (r,))   # as it was before 0029
+    sql = (Path(db.__file__).parent / "migrations" / "0029_step_node.sql").read_text()
+    update = sql[sql.index("UPDATE step"):sql.index("CREATE INDEX")]
+    conn.execute(update)
+    assert conn.execute("SELECT node FROM step WHERE run_id=?", (r,)).fetchone()["node"] == "src"

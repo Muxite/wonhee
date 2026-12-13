@@ -65,6 +65,7 @@ def _out_types(node: Node) -> dict[str, str]:
 def _run_node(ctx, chain: Chain, cn: ChainNode, node: Node) -> str:
     from wonhee.pipeline.context import StageFailed
 
+    repo.set_step_node(ctx.conn, ctx.step_id, node.name, node.version)   # usage log, cache hit or not
     inputs = _resolve_inputs(ctx, cn)
     params = node.params.model_validate(cn.params)
     types = _out_types(node)

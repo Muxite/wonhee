@@ -40,6 +40,10 @@ def start_step(conn: sqlite3.Connection, run_id: int, stage: str, params: dict, 
         return cur.lastrowid
 
 
+def set_step_node(conn: sqlite3.Connection, step_id: int, node: str, version: int) -> None:
+    conn.execute("UPDATE step SET node=?, node_version=? WHERE id=?", (node, version, step_id))
+
+
 def finish_step(conn: sqlite3.Connection, step_id: int, status: str) -> None:
     conn.execute("UPDATE step SET status=?, ended_at=? WHERE id=?", (status, now_iso(), step_id))
 

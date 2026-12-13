@@ -24,7 +24,10 @@ These hold everywhere; breaking one is a defect.
    CLI command and an MCP tool. Operator commands (`worker serve`, `profile`, `db sql`, `account mark`,
    `chain exec`, `doctor`) are CLI-only by design.
 5. **Provenance.** Work runs as project → run → step, with flags (`step_flag`), artifacts (raw API replies, prompts,
-   errors) and outputs (`step_output`). Free-text notes never stand in for a table.
+   errors) and outputs (`step_output`). Free-text notes never stand in for a table. A step that runs a node records
+   the node and its version (`step.node`, migration 0029; Muk, 2026-12-13), so `wonhee node usage` can say what the
+   shared toolbox is actually used for. Per-project scripts that call engines directly are not counted: a reel that
+   needs a shared piece calls it as a node.
 6. **Store.** SQLite STRICT, foreign keys on, WAL. Migrations are numbered plain SQL and are never edited once
    applied. Media is content-addressed under `data/media/<sha[:2]>/<sha>`. Writes go through `wonhee/db/repo/`.
    Reads may use `db/queries.py` or SQL in `service`/`render`. Two narrow exceptions: `worker.py` owns the `job` and

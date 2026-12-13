@@ -158,6 +158,8 @@ def _cmd_node(a, settings) -> int:
         print("outputs: " + ", ".join(f"{k}:{v}" for k, v in n.outputs.items()))
         print("params (JSON schema):")
         print(json.dumps(n.params.model_json_schema(), indent=2))
+    elif a.sub == "usage":
+        print(service.node_usage(_open(settings), a.since, a.project))
     else:
         inputs = {}
         for item in a.inputs:
@@ -490,6 +492,9 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("node", help="list, inspect and run single nodes").add_subparsers(dest="sub", required=True)
     s.add_parser("list", help="all nodes").set_defaults(fn=_cmd_node)
     n = s.add_parser("show", help="one node, with its params schema"); n.add_argument("name"); n.set_defaults(fn=_cmd_node)
+    n = s.add_parser("usage", help="which nodes ran, how often, for which projects; and which never ran")
+    n.add_argument("--since", metavar="YYYY-MM-DD"); n.add_argument("--project", help="substring of a project title")
+    n.set_defaults(fn=_cmd_node)
     n = s.add_parser("run", help="run one node: --in port=ref|path --set k=v")
     n.add_argument("name"); n.add_argument("--in", dest="inputs", action="append", default=[], metavar="port=ref|path")
     n.add_argument("--set", action="append", default=[], metavar="k=v")

@@ -71,6 +71,7 @@ waits at most 10 minutes before being aborted.
 Every tool is a typed node; a chain wires nodes together and wonhee pipes each result into the next.
 
     uv run wonhee node list                                   # what exists: ports in -> out, one-line doc
+    uv run wonhee node usage [--since 2026-12-01]             # what actually runs: per node runs, cache hits, projects
     uv run wonhee node show translate                         # params (JSON schema)
     uv run wonhee node run to_srt --in subtitles=subs.json    # one node; inputs are refs, content:<id>, or local files
     uv run wonhee chain run docs/chains/translate_reel.json --detach   # returns a run id at once
@@ -80,7 +81,7 @@ Every tool is a typed node; a chain wires nodes together and wonhee pipes each r
 `docs/chains/translate_reel.json` grabs a reel, reads speech and on-screen text, merges them, translates to English,
 and writes an `.srt` plus a subtitled video. Change the `url` param to use it on another reel. Results are cached per
 (node, version, inputs, params): rerunning an unchanged node costs nothing and shows `CACHED`.
-Agents use the same through MCP: `nodes_list`, `node_run`, `chain_run(chain, wait=False)`, `chain_show`.
+Agents use the same through MCP: `nodes_list`, `node_usage`, `node_run`, `chain_run(chain, wait=False)`, `chain_show`.
 
 ## Layouts (meme frame, sticker frame, collage, pop-art)
 

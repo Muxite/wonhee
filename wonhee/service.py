@@ -1786,6 +1786,40 @@ def recolor(action: str, src: str | None = None, out: str | None = None, *, ref:
     return False, f"unknown recolor action {action!r} (palette, image, video, reel, example)"
 
 
+def node_usage(conn, since: str | None = None, project: str | None = None) -> str:
+    """Which nodes ran, how often, for which projects (step.node, migration 0029; older chain runs backfilled from
+    their compiled chain). `since` = YYYY-MM-DD; `project` = a substring of the project title. Registered nodes that
+    never ran are listed last. Work done by per-project scripts that call engines directly is not counted: if a
+    reel needs a shared piece, call it as a node so it shows up here."""
+    from wonhee.nodes import registry
+    where, args = ["s.node IS NOT NULL"], []
+    if since:
+        where.append("s.started_at >= ?"); args.append(since)
+    if project:
+        where.append("p.title LIKE ?"); args.append(f"%{project}%")
+    rows = conn.execute(f"""
+        SELECT s.node, count(*) AS steps, count(DISTINCT s.run_id) AS runs,
+               sum(s.status IN ('ok','weak')) AS ok, sum(s.status = 'failed') AS failed,
+               sum(EXISTS (SELECT 1 FROM step_flag f WHERE f.step_id = s.id AND f.code = 'CACHED')) AS cached,
+               max(s.started_at) AS last, group_concat(DISTINCT p.title) AS projects
+        FROM step s JOIN run r ON r.id = s.run_id JOIN project p ON p.id = r.project_id
+        WHERE {' AND '.join(where)} GROUP BY s.node ORDER BY last DESC""", args).fetchall()
+    if not rows and not project:
+        head = ["no node steps recorded" + (f" since {since}" if since else "")]
+    else:
+        head = [f"{'node':18} {'runs':>5} {'steps':>6} {'ok':>4} {'fail':>4} {'cached':>6}  last used   projects"]
+    for r in rows:
+        projs = sorted(set((r["projects"] or "").split(",")) - {""})
+        shown = ", ".join(projs[:3]) + (f" +{len(projs) - 3}" if len(projs) > 3 else "")
+        head.append(f"{r['node']:18} {r['runs']:>5} {r['steps']:>6} {r['ok'] or 0:>4} {r['failed'] or 0:>4} "
+                    f"{r['cached'] or 0:>6}  {(r['last'] or '')[:10]:10}  {shown}")
+    if not project:
+        used = {r["node"] for r in rows}
+        idle = sorted(set(registry.all_nodes()) - used)
+        head += ["", f"never ran{' since ' + since if since else ''} ({len(idle)}): " + (", ".join(idle) or "none")]
+    return "\n".join(head)
+
+
 def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None,
               golden_layout: str | None = None) -> tuple[bool, str]:
     """Measured shot-by-shot breakdown (engine wonhee/analyze/breakdown.py; CPU, no model, about 2 s a reel).

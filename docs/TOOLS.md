@@ -2,7 +2,7 @@
 
 Read this before building anything. Most things you want already exist: a CLI command, an MCP tool, a node or an
 engine function. This page says which, and where the code lives. It points at the deeper docs and does not repeat them.
-To list live capability: `uv run wonhee --help`, `uv run wonhee node list`, `uv run python -m wonhee.art list`.
+To list live capability: `uv run wonhee --help`, `uv run wonhee node list` (and `node usage` for what actually runs), `uv run python -m wonhee.art list`.
 
 ## Get a video or post from the internet, and analyse it
 

@@ -209,6 +209,18 @@ def nodes_list(name: str | None = None) -> str:
 
 @mcp.tool()
 @_guard
+def node_usage(since: str | None = None, project: str | None = None) -> str:
+    """Which nodes ran, how often (runs, steps, ok, failed, cache hits), when last, for which projects; plus the
+    registered nodes that never ran. since = YYYY-MM-DD; project = a substring of the project title."""
+    conn, _ = _open()
+    try:
+        return service.node_usage(conn, since, project)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
 def node_run(node: str, inputs: dict, params: dict | None = None, wait: bool = True, no_cache: bool = False) -> str:
     """Run one node. inputs: port -> content:<id> | blob sha | local file path. wait=False returns a run id at once
     (check with chain_show). no_cache=True re-runs instead of reusing a cached result."""
