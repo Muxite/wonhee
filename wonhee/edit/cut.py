@@ -732,3 +732,103 @@ def needs_report(edit: dict, search=None, threshold: float = 0.12, k: int = 3) -
                    f"{' (' + nd['framing'] + ')' if nd.get('framing') else ''}? It is for: {nd.get('why', '')}. "
                    "Name sources we may use (own recordings, licensed, public domain) and how to make it if none fit.")
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- exposure steadying (phone auto-exposure)
+
+def exposure_track(src: Path, fps: float | None = None, w: int = 72, h: int = 128):
+    """The camera's exposure over time, in log luma, one value per frame. Between two frames the change shared by
+    most of the picture is the camera's (auto-exposure), while motion and real light changes are local; so the step
+    is the median per-pixel log ratio of two lightly blurred low-res frames, and the track is the running sum.
+    Returns (track, fps)."""
+    import numpy as np
+
+    vf = (f"fps={fps}," if fps else "") + f"scale={w}:{h},gblur=sigma=1.5,format=gray"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-vf", vf, "-f", "rawvideo", "-"], capture_output=True)
+    n = len(r.stdout) // (w * h)
+    if n < 2:
+        raise CutError(f"too few frames in {src}")
+    f = np.log(np.frombuffer(r.stdout[: n * w * h], np.uint8).reshape(n, h, w).astype(np.float32) + 6.0)
+    steps = np.median((f[1:] - f[:-1]).reshape(n - 1, -1), axis=1)
+    rate = fps or _fps(src)
+    return np.concatenate([[0.0], np.cumsum(steps)]), rate
+
+
+def _fps(src: Path) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+                        "-of", "csv=p=0", str(src)], capture_output=True, text=True).stdout.strip()
+    a, _, b = (r.splitlines()[0].strip(" ,") if r else "30/1").partition("/")
+    return float(a) / float(b or 1)
+
+
+def _lowpass(x, n: int):
+    """Centred moving average with edge padding (a slow drift survives, a fast swing does not)."""
+    import numpy as np
+
+    n = max(1, int(n) | 1)
+    pad = np.pad(x, n // 2, mode="edge")
+    return np.convolve(pad, np.ones(n) / n, mode="valid")
+
+
+def exposure_correction(track, fps: float, window_s: float = 4.0, strength: float = 0.85, cap: float = 0.5):
+    """Per-frame log gain that cancels FAST exposure swings (the phone re-metering over 0.3-2 s) and keeps slow
+    changes (walking from a dark room into daylight should still get brighter, just smoothly). strength 1 removes the
+    swing fully; Muk asked for it to be 'very minor', not erased, so the default leaves 15%. cap bounds the gain."""
+    import numpy as np
+
+    fast = track - _lowpass(track, round(window_s * fps))
+    return np.clip(-strength * fast, -cap, cap)
+
+
+def swing(track, fps: float, window_s: float = 4.0) -> float:
+    """The worst exposure swing within any 1 s, after removing slow drift (log luma; 0.1 is about a tenth brighter)."""
+    import numpy as np
+
+    fast = track - _lowpass(track, round(window_s * fps))
+    k = max(1, round(fps))
+    return float(max((np.ptp(fast[i:i + k]) for i in range(0, max(1, len(fast) - k))), default=0.0))
+
+
+def steady_exposure(src: Path, dst: Path, strength: float = 0.85, window_s: float = 4.0, crf: int = 14) -> dict:
+    """Write `dst`: `src` with phone auto-exposure swings damped (frame-by-frame gain, audio copied, rotation applied).
+    Returns the measured swing before and after, so the fix is checked by numbers as well as by eye."""
+    import numpy as np
+
+    fps = float(max(1, round(_fps(src))))  # decode at a constant rate: phone clips are often variable-rate
+    track, _ = exposure_track(src, fps)
+    gain = np.exp(exposure_correction(track, fps, window_s, strength)).astype(np.float32)
+    w, h = _decoded_size(src)  # after autorotation, which can swap the stream header's sides
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    rd = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(src), "-vf", f"fps={fps}", "-f", "rawvideo",
+                           "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    wr = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+                           "-r", f"{fps}", "-i", "-", "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:v", "libx264",
+                           "-crf", str(crf), "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest",
+                           str(dst)], stdin=subprocess.PIPE)
+    lut = np.arange(256, dtype=np.float32)
+    i = 0
+    while True:
+        buf = rd.stdout.read(w * h * 3)
+        if len(buf) < w * h * 3:
+            break
+        g = gain[min(i, len(gain) - 1)]
+        table = np.clip(lut * g + 0.5, 0, 255).astype(np.uint8)  # one gain per frame: a 256-entry table is enough
+        wr.stdin.write(table[np.frombuffer(buf, np.uint8)].tobytes())
+        i += 1
+    wr.stdin.close()
+    wr.wait()
+    rd.wait()
+    if wr.returncode:
+        raise CutError(f"steady_exposure failed to encode {dst}")
+    after, _ = exposure_track(dst, fps)
+    return {"frames": i, "fps": round(fps, 2), "swing_before": round(swing(track, fps, window_s), 3),
+            "swing_after": round(swing(after, fps, window_s), 3), "max_gain": round(float(np.abs(np.log(gain)).max()), 3)}
+
+
+def _decoded_size(src: Path) -> tuple[int, int]:
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "ppm",
+                        "-"], capture_output=True).stdout
+    if not r.startswith(b"P6"):
+        raise CutError(f"cannot decode a frame of {src}")
+    w, h = r.split(b"\n")[1].split()[:2]
+    return int(w), int(h)

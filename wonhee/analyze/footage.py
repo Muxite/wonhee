@@ -22,7 +22,7 @@ VIDEO = {".mp4", ".mov", ".m4v", ".mkv", ".webm"}
 IMAGE = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
 SKIP_DIRS = {"outputs", ".git", "__pycache__"}
 SAMPLE_FPS = 2  # measurement rate: enough for dead spans and busy stretches, cheap on long walks
-SCAN_VERSION = 1
+SCAN_VERSION = 2  # 2: exposure_swing
 
 
 def walk(root: Path) -> list[Path]:
@@ -94,6 +94,13 @@ def measure(p: Path, info: dict) -> dict:
     luma = frames.mean(axis=(1, 2))
     sharp = np.array([cv2.Laplacian(f, cv2.CV_64F).var() for f in frames])
     change = np.concatenate([[0.0], np.abs(np.diff(frames.astype(np.int16), axis=0)).mean(axis=(1, 2))])
+    # camera exposure: the change most of the picture shares (median log ratio), slow drift removed; see cut.swing
+    lg = np.log(frames.astype(np.float32) + 6.0)
+    track = np.concatenate([[0.0], np.cumsum(np.median((lg[1:] - lg[:-1]).reshape(n - 1, -1), axis=1))])
+    win = max(1, 4 * SAMPLE_FPS) | 1
+    slow = np.convolve(np.pad(track, win // 2, mode="edge"), np.ones(win) / win, mode="valid")
+    fast = track - slow
+    ae = max((float(np.ptp(fast[i:i + 2 * SAMPLE_FPS])) for i in range(max(1, n - 2 * SAMPLE_FPS))), default=0.0)
     still = change < 1.5
     dead, run = [], 0
     for i, s in enumerate(list(still) + [False]):
@@ -110,7 +117,7 @@ def measure(p: Path, info: dict) -> dict:
     return {"samples": int(n), "luma": round(float(luma.mean()), 1), "luma_p10": q(luma, 10), "luma_p90": q(luma, 90),
             "sharp": round(float(np.median(sharp)), 1), "sharp_p10": q(sharp, 10),
             "change": round(float(change[1:].mean()) if n > 1 else 0.0, 2), "change_p90": q(change, 90),
-            "dead": dead,
+            "dead": dead, "exposure_swing": round(ae, 3),
             "curve": {"luma": [round(float(x)) for x in luma], "sharp": [round(float(x)) for x in sharp],
                       "change": [round(float(x), 1) for x in change]}}
 
@@ -130,6 +137,8 @@ def flags(rec: dict) -> list[str]:
         out.append("very busy: whip or heavy shake")
     if rec.get("duration") and rec["duration"] < 1.5:
         out.append("very short")
+    if (m.get("exposure_swing") or 0) > 0.12:
+        out.append("exposure pumps: steady it (wonhee cut steady)")
     if m.get("dead"):
         out.append(f"{len(m['dead'])} dead span(s)")
     return out

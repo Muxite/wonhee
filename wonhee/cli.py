@@ -219,7 +219,7 @@ def _cmd_breakdown(a, settings) -> int:
 def _cmd_cut(a, settings) -> int:
     ok, text = service.cut(a.action, a.target, footage=a.footage, work=a.work, out=a.out, only=a.only, fit=a.fit,
                            slack=a.slack, keep=a.keep, target_luma=a.target_luma, src=a.src, dst=a.dst,
-                           clicks_db=a.clicks, tz=a.tz, search=a.search)
+                           clicks_db=a.clicks, tz=a.tz, search=a.search, strength=a.strength)
     print(text)
     return 0 if ok else 1
 
@@ -602,8 +602,8 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("cut", help="footage reels (the dayinlife shape): scan a footage tree, pace and exposure-match "
                        "an edit.json, pre-cut private screens, render captioned cards, add key clicks "
                        "(docs/production/footage.md)")
-    s.add_argument("action", choices=["scan", "pace", "match", "screens", "render", "audio", "needs"])
-    s.add_argument("target", help="the footage folder (scan) or the edit.json (everything else)")
+    s.add_argument("action", choices=["scan", "pace", "match", "screens", "render", "audio", "needs", "steady"])
+    s.add_argument("target", help="the footage folder (scan), a clip (steady) or the edit.json (everything else)")
     s.add_argument("--footage", help="raw clips folder (default <project>/broll)")
     s.add_argument("--work", help="work folder: pre/, luts/, render cache (default the edit's folder)")
     s.add_argument("-o", "--out", help="outputs folder (default <project>/outputs/<version>); scan: the cache json")
@@ -612,10 +612,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--slack", type=float, default=0.7)
     s.add_argument("--keep", type=int, nargs="*", help="pace --fit / match: leave these cards alone")
     s.add_argument("--target-luma", type=float, default=105.0, help="match: mean luma to aim for (0-255)")
-    s.add_argument("--src", help="audio: the rendered cut"); s.add_argument("--dst", help="audio: the output file")
+    s.add_argument("--src", help="audio: the rendered cut"); s.add_argument("--dst", help="audio / steady: the output file")
     s.add_argument("--clicks", type=float, default=-3.0, help="audio: key click peak in dBFS")
     s.add_argument("--tz", default="America/Toronto", help="scan: the zone the footage was shot in")
     s.add_argument("--search", action="store_true", help="needs: search the indexed footage (SigLIP; take the GPU lock)")
+    s.add_argument("--strength", type=float, default=0.85, help="steady: share of a fast exposure swing to remove")
     s.set_defaults(fn=_cmd_cut)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")

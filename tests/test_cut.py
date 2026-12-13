@@ -181,3 +181,38 @@ def test_render_works_from_relative_paths(project, monkeypatch):
     f = cut.render(e, cut.Paths(footage=Path("broll"), work=Path("work"), out=Path("outputs/v1")),
                    progress=lambda m: None)
     assert duration(project / f) == pytest.approx(4.0, abs=0.1)
+
+
+@pytest.fixture()
+def pumping_clip(tmp_path):
+    """A busy test pattern whose exposure pumps up and down twice a second, like a phone re-metering."""
+    out = tmp_path / "pump.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=180x320:r=30:d=6",
+                    "-vf", "format=yuv420p,eq=gamma='1+0.35*sin(2*PI*0.7*t)':eval=frame",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)], check=True)
+    return out
+
+
+def test_steady_exposure_damps_fast_swings(pumping_clip, tmp_path):
+    r = cut.steady_exposure(pumping_clip, tmp_path / "steady.mp4")
+    assert r["frames"] == 180 and r["swing_before"] > 0.1
+    assert r["swing_after"] < 0.5 * r["swing_before"]  # most of the swing is gone, measured on the output
+    assert duration(tmp_path / "steady.mp4") == pytest.approx(6.0, abs=0.1)
+
+
+def test_steady_keeps_slow_light_changes():
+    import numpy as np
+    fps = 30
+    slow = np.linspace(0, 0.6, 300)  # 10 s walking from a dark room into light: real, keep it
+    assert np.abs(cut.exposure_correction(slow, fps)).max() < 0.06
+    pump = 0.2 * np.sin(2 * np.pi * 1.0 * np.arange(300) / fps)  # 1 Hz re-metering: remove most of it
+    corrected = pump + cut.exposure_correction(pump, fps)
+    assert np.ptp(corrected[60:240]) < 0.3 * np.ptp(pump[60:240])
+
+
+def test_scan_flags_exposure_pumping(pumping_clip, tmp_path):
+    root = tmp_path / "f"
+    root.mkdir()
+    shutil.copy(pumping_clip, root / "20261203_120000.mp4")
+    rec = fs.scan(root, progress=lambda m: None)["clips"]["20261203_120000.mp4"]
+    assert rec["measure"]["exposure_swing"] > 0.12 and any("exposure pumps" in f for f in rec["flags"])

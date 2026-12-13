@@ -102,3 +102,40 @@ with corner labels, `outputs/v14-hud/` (same shots, only the words changed; comp
 Still to build: word-timed big subtitles behind the speaker for talking clips (lesson 4, uses `speech_subs` word
 times and the `text_behind` mask), a label that spans several cards (lesson 3 beyond one card), and the closing
 transform (lesson 6).
+
+## Grading: beyond one look (Muk, 2026-12-13, with 7 reference photos)
+
+> "we can think of how we can move beyond constant color grade, per clip color grade, and advanced color grading where
+> we can adjust for issues in the video. for example the phone camera sometimes readjusts the exposure … the AI system
+> should be able to recognize and select/propose deliberate filtering and editing and masking in order to make its
+> results better."
+
+### What the photos do (lighting and framing, read from the frames)
+
+| Photo | What makes it work | How we get there from phone footage |
+|---|---|---|
+| Crown on black | Direct flash: the subject is bright and the background falls to pure black, so nothing competes. Sparkle on the stones and sequins | Subject mask, then crush and desaturate the background; a gentle highlight lift on the subject |
+| Street at night, green hoodie | Phone flash at night: lit face against a dark street with warm bokeh lights. The light falloff does the separation | Same as above, softer: darken and blur the background but keep its lights as bokeh |
+| Backstage, white outfit | Flash in a dark corridor: cool, candid, the white outfit glows | Lift the subject a little, keep the background dark and cool |
+| Tea party (3) | One designed palette for the whole set: cool lavender and blue, lifted blacks, soft diffusion, fine grain, pink skin. Every photo of the set matches | A reel-wide look with a named palette, then per-shot matching to it, not to "neutral" |
+| IU poster | Deliberate blur: the shoulder and dress are smeared by a slow shutter while the eyes are sharp. Green and orange are complementary; grain adds texture | Selective blur (motion or lens) outside the subject's eyes; a two-colour palette chosen on purpose |
+
+The lesson in one line: **separation and intention.** The subject is separated from the background by light, focus or
+colour, and anything "wrong" (blur, black, grain) is chosen, not left over.
+
+### The grading ladder
+
+1. **Fix problems inside a clip** (adaptive, measured). Phone auto-exposure pumping: `wonhee cut steady clip.mp4`
+   measures the camera's exposure frame by frame (the brightness change most of the picture shares) and cancels the
+   fast swings (0.3-2 s re-metering) while keeping slow real changes, like walking into daylight. Default strength
+   0.85 leaves a trace, so it stays "very minor" rather than frozen. `cut scan` flags clips that pump.
+   Measured on the 6:52pm dark-room clip (20261203_123954): the worst 1 s swing went from 0.253 to 0.044 (log luma),
+   largest correction 16%. Still to build: white-balance drift, noise in dark clips chosen per clip, focus hunting.
+2. **Match shots to each other:** `cut match` (exposure). Still to build: white balance and skin tone across
+   shoot days.
+3. **One look for the reel:** `style.looks` (a palette and a curve, like the tea-party set).
+4. **Deliberate moves, proposed per shot** (next phase): background crush or blur behind a lit subject, selective
+   blur, a vignette that follows the subject, grain or diffusion when the reel's mood wants it (dayinlife said no
+   grain). The proposer reads the scan (dark, busy, soft, flash-lit subject) and a cheap vision look at one frame,
+   and writes each proposal with why and a before/after clip; Muk picks. Masks come from the existing `mask` and
+   `region_fx` engines; nothing ships unless it beats the plain grade in motion.

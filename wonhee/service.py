@@ -1917,7 +1917,7 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
 def cut(action: str, target: str, footage: str | None = None, work: str | None = None, out: str | None = None,
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
-        tz: str = "America/Toronto", search: bool = False) -> tuple[bool, str]:
+        tz: str = "America/Toronto", search: bool = False, strength: float = 0.85) -> tuple[bool, str]:
     """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
     - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
       cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
@@ -1927,6 +1927,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     - screens TARGET=edit.json: pre-cut the edit's private screens into <work>/pre/.
     - render TARGET=edit.json: render the cards (`only` = card numbers to redo), join, preview, contact sheet.
     - audio TARGET=edit.json: key clicks under each type-on, src -> dst (video copied).
+    - steady TARGET=clip: damp phone auto-exposure swings (fast ones; slow light changes stay), src -> dst
+      (default <clip>_steady.mp4); strength 1 removes a swing fully, 0.85 leaves a trace.
     - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
       SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
     Paths default to the project layout: footage = <project>/broll, work = the edit's folder, out =
@@ -1947,6 +1949,17 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         cache_p.parent.mkdir(parents=True, exist_ok=True)
         cache_p.write_text(json.dumps(res, indent=1))
         return True, fs.table(res) + f"\n\nwritten: {cache_p}"
+    if action == "steady":
+        if not t.is_file():
+            return False, f"no such clip: {t}"
+        d = Path(dst).expanduser() if dst else t.with_name(t.stem + "_steady.mp4")
+        try:
+            r = engine.steady_exposure(t, d, strength=strength)
+        except engine.CutError as e:
+            return False, str(e)
+        return True, (f"wrote {d}\nexposure swing (worst 1 s, log luma): {r['swing_before']} -> {r['swing_after']}; "
+                      f"largest correction {r['max_gain']}; {r['frames']} frames at {r['fps']} fps\n"
+                      "use it in an edit as a pre-cut (copy into <work>/pre/ and set \"src\": \"pre/<name>.mp4\")")
     if not t.is_file():
         return False, f"no such edit: {t}"
     edit = json.loads(t.read_text())
@@ -1987,7 +2000,7 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             return True, f"wrote {o}"
     except engine.CutError as e:
         return False, str(e)
-    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs)"
+    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs, steady)"
 
 
 def _shot_searcher():
