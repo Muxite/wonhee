@@ -6,8 +6,10 @@ Rules (enforced here, not in prompts):
     (no "..", no absolute paths, no "remote:" prefixes).
   * Only these rclone verbs run: copy, copyto, lsf, lsjson, size, mkdir. delete/purge/rmdir(s)/move/sync/dedupe and
     every --delete-* / --backup-dir / --suffix flag are refused (callers can't pass raw flags at all).
-  * Writes (push, mkdir) only land under a path containing an "outputs" folder (e.g. dayinlife/outputs/v2).
-    Footage folders (anything not under outputs/) are read-only.
+  * Writes (push, mkdir) only land under a path containing an "outputs" folder (e.g. dayinlife/outputs/v2),
+    or, with push --new-project, into a folder that does not exist on Drive yet. Muk 2026-12-13: a project folder
+    keeps the files that go in next to what comes out, so a new project is created whole (inputs + outputs together);
+    because the folder is new, nothing of his can be touched. Existing footage folders stay read-only.
   * No overwrites: push refuses if any target file name already exists, and runs with --immutable as a second lock.
     A new version goes in a new folder (v2, v3, ...).
   * Every push is dry-run first; size caps per file and per run.
@@ -22,6 +24,7 @@ Usage:
                                                   their relative paths (Muk 2026-12-13: content folders can hold
                                                   more content folders)
   drive_safe.py push LOCAL_DIR PATH               copy local -> Drive (PATH must be under .../outputs/...)
+  drive_safe.py push --new-project LOCAL_DIR PATH  create PATH whole (refused if PATH already exists on Drive)
   drive_safe.py mkdir PATH                        (PATH must be under .../outputs/...)
 """
 from __future__ import annotations
@@ -98,11 +101,23 @@ def existing_names(p: str) -> set[str]:
     return set(r.stdout.split()) if r.returncode == 0 else set()  # missing folder = nothing exists yet
 
 
-def push(local: str, path: str) -> None:
+def is_new(p: str) -> bool:
+    """True when nothing exists at content/<p> yet (rclone lsf fails on a missing folder)."""
+    return rclone("lsf", remote(p), "--max-depth", "1").returncode != 0
+
+
+def push(local: str, path: str, new_project: bool = False) -> None:
     src = pathlib.Path(local).expanduser().resolve()
     if not src.is_dir():
         raise Refused(f"{src} is not a directory")
-    p = writable(path)
+    if new_project:
+        p = clean(path)
+        if len(p.split("/")) < 2:
+            raise Refused(f"a new project goes inside a topic folder (e.g. ref/<name>), not at the top: {p!r}")
+        if not is_new(p):
+            raise Refused(f"{p!r} already exists on Drive; --new-project only creates a folder that is not there")
+    else:
+        p = writable(path)
     files = [f for f in src.rglob("*") if f.is_file()]
     sizes = {str(f.relative_to(src)): f.stat().st_size for f in files}
     big = [k for k, v in sizes.items() if v > MAX_FILE]
@@ -162,7 +177,8 @@ def main(argv: list[str]) -> int:
             depth = None if "--all" in rest else int(rest[rest.index("--depth") + 1]) if "--depth" in rest else 1
             pull(rest[0], rest[1], depth)
         elif op == "push":
-            push(rest[0], rest[1])
+            args = [a for a in rest if a != "--new-project"]
+            push(args[0], args[1], new_project="--new-project" in rest)
         elif op == "mkdir":
             mkdir(rest[0])
         else:

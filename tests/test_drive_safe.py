@@ -33,3 +33,47 @@ def test_pull_all_follows_nested_folders_and_skips_outputs(tmp_path, monkeypatch
     deep, shallow = seen[0][1], seen[1][1]
     assert "--max-depth" not in deep and "**/outputs/**" in deep and "outputs/**" in deep
     assert shallow[shallow.index("--max-depth") + 1] == "1"
+
+
+def _fake(monkeypatch, exists: bool):
+    calls = []
+
+    class R:
+        stdout, stderr = "", ""
+
+    def rc(verb, *a, **k):
+        calls.append((verb, a))
+        r = R()
+        r.returncode = 0 if (verb != "lsf" or exists) else 3
+        return r
+    monkeypatch.setattr(drive_safe, "rclone", rc)
+    monkeypatch.setattr(drive_safe, "log", lambda e: None)
+    return calls
+
+
+def test_new_project_push_creates_a_fresh_folder_with_inputs(tmp_path, monkeypatch):
+    # Muk 12-13: inputs and outputs live together in a new project folder, no outputs/ subfolder needed.
+    (tmp_path / "clip.mp4").write_bytes(b"x")
+    calls = _fake(monkeypatch, exists=False)
+    drive_safe.push(str(tmp_path), "ref/insta-2026-12-13", new_project=True)
+    assert any(v == "copy" and "--immutable" in a and "--dry-run" not in a for v, a in calls)
+
+
+def test_new_project_push_refuses_an_existing_folder(tmp_path, monkeypatch):
+    (tmp_path / "clip.mp4").write_bytes(b"x")
+    _fake(monkeypatch, exists=True)
+    with pytest.raises(drive_safe.Refused):
+        drive_safe.push(str(tmp_path), "dayinlife", new_project=True)
+
+
+def test_new_project_needs_a_topic_folder(tmp_path, monkeypatch):
+    (tmp_path / "a.txt").write_text("x")
+    _fake(monkeypatch, exists=False)
+    with pytest.raises(drive_safe.Refused):
+        drive_safe.push(str(tmp_path), "brandnew", new_project=True)
+
+
+def test_plain_push_outside_outputs_still_refused(tmp_path):
+    (tmp_path / "a.txt").write_text("x")
+    with pytest.raises(drive_safe.Refused):
+        drive_safe.push(str(tmp_path), "dayinlife/raw")
