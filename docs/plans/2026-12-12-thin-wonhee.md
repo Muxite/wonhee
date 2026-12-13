@@ -39,12 +39,19 @@ reasons:
   uniform, cacheable, agent-callable surface. Deleting the 21 wrappers would save about 330 lines and remove that
   surface for chroma keying, text behind the subject, region effects, montage and the rest.
 
+## Muk's rule for nodes (2026-12-13)
+
+Nodes are a cache of reusable features. A generalist node must be almost lossless: better than or equal to the
+bespoke specialist in every way. A topic with several reels gets its own toolkit of nodes. For a one-off feature,
+the agent decides whether to build the node first or to prototype with scripts and generalise later. An approach Muk
+calls insufficient is never generalised. The full text is in AGENTS.md › When to make a node.
+
 ## Revised proposal
 
 1. **Keep every node.** The node layer is the shared toolbox. Bespoke reels should call it, not rebuild pieces
    inline in per-project scripts.
-2. **Make usage measurable:** record the node name on each step (a DESIGN contract 7 provenance gap). Thinning
-   decisions can then rest on real counts.
+2. **Make usage measurable** (built 2026-12-13, Muk said yes): each step records its node (`step.node`, migration
+   0029, older chain runs backfilled), and `wonhee node usage` reports the counts. Thinning decisions rest on those.
 3. **Thin the docs, not the toolbox:** fold the October-only DESIGN rows that were never built (meme reel styles,
    framing/motion, toolkit R2-R6) into one parked list.
 4. **Watch for duplication:** when a bespoke edit needs a capability a node already has (keying, masks, looks,

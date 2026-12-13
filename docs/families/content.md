@@ -30,6 +30,14 @@ golden in [GOLDEN.md](../taste/GOLDEN.md). For an idea, a brief or a "why did it
 
 Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to re-render it).
 
+## Reuse: shared taste, a node toolbox, bespoke edits
+
+Every reel reuses the shared taste (goldens, TRAITS, PLANE, LEARNED, the PGAs) and the node toolbox. The reel and its
+edit stay bespoke. When to call a node, prototype with a script, or turn a script into a node is in
+[AGENTS.md › When to make a node](../../AGENTS.md#when-to-make-a-node-muk-2026-12-13). In short: nodes are a cache of
+features that recur; a generalist node must be lossless (better than or equal to the bespoke version in every way);
+a topic with several reels gets its own toolkit; never generalise an approach Muk called insufficient.
+
 ## The team (Paperclip, automax D-019)
 
 | Agent | Does | Limit |

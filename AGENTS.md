@@ -44,6 +44,30 @@ uv run python -m wonhee.art list    # the art effect library (add --family physi
 uv run gauge doctor                 # profiler prerequisites (add --mps for the MPS daemon)
 ```
 
+## When to make a node (Muk, 2026-12-13)
+
+> "You can think of the nodes as a cache… some features that we want to reuse and they're going to be reused often.
+> … it needs to be almost lossless, meaning the generalist node for that kind of edit, or that kind of feature in a
+> video, is not any worse than the prior specialist is for the bespoke portion… better or equal in every way."
+
+Wonhee makes a small set of bespoke reels, not a factory. Each reel has its own joke, caption and edit. Nodes are
+the cache of the features that do recur across reels: filters, editing styles, CV pieces such as keying and masks.
+
+- **Lossless or not at all.** A generalist node replaces a bespoke script only if it is better than or equal to
+  that script in every way on the reel the script was written for. Before you swap one in, re-render that reel
+  with the node and compare the two in motion (`wonhee breakdown new.mp4 --golden old.mp4`, and watch
+  `compare.mp4`). A generalist that loses quality is not done.
+- **A topic with several reels gets a toolkit.** When Muk asks for several reels on one topic, build a set of
+  nodes or engines for it, each with many features, that an agent can read, pick from and apply. The codesweat
+  worksim scenes are the model.
+- **A one-off feature is the agent's call.** It can write the generalist node first, or prototype with scripts in
+  the project folder, look at the results and generalise later. Both are fine.
+- **Never generalise something that is insufficient.** If Muk says an approach is not good enough (the keying is
+  too rough, the rotoscoping misses, the edit is the wrong way to do it), drop it. Do not turn it into a node.
+- **Check the toolbox first.** Before writing a script, look for an existing node (`wonhee node list`,
+  `wonhee node usage`, [TOOLS.md](docs/TOOLS.md)) and call it, so the work shows up in the usage log. When a
+  second reel needs a piece of a bespoke script, that piece becomes a node, if it is lossless.
+
 ## Adding a node (checklist)
 
 0. Write its row (contract, ports, flags, status `approved`) in DESIGN.md, or in the area spec it links. Tests come from that text.
