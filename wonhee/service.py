@@ -1885,7 +1885,8 @@ def study(conn, settings, targets: list[str], out: str | None = None, context: s
             continue
         u = rec["usage"]
         if conn is not None and not u.get("skipped"):
-            repo.record_llm_call(conn, model=str(u.get("model")), schema_name="study_watch",
+            intent_id = repo.create_intent(conn, f"study {t}", "study", 1, {"target": t, "root": rec["root"]})
+            repo.record_llm_call(conn, intent_id=intent_id, model=str(u.get("model")), schema_name="study_watch",
                                  tokens_in=int(u.get("tokens_in") or 0), tokens_out=int(u.get("tokens_out") or 0),
                                  cost_usd=float(u.get("usd") or 0.0), valid=True)
         total += rec["cost_usd"]

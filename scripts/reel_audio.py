@@ -2,7 +2,7 @@
 
 Usage: python scripts/reel_audio.py VIDEO LEDGER_DIR
 
-Reads LEDGER_DIR/frames.csv (from frame_ledger.py) and writes LEDGER_DIR/audio.json: tempo, beat and onset times,
+Reads LEDGER_DIR/frames.csv (from `wonhee breakdown --full`, formerly scripts/frame_ledger.py) and writes LEDGER_DIR/audio.json: tempo, beat and onset times,
 RMS envelope at the video frame rate, and for each visual event (hard cut, start of a dip/fade, caption change) the
 offset in frames to the nearest beat and nearest strong onset. Offsets are what tell you whether an editor cut on the
 beat, a frame early (anticipation), or ignored the music.
