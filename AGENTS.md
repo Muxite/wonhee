@@ -103,7 +103,7 @@ are how they share work without stepping on each other:
   `main`. Work on content (`data/`) happens in place.
 - **Drive** only through `scripts/drive_safe.py` (rooted at Muk's `content` folder, footage read-only, writes only
   under `outputs/` or, with `push --new-project`, into a project folder that doesn't exist yet so its inputs and
-  outputs sit together; never overwrites or deletes; log in `data/logs/drive.log`).
+  outputs sit together, or, with `push --day`, new `dayx_*` files into a `making-<y>/day-<NN>` folder; never overwrites or deletes; log in `data/logs/drive.log`).
 - **Muk publishes.** Agents prepare files and stop; posting to Instagram or muksite is his.
 
 ## The GPU is shared: take the lock

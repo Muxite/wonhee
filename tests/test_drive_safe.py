@@ -77,3 +77,20 @@ def test_plain_push_outside_outputs_still_refused(tmp_path):
     (tmp_path / "a.txt").write_text("x")
     with pytest.raises(drive_safe.Refused):
         drive_safe.push(str(tmp_path), "dayinlife/raw")
+
+
+def test_day_push_adds_dayx_outputs_into_the_day_folder(tmp_path, monkeypatch):
+    # dayx 12-13: outputs sit beside Muk's recordings in making-<y>/day-<NN>; only new dayx_* names.
+    (tmp_path / "dayx_v1_day03.mp4").write_bytes(b"x")
+    calls = _fake(monkeypatch, exists=True)
+    drive_safe.push(str(tmp_path), "making-a-synth/day-03", day=True)
+    assert any(v == "copy" and "--immutable" in a and "--dry-run" not in a for v, a in calls)
+
+
+@pytest.mark.parametrize("name,path", [("face.mp4", "making-a-synth/day-03"), ("dayx_a.mp4", "making-a-synth"),
+                                       ("dayx_a.mp4", "dayinlife/day-03"), ("dayx_a.mp4", "making-x/day-03/sub")])
+def test_day_push_refuses_other_files_and_folders(tmp_path, monkeypatch, name, path):
+    (tmp_path / name).write_bytes(b"x")
+    _fake(monkeypatch, exists=True)
+    with pytest.raises(drive_safe.Refused):
+        drive_safe.push(str(tmp_path), path, day=True)

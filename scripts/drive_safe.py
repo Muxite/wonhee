@@ -10,6 +10,9 @@ Rules (enforced here, not in prompts):
     or, with push --new-project, into a folder that does not exist on Drive yet. Muk 2026-12-13: a project folder
     keeps the files that go in next to what comes out, so a new project is created whole (inputs + outputs together);
     because the folder is new, nothing of his can be touched. Existing footage folders stay read-only.
+  * push --day adds the dayx pipeline's outputs to a "day X of making Y" folder (making-<y>/day-<NN>, exactly):
+    only files named dayx_*, only names not already there. Muk's recordings in it can't be touched (they are never
+    named dayx_*), and a re-delivery uses new versioned names.
   * No overwrites: push refuses if any target file name already exists, and runs with --immutable as a second lock.
     A new version goes in a new folder (v2, v3, ...).
   * Every push is dry-run first; size caps per file and per run.
@@ -25,11 +28,13 @@ Usage:
                                                   more content folders)
   drive_safe.py push LOCAL_DIR PATH               copy local -> Drive (PATH must be under .../outputs/...)
   drive_safe.py push --new-project LOCAL_DIR PATH  create PATH whole (refused if PATH already exists on Drive)
+  drive_safe.py push --day LOCAL_DIR PATH         add dayx_* outputs into a day folder making-<y>/day-<NN> next to
+                                                  Muk's recordings (new names only: never overwrites)
   drive_safe.py mkdir PATH                        (PATH must be under .../outputs/...)
 """
 from __future__ import annotations
 
-import datetime as dt, json, os, pathlib, subprocess, sys
+import datetime as dt, json, os, pathlib, re, subprocess, sys
 
 CONTENT_ID = "1MFlfAaFdgzUgTpNsx0LXaozyed8kddpb"  # Drive folder "content"
 REMOTE = "gdrive:"
@@ -106,7 +111,10 @@ def is_new(p: str) -> bool:
     return rclone("lsf", remote(p), "--max-depth", "1").returncode != 0
 
 
-def push(local: str, path: str, new_project: bool = False) -> None:
+DAY_FOLDER = re.compile(r"^making-[a-z0-9][a-z0-9-]*/day-\d{1,3}$")
+
+
+def push(local: str, path: str, new_project: bool = False, day: bool = False) -> None:
     src = pathlib.Path(local).expanduser().resolve()
     if not src.is_dir():
         raise Refused(f"{src} is not a directory")
@@ -116,9 +124,15 @@ def push(local: str, path: str, new_project: bool = False) -> None:
             raise Refused(f"a new project goes inside a topic folder (e.g. ref/<name>), not at the top: {p!r}")
         if not is_new(p):
             raise Refused(f"{p!r} already exists on Drive; --new-project only creates a folder that is not there")
+    elif day:
+        p = clean(path)
+        if not DAY_FOLDER.match(p):
+            raise Refused(f"--day writes only into making-<y>/day-<NN>: {p!r}")
     else:
         p = writable(path)
     files = [f for f in src.rglob("*") if f.is_file()]
+    if day and any(f.parent != src or not f.name.startswith("dayx_") for f in files):
+        raise Refused("--day pushes only dayx_* files, flat")
     sizes = {str(f.relative_to(src)): f.stat().st_size for f in files}
     big = [k for k, v in sizes.items() if v > MAX_FILE]
     if big:
@@ -177,8 +191,8 @@ def main(argv: list[str]) -> int:
             depth = None if "--all" in rest else int(rest[rest.index("--depth") + 1]) if "--depth" in rest else 1
             pull(rest[0], rest[1], depth)
         elif op == "push":
-            args = [a for a in rest if a != "--new-project"]
-            push(args[0], args[1], new_project="--new-project" in rest)
+            args = [a for a in rest if a not in ("--new-project", "--day")]
+            push(args[0], args[1], new_project="--new-project" in rest, day="--day" in rest)
         elif op == "mkdir":
             mkdir(rest[0])
         else:
