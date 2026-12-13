@@ -150,6 +150,23 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
 
 @mcp.tool()
 @_guard
+def dayx(action: str, target: str, force: bool = False, no_llm: bool = False, fresh: bool = False,
+         search: bool = False, max_usd: float | None = None, seconds: str = "30-60") -> str:
+    """"Day X of making Y" series: Muk's multi-device recordings (voice mic, iPad, face cam, laptop) in one day folder
+    -> a synced, editorially cut 9:16 reel (docs/production/dayx.md). target = the local day folder or its Drive path
+    making-<y>/day-<NN>. action: run (everything below in order), ingest (which file is which device/take; guesses
+    marked for Muk), sync (3-clap + GCC-PHAT offsets, drift, confidence, a 2x2 check mosaic), transcribe (Whisper on
+    the voice; takes the GPU lock), cut (editorial plan by the LLM within max_usd; no_llm keeps every clean line;
+    fresh re-plans, else recorded retakes are slotted into the existing plan), angle (layout per beat), source (b-roll
+    list; search = Muk's indexed footage), retakes (dayx_retakes.md: line, devices, framing, slate), render (preview
+    with centred captions), pull (Drive -> local), deliver (outputs -> the Drive day folder, new versioned names)."""
+    conn, settings = _open()
+    ok, text = service.dayx(conn, settings, action, target, force, no_llm, fresh, search, max_usd, seconds)
+    return text if ok else "FAIL\n" + text
+
+
+@mcp.tool()
+@_guard
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False, caption: str | None = None) -> str:
     """codesweat: a human-looking screen recording of the work the caption is about, in the fitting tool (spec

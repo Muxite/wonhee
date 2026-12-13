@@ -232,6 +232,13 @@ def _cmd_cut(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_dayx(a, settings) -> int:
+    ok, text = service.dayx(_open(settings), settings, a.action, a.target, a.force, a.no_llm, a.fresh, a.search,
+                            a.max_usd, a.seconds, progress=lambda m: print(f"  .. {m}", flush=True))
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_worksim(a, settings) -> int:
     print(service.worksim(a.action, a.spec, a.out, a.seconds, a.start, a.tail, a.at, a.keys,
                           None if a.synth_keys else service.WORKSIM_TYPING, a.caption))
@@ -648,6 +655,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ref", help="listen: the source the music bed was cut from")
     s.add_argument("--ref-in", type=float, default=0.0, help="listen: where in --ref the bed starts (s)")
     s.set_defaults(fn=_cmd_cut)
+    s = sub.add_parser("dayx", help="'day X of making Y': multi-device recordings (voice, iPad, face cam, laptop) in "
+                       "one day folder -> synced, editorially cut 9:16 reel with re-take requests "
+                       "(docs/production/dayx.md)")
+    s.add_argument("action", choices=list(service.DAYX_ACTIONS))
+    s.add_argument("target", help="the day folder, or its Drive path making-<y>/day-<NN>")
+    s.add_argument("--force", action="store_true", help="sync: redo files that already have offsets")
+    s.add_argument("--no-llm", action="store_true", help="cut: keep every clean line in order (no model)")
+    s.add_argument("--fresh", action="store_true", help="cut: re-plan instead of keeping dayx_plan.json")
+    s.add_argument("--search", action="store_true", help="source: search Muk's indexed footage (GPU lock)")
+    s.add_argument("--max-usd", type=float, help="cut: model budget (default the cost cap, US$1)")
+    s.add_argument("--seconds", default="30-60", help="cut: target speech length, lo-hi seconds")
+    s.set_defaults(fn=_cmd_dayx)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
     s.add_argument("action", choices=["render", "still", "reel"]); s.add_argument("spec")

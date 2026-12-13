@@ -2138,3 +2138,187 @@ def _shot_searcher():
                  f"{rows[i]['end_ms'] / 1000:.1f}s {path_for(settings.media_dir, rows[i]['keyframe_sha256'])}")
                 for i in np.argsort(-sc)[:k]]
     return search
+
+
+DAYX_ACTIONS = ("pull", "ingest", "sync", "transcribe", "cut", "angle", "source", "retakes", "render", "run",
+                "deliver")
+
+
+def _dayx_folder(settings, target: str) -> tuple[Path, str | None]:
+    """A local day folder, or a Drive path (making-<y>/day-<NN>, relative to Muk's content folder) that is
+    mirrored to <home>/projects/<same path>."""
+    from pathlib import Path
+
+    p = Path(target).expanduser()
+    if p.is_dir():
+        return p.resolve(), None
+    if p.is_absolute():
+        raise ValueError(f"no such folder: {p}")
+    return Path(settings.home) / "projects" / target.strip("/"), target.strip("/")
+
+
+def dayx(conn, settings, action: str, target: str, force: bool = False, no_llm: bool = False, fresh: bool = False,
+         search: bool = False, max_usd: float | None = None, seconds: str = "30-60",
+         progress=lambda m: None) -> tuple[bool, str]:
+    """The "day X of making Y" pipeline (engine wonhee/edit/dayx.py; docs/production/dayx.md). TARGET is the day
+    folder (local) or its Drive path making-<y>/day-<NN> (pulled to <home>/projects/<path>). Steps, each reading
+    and writing dayx_* files in the folder: ingest (which file is which device and take), sync (clap + GCC-PHAT
+    offsets, drift, confidence, dayx_sync_take<N>.mp4 check mosaic), transcribe (Whisper on the voice track),
+    cut (the editorial plan: LLM within max_usd, default the cost cap; no_llm = keep every clean line; fresh =
+    re-plan instead of keeping dayx_plan.json and slotting recorded retakes in), angle (layout per beat), source
+    (dayx_broll.md; search = Muk's indexed footage, hold the GPU lock), retakes (dayx_retakes.md), render
+    (dayx_day<NN>_v1.mp4 + _preview + _contact). run = all of them in order. pull = copy the Drive folder down;
+    deliver = push the outputs back into the Drive day folder under new versioned names."""
+    import json
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    from wonhee.edit import dayx as dx
+
+    if action not in DAYX_ACTIONS:
+        return False, f"unknown action {action!r} ({', '.join(DAYX_ACTIONS)})"
+    try:
+        folder, drive_path = _dayx_folder(settings, target)
+    except ValueError as e:
+        return False, str(e)
+    script = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
+    out: list[str] = []
+    if action == "pull" or (drive_path and not folder.is_dir()):
+        if not drive_path:
+            return False, "pull needs a Drive path (making-<y>/day-<NN>)"
+        r = subprocess.run([sys.executable, str(script), "pull", drive_path, str(folder)], capture_output=True,
+                           text=True)
+        if r.returncode:
+            return False, r.stderr.strip() or r.stdout
+        out.append(r.stdout.strip())
+        if action == "pull":
+            return True, "\n".join(out)
+    if not folder.is_dir():
+        return False, f"no such folder: {folder}"
+    models = Path(settings.home) / "models"
+    steps = (["ingest", "sync", "transcribe", "cut", "angle", "retakes", "source", "render"] if action == "run"
+             else [action])
+    try:
+        s = dx.read_json(folder, dx.SESSION)
+        if s is None and action not in ("ingest", "run", "deliver"):
+            return False, "run ingest first (no dayx_session.json in the folder)"
+        plan = dx.read_json(folder, dx.PLAN)
+        for step in steps:
+            out.append(f"== {step}")
+            if step == "ingest":
+                s, text = dx.ingest(folder, models, progress)
+                out.append(text)
+            elif step == "sync":
+                out.append(dx.sync(folder, s, force, progress))
+                for key in dx.sess.takes(s):
+                    try:
+                        out.append(f"check mosaic: {dx.mosaic(folder, s, key)}")
+                    except dx.DayxError as e:
+                        out.append(f"(no mosaic for take {key}: {str(e)[:200]})")
+            elif step == "transcribe":
+                from wonhee.analyze.speech import WhisperTranscriber
+                tr = WhisperTranscriber(settings.whisper_model, settings.whisper_device, settings.whisper_compute_type)
+                token = _gpu_lock("wonhee: dayx transcribe") if settings.whisper_device == "cuda" else None
+                try:
+                    _, text = dx.transcribe(folder, s, tr, progress)
+                finally:
+                    _gpu_release(token)
+                out.append(text)
+            elif step == "cut":
+                tj = dx.read_json(folder, dx.TRANSCRIPT)
+                if tj is None:
+                    return False, "\n".join(out + ["run transcribe first"])
+                lines = dx.lines_of(tj)
+                if plan is None or fresh:
+                    lo, hi = (int(x) for x in seconds.split("-"))
+                    if no_llm:
+                        raw = dx.heuristic_plan(lines, s)
+                        cost = 0.0
+                    else:
+                        from wonhee import llm
+                        system, prompt = dx.plan_prompt(lines, s, (lo, hi))
+                        cap = settings.cost_cap_usd if max_usd is None else max_usd
+                        intent_id = repo.create_intent(conn, f"dayx cut {folder}", "dayx_plan", 1,
+                                                       {"folder": str(folder), "seconds": seconds})
+                        try:
+                            res = llm.call_json(conn, settings, dx.DayxPlan, schema_name="dayx_plan", system=system,
+                                                prompt=prompt, intent_id=intent_id, max_tokens=4000)
+                        except llm.LLMError as e:
+                            return False, "\n".join(out + [f"the editor model failed: {e}",
+                                                             "retry, or use --no-llm for a plain cut"])
+                        raw, cost = res.value.model_dump(), res.cost_usd
+                        if cost > cap:
+                            out.append(f"WARNING: the plan cost US${cost:.3f}, over the cap US${cap:.2f}")
+                    plan = dx.build_plan(raw, lines, s)
+                    plan["cost_usd"] = round(cost, 4)
+                    out.append(f"plan ({plan['source']}, US${cost:.3f}): {len(plan['beats'])} beats, "
+                               f"{plan['seconds']:.1f} s of speech from {sum(ln.t1 - ln.t0 for ln in lines):.1f} s")
+                out += dx.apply_retakes(plan, lines)
+                out += [f"#{b['n']:>2} {b['beat']:<8} {b['seconds']:5.1f}s  [{b['caption']}]  {b['text'][:80]}"
+                        for b in plan["beats"]]
+                out += plan.get("notes", [])
+                dx.write_json(folder, dx.PLAN, plan)
+            elif step in ("angle", "source", "retakes", "render"):
+                if plan is None:
+                    return False, "\n".join(out + ["run cut first (no dayx_plan.json)"])
+                if step == "angle":
+                    out += dx.angle(folder, s, plan)
+                elif step == "source":
+                    md = dx.source(plan, _shot_searcher() if search else None)
+                    (folder / dx.BROLL).write_text(md)
+                    out.append(f"b-roll list -> {folder / dx.BROLL}")
+                elif step == "retakes":
+                    out.append(dx.retakes(folder, s, plan))
+                else:
+                    if any("layout" not in b for b in plan["beats"]):
+                        out += dx.angle(folder, s, plan)
+                    f = dx.render(folder, s, plan, progress)
+                    out.append(f"rendered {f}\npreview {f.with_name(f.stem + '_preview.mp4')}")
+                dx.write_json(folder, dx.PLAN, plan)
+            elif step == "deliver":
+                if not drive_path:
+                    m = folder.parent.name, folder.name
+                    drive_path = f"{m[0]}/{m[1]}"
+                files = sorted(p for p in folder.iterdir() if p.is_file() and p.name.startswith("dayx_")
+                               and not p.name.startswith(("dayx_session", "dayx_transcript", "dayx_edit")))
+                if not files:
+                    return False, "nothing to deliver (no dayx_* outputs)"
+                ls = subprocess.run([sys.executable, str(script), "ls", drive_path], capture_output=True, text=True)
+                have = set(ls.stdout.split())
+                v = 1
+                while any(n.startswith(f"dayx_v{v}_") for n in have):
+                    v += 1
+                with tempfile.TemporaryDirectory() as td:
+                    for p in files:
+                        shutil.copy2(p, Path(td) / f"dayx_v{v}_{p.name[len('dayx_'):]}")
+                    r = subprocess.run([sys.executable, str(script), "push", "--day", td, drive_path],
+                                       capture_output=True, text=True)
+                if r.returncode:
+                    return False, "\n".join(out + [r.stderr.strip() or r.stdout])
+                out.append(r.stdout.strip() + f" (as dayx_v{v}_*)")
+    except (dx.DayxError, RuntimeError, json.JSONDecodeError, KeyError) as e:
+        return False, "\n".join(out + [f"{type(e).__name__}: {e}"])
+    return True, "\n".join(out)
+
+
+def _gpu_lock(what: str) -> str | None:
+    """Take the shared GPU lock when this box has one (AGENTS.md); None when there is no lock tool."""
+    import re
+    import subprocess
+    from pathlib import Path
+
+    tool = Path("/home/muk/projects/gpu-lock")
+    if not tool.is_file():
+        return None
+    r = subprocess.run([str(tool), "acquire", what, "--wait", "--ttl", "1800"], capture_output=True, text=True)
+    m = re.search(r'"token":\s*"([^"]+)"', r.stdout)
+    return m.group(1) if m else None
+
+
+def _gpu_release(token: str | None) -> None:
+    import subprocess
+    if token:
+        subprocess.run(["/home/muk/projects/gpu-lock", "release", f"--token={token}"], capture_output=True)

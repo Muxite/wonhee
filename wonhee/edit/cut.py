@@ -408,8 +408,8 @@ def render(edit: dict, paths: Paths, only: list[int] | None = None, progress=pri
     write `<name>_<version>.mp4`, a 540p `_preview.mp4` and a `_contact.jpg` into paths.out."""
     style = edit["style"]
     for seg in edit["segments"]:
-        if not seg.get("time"):
-            raise CutError(f"card #{seg.get('n')} has no time")
+        if not seg.get("time") and style.get("time_line", True):  # style time_line false: cards carry only
+            raise CutError(f"card #{seg.get('n')} has no time")         # their line (dayx talk cards)
     paths.out.mkdir(parents=True, exist_ok=True)
     tmp = paths.work / "render"
     tmp.mkdir(parents=True, exist_ok=True)
@@ -747,12 +747,7 @@ def needs_report(edit: dict, search=None, threshold: float = 0.12, k: int = 3) -
         out.append(f"- **{nd['id']}** {nd['want']}: " + "; ".join(f"{lbl} ({s:.2f})" for s, lbl in hits))
     out += ["", f"## Ask Muk to film ({len(film)})"]
     for nd in film:
-        bits = [f"If you could add 1 clip of {nd['want']}"]
-        if nd.get("framing"):
-            bits.append(f"framed {nd['framing']}")
-        if nd.get("seconds"):
-            bits.append(f"about {nd['seconds']} s")
-        line = ", ".join(bits) + f", it would {nd.get('why', 'help the reel')}."
+        line = request_line(nd)
         out.append(f"- **{nd['id']}**{' (card ' + str(nd['card']) + ')' if nd.get('card') else ''}: {line}")
     out += ["", f"## Find elsewhere: ask the Muse consultant or build it ({len(visual)})"]
     for nd in visual:
@@ -760,6 +755,17 @@ def needs_report(edit: dict, search=None, threshold: float = 0.12, k: int = 3) -
                    f"{' (' + nd['framing'] + ')' if nd.get('framing') else ''}? It is for: {nd.get('why', '')}. "
                    "Name sources we may use (own recordings, licensed, public domain) and how to make it if none fit.")
     return "\n".join(out)
+
+
+def request_line(nd: dict) -> str:
+    """One shot request in the words Muk asked for: "If you could add 1 clip of <want>, framed <framing>, about
+    <seconds> s, it would <why>." Shared by `needs_report` and dayx's re-take sheet."""
+    bits = [f"If you could add 1 clip of {nd['want']}"]
+    if nd.get("framing"):
+        bits.append(f"framed {nd['framing']}")
+    if nd.get("seconds"):
+        bits.append(f"about {nd['seconds']} s")
+    return ", ".join(bits) + f", it would {nd.get('why', 'help the reel')}."
 
 
 # ---------------------------------------------------------------- exposure steadying (phone auto-exposure)
