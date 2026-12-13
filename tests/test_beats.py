@@ -118,3 +118,35 @@ def test_repeats_finds_a_looped_slice_without_a_ref():
     y = np.concatenate([rng.standard_normal(8000).astype(np.float32) * 0.2, x, x, x])
     found = listen.repeats(y)
     assert found and found[0]["lag"] == pytest.approx(1.0, abs=0.06)
+
+
+def test_print_pops_a_tilted_white_bordered_card_over_a_dark_blur(tmp_path):
+    """The photo-stack move from the trend's template: the dish arrives as a print, not full frame."""
+    _clip(tmp_path / "red.mp4", "red")
+    s = {"size": [180, 320], "fps": 30, "beat": 0.5, "shots": [
+        {"src": "red.mp4", "dur": 0.5, "print": {"scale": 0.7, "angle": 5, "border": 8, "pop": 4}}]}
+    p = tmp_path / "p.json"
+    p.write_text(json.dumps(s))
+    spec = beats.load(p)
+    frames = beats._shot_frames(spec, spec["shots"][0], 15)
+    last = frames[-1]
+    assert last[160, 90, 2] > 180 and last[160, 90, 1] < 60       # red picture in the middle of the card
+    assert last[5, 5].mean() < 120                                  # corner: darkened background, not red-bright
+    bgr = last.astype(int)
+    white = (bgr.min(axis=2) > 220).sum()
+    assert white > 150                                              # the white border is there
+    assert not np.array_equal(frames[0], frames[-1])                # it pops: first frame differs from the settled one
+
+
+def test_caption_pos_places_the_text_and_load_checks_it(tmp_path, spec):
+    s = json.loads(spec.read_text())
+    s["shots"][0]["caption_pos"] = [0.3, 0.25]
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps(s))
+    sp = beats.load(p)
+    f = beats._caption_filter(sp, beats.plan(sp))
+    assert "x=w*0.3-text_w/2" in f and "y=h*0.25" in f
+    s["shots"][0]["caption_pos"] = [2, 0.25]
+    p.write_text(json.dumps(s))
+    with pytest.raises(beats.BeatsError, match="caption_pos"):
+        beats.load(p)

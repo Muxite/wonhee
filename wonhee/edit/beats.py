@@ -22,9 +22,12 @@ A spec is JSON (paths relative to the spec file, or to its `root`, itself relati
 Shot keys: `src`, `in` (s), `dur` (s) or `beats`, `speed` (2 = twice as fast), `crop` [x, y, w, h] in pixels of the
 decoded frame (short side at most the output's long side), `fit` "cover" (fill, centred on `focus` [fx, fy]) or
 "width" (fit the width, letterbox on black, centred at `box_y`), `gamma` (<1 lifts), `push` (scale added per frame),
-`intro_blur` (a zoom blur that resolves over the first frames: the "zoom blur into the cut"), `vfx` (a
+`intro_blur` (a zoom blur that resolves over the first frames: the "zoom blur into the cut"), `print` (the
+photo-stack move: the shot pops in as a tilted white-bordered card over a darkened blur of itself; keys `scale`
+0.8, `angle` degrees 4, `border` px 22, `pop` frames 4, `bg` background brightness 0.3), `vfx` (a
 wonhee.edit.vfx stack, centre mask only), `bw` (desaturate, then this contrast), `ffgrade` (an ffmpeg filter run on
-the finished shot), `caption` (shown for the whole shot), `out` "cut" | "white" | "black" with `dip` [up, down]
+the finished shot), `caption` (shown for the whole shot) with `caption_pos` [fx, fy] (centre x and top y as fractions of the frame;
+default centred at the spec's caption y), `out` "cut" | "white" | "black" with `dip` [up, down]
 frames (default 0.1 s each side; the peak sits on the boundary, so the caption swaps on the full white/black).
 
 Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none), events.jpg (the frames around every cut and dip,
@@ -64,6 +67,9 @@ def load(path: Path) -> dict:
             raise BeatsError(f"shot {k}: out must be cut, white or black")
         if s.get("fit", "cover") not in ("cover", "width"):
             raise BeatsError(f"shot {k}: fit must be cover or width")
+        cp = s.get("caption_pos")
+        if cp is not None and not (len(cp) == 2 and all(0 <= v <= 1 for v in cp)):
+            raise BeatsError(f"shot {k}: caption_pos must be [fx, fy] between 0 and 1")
         vfx.check(s.get("vfx", []))
         if not _path(spec, s["src"]).is_file():
             raise BeatsError(f"shot {k}: no such clip {_path(spec, s['src'])}")
@@ -113,6 +119,34 @@ def _fit(f: np.ndarray, s: dict, W: int, H: int) -> np.ndarray:
     return g[y0:y0 + H, x0:x0 + W]
 
 
+def _print_card(f: np.ndarray, p: dict, i: int) -> np.ndarray:
+    """The picture as a tilted white-bordered print on a darkened blur of itself. It lands with a small overshoot
+    (bigger and more tilted for the first `pop` frames), like the photo stack in the trend's template."""
+    H, W = f.shape[:2]
+    pop = max(1, int(p.get("pop", 4)))
+    k = max(0.0, 1 - i / pop) ** 2
+    border = int(p.get("border", 22))
+    cw = round(W * float(p.get("scale", 0.8)))
+    ch = round(cw * 1.18)
+    sc = max(cw / W, ch / H)
+    g = cv2.resize(f, (round(W * sc), round(H * sc)), interpolation=cv2.INTER_AREA)
+    y0, x0 = (g.shape[0] - ch) // 2, (g.shape[1] - cw) // 2
+    pic = g[y0:y0 + ch, x0:x0 + cw]
+    card = np.full((ch + 2 * border + border // 2, cw + 2 * border, 3), 1.0, np.float32)
+    card[border:border + ch, border:border + cw] = pic
+    ang = float(p.get("angle", 4)) * (1 + 1.5 * k)
+    zoom = 1 + 0.14 * k
+    h2, w2 = card.shape[:2]
+    M = cv2.getRotationMatrix2D((w2 / 2, h2 / 2), ang, zoom)
+    M[:, 2] += (W / 2 - w2 / 2, H / 2 - h2 / 2)
+    layer = cv2.warpAffine(card, M, (W, H), flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0))
+    alpha = cv2.warpAffine(np.ones((h2, w2), np.float32), M, (W, H), flags=cv2.INTER_LINEAR)
+    bg = cv2.GaussianBlur(f, (0, 0), max(6.0, W / 28)) * float(p.get("bg", 0.3))
+    shadow = cv2.GaussianBlur(np.roll(alpha, (round(H * 0.012), round(W * 0.012)), axis=(0, 1)), (0, 0), W / 60)
+    bg = bg * (1 - 0.6 * shadow[..., None])
+    return layer * alpha[..., None] + bg * (1 - alpha[..., None])
+
+
 def _shot_frames(spec: dict, s: dict, n: int) -> list[np.ndarray]:
     fps, (W, H) = spec.get("fps", 30), spec.get("size", (1080, 1920))
     speed = float(s.get("speed", 1.0))
@@ -129,6 +163,8 @@ def _shot_frames(spec: dict, s: dict, n: int) -> list[np.ndarray]:
             x = x ** float(s["gamma"])
         if s.get("push"):
             x = vfx._scale_about(x, 1 + float(s["push"]) * i, 0.5, 0.5)
+        if s.get("print"):
+            x = _print_card(x, s["print"], i)
         if blur:
             amt = float(blur.get("amount", 0.9)) * max(0.0, 1 - i / float(blur.get("frames", 6))) ** 2
             x = vfx.zoom_blur(x, None, amount=amt, keep=float(blur.get("keep", 0.22)))
@@ -188,6 +224,16 @@ def dip_curve(spec: dict, spans: list[tuple[int, int]]) -> tuple[np.ndarray, np.
     return a, col
 
 
+def _cap_x(s: dict) -> str:
+    cp = s.get("caption_pos")
+    return f"w*{cp[0]}-text_w/2" if cp else "(w-text_w)/2"
+
+
+def _cap_y(s: dict, cs: dict) -> float:
+    cp = s.get("caption_pos")
+    return cp[1] if cp else cs.get("y", 0.20)
+
+
 def _caption_filter(spec: dict, spans: list[tuple[int, int]]) -> str:
     fps = spec.get("fps", 30)
     cs = spec.get("caption", {})
@@ -201,7 +247,7 @@ def _caption_filter(spec: dict, spans: list[tuple[int, int]]) -> str:
         a0, a1 = f0 / fps, (f0 + n) / fps - 0.001
         parts.append(f"drawtext=fontfile={fp}:text='{t}':fontcolor={cs.get('color', 'white')}:"
                      f"fontsize={cs.get('size', 72)}:borderw={cs.get('border', 4)}:bordercolor=black@0.45:"
-                     f"x=(w-text_w)/2:y=h*{cs.get('y', 0.20)}:enable='between(t,{a0:.4f},{a1:.4f})'")
+                     f"x={_cap_x(s)}:y=h*{_cap_y(s, cs)}:enable='between(t,{a0:.4f},{a1:.4f})'")
     return ",".join(parts)
 
 
