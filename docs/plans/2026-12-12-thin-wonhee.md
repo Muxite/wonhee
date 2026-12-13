@@ -13,27 +13,42 @@ So there are three layers:
 - **Factory machinery:** generic typed nodes and chains, built in October for a pipeline that turns many inputs
   into many similar outputs. This is the layer to thin.
 
-## Evidence (node result cache, `data/wonhee.db`, read 2026-12-12)
+## How nodes work (asked 2026-12-13)
 
-- 56 nodes are registered. 21 have never run, as a node or as a chain step: chroma_key, content_images,
-  delivery_preview, frame_video, grid_plan, join_videos, mask_cutout, montage, photo_fit, poster, region_fx, sfx,
-  take_pick, text_behind, text_place, text_style, video_fx and the four viz_* nodes. The viz pictures for muksite
-  are made through the `wonhee viz` CLI, which calls the engines directly, so those engines stay.
-- Since 2026-10-26, only four nodes have run at all: `filter_image`, `teardown`, `ideate` and `postgame_read`.
-- Over the same period, the commits went to `wonhee/edit/worksim` (44) and per-project scripts. The reels that
-  shipped (the ER golden, OSI, leak, rust, bench) were built with bespoke specs on reusable engines, not with chains.
+A node is a thin typed wrapper, 5 to 40 lines, around an engine function in `wonhee/edit/`, `analyze/` or `art/`. The
+capability lives in the engine: chroma keying is `edit/chroma.py` (261 lines), region effects `edit/region.py`, masks
+`edit/mask.py`, text behind the subject `edit/textbehind.py`, looks and filters `edit/looks.py` and `edit/filters.py`,
+montage, transitions and sfx `edit/montage/` (about 1,800 lines). The wrapper adds four things:
+- typed inputs and outputs, so one node's output can feed the next;
+- a cache keyed on the inputs and params;
+- provenance (which run and step made a file, and what was flagged);
+- one uniform way for agents to call it: `wonhee node run <name>` and MCP `node_run`.
 
-## Proposed cuts (nothing has been deleted yet)
+For several shared pieces, the wrapper is the only way an agent can call them. Chroma keying, for example, has no
+command of its own: USAGE.md documents it as `wonhee node run chroma_key`.
 
-1. **Freeze the node/chain layer.** Stop adding nodes for one-off jobs. A new capability becomes an engine
-   function with a CLI/MCP entry, like `worksim` and `breakdown`. Chains remain for the few batch jobs that need
-   them (teardown/inspire, filters).
-2. **Delete the 21 never-run node wrappers** above. Their engines in `edit/` stay wherever a live command still uses them.
-   Git keeps the history, so any of them can come back.
-3. **Fold the October-only DESIGN rows** (meme reel styles, framing/motion, toolkit R2-R6 that nobody asks for)
-   into a single "parked" list, so DESIGN.md describes what Wonhee is actually used for.
-4. **Keep, and invest in, the reusable complex parts:** worksim scenes (one module per real app), breakdown,
-   audio mastering, and the taste layer.
+## Correction to the first draft
 
-Already done in this pass: still-frame checks for moving pieces are gone. `scripts/compare_sheet.sh` is deleted,
-and `wonhee breakdown --golden` writes a measured table plus a synced side-by-side video.
+The first draft of this plan said that 21 nodes had never run and proposed deleting them. That was wrong, for two
+reasons:
+- **The evidence was incomplete.** It counted outputs in the result cache, but some nodes are not cacheable. The
+  `viz_*` nodes run on every `wonhee viz` (48 render steps, most recently 2026-11-01), `mask_cutout` runs under
+  `viz --then cutout`, and `delivery_preview` runs from the creative worker. Steps do not record which node they
+  ran, so nobody can currently say how often a node is used.
+- **The wrappers are the reusable layer Muk wants to keep.** Shared filters, editing styles and CV pieces need a
+  uniform, cacheable, agent-callable surface. Deleting the 21 wrappers would save about 330 lines and remove that
+  surface for chroma keying, text behind the subject, region effects, montage and the rest.
+
+## Revised proposal
+
+1. **Keep every node.** The node layer is the shared toolbox. Bespoke reels should call it, not rebuild pieces
+   inline in per-project scripts.
+2. **Make usage measurable:** record the node name on each step (a DESIGN contract 7 provenance gap). Thinning
+   decisions can then rest on real counts.
+3. **Thin the docs, not the toolbox:** fold the October-only DESIGN rows that were never built (meme reel styles,
+   framing/motion, toolkit R2-R6) into one parked list.
+4. **Watch for duplication:** when a bespoke edit needs a capability a node already has (keying, masks, looks,
+   sfx), it calls the node. When a second reel needs a piece of a bespoke script, that piece becomes a node.
+
+Already done: still-frame checks for moving pieces are gone. `scripts/compare_sheet.sh` is deleted, and
+`wonhee breakdown --golden` writes a measured table plus a synced side-by-side video.
