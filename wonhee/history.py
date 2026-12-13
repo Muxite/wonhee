@@ -38,6 +38,17 @@ _NOT_MUK = ("<", "This session is being continued", "Base directory for this ski
             "[Request interrupted", "[Image", "Agent instructions for this run", "Caveat:", "# ")
 # Paperclip writes some comments under the board user's name; they are the platform, not Muk.
 _PLATFORM = ("Paperclip tried to start", "The automatic review-path repair", "Paperclip has blocked")
+# A Claude session steering a project for Muk posts under his board account and marks it (AUT-261, 2026-12-13).
+# Only the quote blocks in such a comment are his own words; the rest is the stand-in and must never become taste.
+_PROXY = ("written by Claude for Muk", "[for Muk]")
+
+
+def muk_words(body: str) -> str:
+    """The part of a board comment that is Muk's: all of it, or only the quoted lines of a stand-in's comment."""
+    if not any(m in body for m in _PROXY):
+        return body
+    quoted = [ln[1:].strip() for ln in body.splitlines() if ln.lstrip().startswith(">")]
+    return "\n".join(q for q in quoted if q).strip()
 
 
 @dataclass
@@ -143,9 +154,10 @@ def turns_from_paperclip(project: str = "wonhee") -> list[Turn]:
     out: list[Turn] = []
     for i in issues:
         ref = i.get("identifier") or i["id"][:8]
-        if i.get("createdByUserId") and (i.get("description") or "").strip():
+        desc = muk_words((i.get("description") or "").strip())
+        if i.get("createdByUserId") and desc:
             out.append(Turn(id=f"pc-issue-{i['id']}", source=f"paperclip:{ref}", ts=i.get("createdAt", ""),
-                            context=f"(new task) {i['title']}", text=i["description"][:4000]))
+                            context=f"(new task) {i['title']}", text=desc[:4000]))
         try:
             comments = sorted(_rows(_paperclip_api(f"/api/issues/{i['id']}/comments"), "comments"),
                               key=lambda c: c.get("createdAt", ""))
@@ -154,9 +166,10 @@ def turns_from_paperclip(project: str = "wonhee") -> list[Turn]:
         prev = f"(task) {i['title']}"
         for c in comments:
             body = (c.get("body") or "").strip()
-            if c.get("authorUserId") and not c.get("authorAgentId") and body and not body.startswith(_PLATFORM):
+            mine = muk_words(body)
+            if c.get("authorUserId") and not c.get("authorAgentId") and mine and not body.startswith(_PLATFORM):
                 out.append(Turn(id=f"pc-comment-{c['id']}", source=f"paperclip:{ref}", ts=c.get("createdAt", ""),
-                                context=prev[-CONTEXT_CHARS:], text=body[:4000]))
+                                context=prev[-CONTEXT_CHARS:], text=mine[:4000]))
             prev = body or prev
     return out
 

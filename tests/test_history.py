@@ -41,3 +41,13 @@ def test_mine_dry_run_counts_without_calling(tmp_path, settings):
     assert len(h._chunks(turns)) >= 2
     out = h.mine(None, settings, turns, dry_run=True)
     assert "20 new" in out and "est $" in out
+
+
+def test_stand_in_comments_keep_only_muks_quoted_words():
+    from wonhee.history import muk_words
+    plain = "make it slower"
+    assert muk_words(plain) == plain
+    proxy = ("Muk, verbatim:\n\n> the idea is a trndsttr edit\n>\n> dish after dish\n\nGo ahead.\n\n"
+             "_(steering note written by Claude for Muk; not Muk's own words)_")
+    assert muk_words(proxy) == "the idea is a trndsttr edit\ndish after dish"
+    assert muk_words("[for Muk] use the desk clip") == ""
