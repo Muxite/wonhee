@@ -25,7 +25,8 @@ golden in [GOLDEN.md](../taste/GOLDEN.md). For an idea, a brief or a "why did it
 | Reel styles | `uv run wonhee reel styles` (legend, explainer, scrapbook, series, list, lecture) | start from a style before writing a new renderer |
 | Looks, cards, layouts | `wonhee/art/`, `wonhee/edit/`, `wonhee wrapped`, `wonhee slop`, `wonhee picmerge`, `wonhee recolor` (palette regrade + palette-pull reel, the "Huedini" format: [recolor.md](../production/recolor.md)) | a look used twice becomes a `--set look=<preset>` or a node |
 | Nodes and chains | `uv run wonhee node list`, `docs/TOOLS.md` | prefer a node over a one-off script |
-| Drive | `scripts/drive_safe.py` | footage read-only, writes under `outputs/` only |
+| Drive | `scripts/drive_safe.py` | footage read-only; the maker never pushes drafts, the lead pushes the version that passed review |
+| Trend / beat-cut reels | `uv run wonhee cut beats spec.json` ([footage.md › Beat cuts](../production/footage.md#beat-cuts-trend-reels)) | one continuous music bed, dips, inserts, per-shot fx, an `events.jpg` for review |
 | Past results | `docs/postgame/` | what worked; reuse the winners' structure |
 
 Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to re-render it).
@@ -47,7 +48,7 @@ a topic with several reels gets its own toolkit; never generalise an approach Mu
 | `wonhee-reviewer` | reviews every format against its golden, replies `pass` or `fix` with timestamped notes | 1 run |
 | `wonhee-ideas` | (Sonnet) the idea room: one idea card per idea in the **Wonhee ideas** project; Muk says make / park / sharpen; weekly batch of at most 5 | 1 run |
 
-Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview + file attached) → reviewer →
+Hand-offs are assignments: maker → `wonhee-lead` (status `todo`, preview + file attached) → reviewer →
 `wonhee-lead` → Muk (`ready-to-publish`) or back to the maker on `fix`. A content project goes to `wonhee-lead`.
 
 ## How a deliverable runs (the fast loop)
@@ -73,8 +74,21 @@ Hand-offs are assignments: maker → `wonhee-lead` (status `in_review`, preview 
 3. Every visual result: a preview to watch and the full file, both attached to the task.
 4. Update `STATUS.md` before you stop. Code changes go on the task's worktree branch with `uv run pytest`
    passing, then fast-forward to `main` (AGENTS.md › Shared work). Never touch another task's project folder.
-5. Done: comment the result and assign the task to `wonhee-lead` with status `in_review`. On a `fix`, the
-   same task comes back to you with the reviewer's notes; on Muk's comments, keep going in the same task.
+4a. **Listen and look before hand-off.** Numbers (SSIM, LUFS) are not a check of what a viewer gets. Run
+   `uv run wonhee cut listen <file>`: it fails on a repeated audio slice (a looped chunk sounds like a skipping
+   record) and lists speech in the music bed. Fix every fail. On a beat-cut reel attach `events.jpg`.
+4b. **Push back with evidence.** If the brief or a comment contradicts the footage (it names a clip that does not
+   show what it says, or the footage already has what it asks you to fetch elsewhere), write `Conflict: brief says
+   X; footage shows Y` with a frame attached, and do what the footage and Muk's own words support. Don't silently
+   follow an instruction you have evidence against (AUT-261: a wrong "use the trend clip" cost v2-v4).
+5. Done, in this order:
+   1. Re-read the task's comments posted since your run started; a new comment from Muk is part of this round.
+   2. Post the hand-off comment (`POST …/issues/{id}/comments`, check for 201): what changed, the local
+      `outputs/vN` path, the listen result, any `Conflict:` lines. Attach preview + blank.
+   3. **Last call of the run**, separately: assign the task to `wonhee-lead`, status `todo`. Paperclip kills your
+      run when the task is reassigned; a comment sent in the same PATCH can be lost (it was, twice, on AUT-261).
+   Don't push drafts to Drive: the lead pushes the version that passes review. On a `fix`, the same task comes back
+   with the reviewer's notes; first `git -C <worktree> rebase main` so tools added since you started are there.
 
 ## Fixed
 

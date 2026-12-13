@@ -40,12 +40,14 @@ you read first and update before you stop. One Paperclip task is one conversatio
 ## Rules
 
 - **Never publish.** Muk does all publishing: no `wonhee publish`, no `publish_muksite`, no posting anywhere.
-  Uploading a finished file to the project's Drive `outputs/` folder (through `drive_safe.py`) is fine.
+  Drafts stay local; in the team flow the lead pushes the version that passed review to Drive. On a task Muk gave
+  you directly, uploading the finished file to the project's Drive `outputs/` folder (through `drive_safe.py`) is fine.
 - **Use Wonhee's tools first** (`uv run wonhee node list`, `docs/TOOLS.md`). A project's own scripts are fine
   for that project; promote anything reused (AGENTS.md › Shared work).
-- **Team hand-off** (tasks from `wonhee-lead`): when the deliverable is ready, assign the task to `wonhee-lead`
-  with status `todo` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`;
-  Paperclip refuses `in_review` for an agent); it routes review. A task Muk assigned you directly goes back to
+- **Team hand-off** (tasks from `wonhee-lead`): follow `docs/families/content.md` step 5 exactly: re-read new
+  comments, post the hand-off comment on its own, and only then, as the last call, assign the task to `wonhee-lead`
+  with status `todo` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`, no
+  comment in that PATCH; Paperclip refuses `in_review` for an agent); it routes review. A task Muk assigned you directly goes back to
   Muk as `in_review`, as before.
 - **Your run ends at your final answer; Paperclip kills anything still running 5 s later.** Background commands
   are off. Run renders and tests in the foreground (Bash timeout up to 60 min), the tests you touched first. Never
