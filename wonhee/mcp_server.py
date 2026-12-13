@@ -109,18 +109,22 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
 def cut(action: str, target: str, footage: str | None = None, work: str | None = None, out: str | None = None,
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
-        tz: str = "America/Toronto", search: bool = False, strength: float = 0.85) -> str:
+        tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
+        at: float = 0.0, dur: float | None = None) -> str:
     """Footage reels (the dayinlife shape; docs/production/footage.md). action: scan (target = footage folder:
     measured table of every clip, nested folders included, outputs/ skipped, cached in footage.json), pace (target =
     edit.json: read-time gate per card; fit=True tightens cards by speeding whole shots up), match (set each shot's
     gamma toward target_luma), screens (pre-cut private screens), render (cards -> mp4 + preview + contact sheet;
     `only` = card numbers to redo), audio (key clicks under the type-on, src -> dst), needs (the edit's `needs` list: covered by footage, shot requests
     for Muk with framing and why, questions for the Muse; search=True runs the SigLIP shot search, take the GPU lock),
-    steady (target = a clip: damp phone auto-exposure swings into dst, `strength` share removed, reports the measured swing before and after).
+    steady (target = a clip: damp phone auto-exposure swings into dst, `strength` share removed, reports the measured swing before and after),
+    looks (target = a clip: measure it and render a labelled side-by-side of the original and up to four effect
+    stacks that fit, from `at` for `dur` s into dst; `stack` = comma-separated preset names forces them), fx (target =
+    a clip: run `stack`, a preset name or a JSON list of vfx steps, into dst; in an edit put it on a shot as "vfx").
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,
-                           clicks_db, tz, search, strength)
+                           clicks_db, tz, search, strength, stack, at, dur)
     return text if ok else "FAIL\n" + text
 
 

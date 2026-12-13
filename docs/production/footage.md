@@ -134,8 +134,58 @@ colour, and anything "wrong" (blur, black, grain) is chosen, not left over.
 2. **Match shots to each other:** `cut match` (exposure). Still to build: white balance and skin tone across
    shoot days.
 3. **One look for the reel:** `style.looks` (a palette and a curve, like the tea-party set).
-4. **Deliberate moves, proposed per shot** (next phase): background crush or blur behind a lit subject, selective
-   blur, a vignette that follows the subject, grain or diffusion when the reel's mood wants it (dayinlife said no
-   grain). The proposer reads the scan (dark, busy, soft, flash-lit subject) and a cheap vision look at one frame,
-   and writes each proposal with why and a before/after clip; Muk picks. Masks come from the existing `mask` and
-   `region_fx` engines; nothing ships unless it beats the plain grade in motion.
+4. **Deliberate moves, proposed per shot:** built as shot effects, below. Nothing ships unless it beats the plain
+   grade in motion.
+
+## Shot effects (`vfx`) and the look proposer (Muk, 2026-12-13, with 15 more reference photos)
+
+> "theres also effects like zoomblur, soft light etc that are good and effects worth replicating … the ability to
+> 'relight' would be very cool. all sorts of techniques, CV systems should be avail."
+
+What the second set of photos does:
+
+| Photo | Effect | Step that makes it |
+|---|---|---|
+| Food in Muk's story (Dec 2) | Zoom blur around a sharp plate, rainbow prism fringes, soft glow | `zoom_blur` + `prism` + `soft_light` (preset `dreamy`) |
+| Night tower, "vintage preset" (Dec 6) | Milky blacks, halation and bloom on the lit windows, colour fringes, grain | `filter` with fade, halation, bloom, glow, aberration, grain (preset `vintage`) |
+| Flash portrait on the stairs, earphones selfie | On-camera flash: bright, flat, neutral face; the room falls off | `flash` (preset `flash`) |
+| Idol grid, stage shot, elevator selfie | Soft beauty light, background defocused or dark, a warm key | `separate` + `relight` + `soft_light` (preset `portrait_soft`) |
+| Cherry blossom on blue, mountain in cloud shadow | One subject against a plain dark or saturated field | `separate` with `object` masks (preset `spotlight`; `moody` for a person) |
+| Port, CN tower, office monitors | Clean daylight grade, dehaze, depth of field | existing grades and `filter` knobs; depth blur is not built |
+
+**Steps** (`wonhee/edit/vfx.py`, run frame by frame, in order):
+
+| Step | What it does | Main knobs |
+|---|---|---|
+| `zoom_blur` | Radial blur; the middle `keep` share of the frame stays sharp | `amount`, `keep`, `cx`, `cy` |
+| `prism` | Red, green and blue pulled apart toward the edges, plus a faint rainbow ghost | `amount`, `keep` |
+| `soft_light` | Orton / pro-mist: a blurred copy in soft-light blend, highlights bleed a little | `amount`, `radius`, `lift` |
+| `separate` | Background darker (`dim`), defocused (`blur`) or greyer (`desat`); the subject untouched. The blur is weighted so the subject does not bleed a halo | `dim`, `blur`, `desat`, `kind` |
+| `flash` | Subject up about a stop, shadows filled, colour neutralised, a little sheen; the room falls off with distance from the subject | `amount`, `falloff`, `kind` |
+| `relight` | A key light from `angle` degrees (0 right, 90 above, 135 upper left). The shape is a soft dome from the mask plus the subject's own shading; lit side warmer, far side a touch cooler | `amount`, `angle`, `warmth`, `kind` |
+| `filter` | Every `wonhee filter` knob on video; grain re-seeded per frame so it moves | `knobs`, `intensity` |
+
+Masks: `kind` is `person` or `object` (the CPU ONNX models in `data/models`), `subject` (both: a person and what they
+hold; the person model alone dropped the burrito in Muk's hand and blurred it), or `center` (a soft ellipse, no model).
+The model runs on every 6th frame at 512 px, masks in between are interpolated, edge-guided on each frame and choked
+by 1.2% of the long side, so they neither flicker nor lag much, and a darkened room meets the hair instead of leaving
+a bright rim (seen on the chips clip before the choke). On the dark-room desk clip `flash` read as real flash.
+
+**Proposing** (`wonhee cut looks clip.mp4 --at 1 --dur 3`): measures the middle frame (brightness, share of hot
+light, warm colour, faces with the YuNet detector, how much of the frame one object fills) and renders the original
+plus four stacks side by side, labelled, with the reason for each. Rules: a face in a dark frame gets `flash` first;
+a face never gets `zoom_blur` or `prism` (they bend the face at the edge); warm, face-free frames (food) get `dreamy`
+and `zoom_punch`; `spotlight` only when one object fills 5-50% of the frame; night with bright lights gets `vintage`.
+The person mask alone is not trusted to mean "a person": it fired on white plates and tablecloths.
+`--stack dreamy,vintage` forces the choice.
+
+**Using one:** put the stack on the shot in the edit, `"vfx": [{"fx": "zoom_blur", "amount": 0.45}, ...]`, or a
+preset's steps from `vfx.PRESETS`. `cut render` runs that shot's span through it once into `<work>/vfx/` (cached by
+source, span and stack); the rest of the card pass is unchanged. `wonhee cut fx clip.mp4 --stack dreamy` writes one
+clip with a preset or a JSON stack, to look at alone. Speed at 1080x1920 on this box (measured 2026-12-13): the
+steps take 0.2-0.35 s a frame each (zoom blur 0.17, prism 0.21, soft light 0.24-0.33); a 2 s `flash` shot (58 frames,
+person and object masks) took 59 s end to end, so budget about a minute per 2 s of masked shot. `cut looks` works at
+360 px wide and takes 30-45 s for 2.5 s of clip.
+
+Not built yet: depth-aware blur (needs a depth model on the GPU), relighting from a real normal map, face-only
+beauty retouch, motion-tracked effects that follow an object across a pan.

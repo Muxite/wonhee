@@ -10,7 +10,11 @@ The edit spec (JSON) is the v14 one:
      "style": {fonts, sizes, text_y, box, shadow, type_on_s, ambient_volume, "looks": {name: {knobs, texture, intensity}}},
      "pre": [screen pre-cuts, see prep_screens],
      "segments": [{"n", "time", "caption", "look"?, "style"?, "spin"?, "enh"?, "volume"?,
-                   "shots": [{"src", "in", "out", "speed"?, "rotate"?, "focus_x"?, "gamma"?}]}]}
+                   "shots": [{"src", "in", "out", "speed"?, "rotate"?, "focus_x"?, "gamma"?, "vfx"?}]}]}
+
+A shot's `vfx` is a stack of frame-by-frame effects (wonhee.edit.vfx: zoom blur, prism, soft light, background
+separation, flash, relight, any filter knob); that shot's span is rendered through it once into <work>/vfx/ (cached by
+source, span and stack) and the card uses the result.
 
 One card = one segment: its shots are cut together under one caption. The time types on first, then the line, done
 by `type_on_s`; a clock `spin` moves the time between two values (the 3 h meeting). Every card is one ffmpeg pass
@@ -48,7 +52,7 @@ ENH = {
     "cas": "cas=strength=0.5",
 }
 ROTATE = {"cw": "transpose=1,", "ccw": "transpose=2,", "180": "hflip,vflip,"}
-SHOT_KEYS = ("src", "in", "out", "speed", "rotate", "focus_x", "gamma")
+SHOT_KEYS = ("src", "in", "out", "speed", "rotate", "focus_x", "gamma", "vfx")
 
 
 class CutError(RuntimeError):
@@ -86,6 +90,7 @@ class Paths:
     work: Path
     out: Path
     fonts: Path = field(default=FONTS)
+    models: Path | None = None  # subject-mask models for vfx steps that need one (flash, relight, separate)
 
     def src(self, sh: dict) -> Path:
         s = sh["src"]
@@ -315,6 +320,7 @@ def render_card(i: int, seg: dict, style: dict, look: dict, lut_path: Path, path
     png = card_frames(seg, {**style, **seg.get("style", {})}, tmp / f"type{i:02d}", out_dur, paths.fonts)
     vol = seg.get("volume", style.get("ambient_volume", 0.35))
     cmd, fv, fa = ["-v", "error", "-y"], [], []
+    shots = [vfx_shot(sh, paths) for sh in shots]
     for k, sh in enumerate(shots):
         src = paths.src(sh)
         dur, speed = sh["out"] - sh["in"], sh.get("speed", 1.0)
@@ -351,6 +357,28 @@ def render_card(i: int, seg: dict, style: dict, look: dict, lut_path: Path, path
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", str(out)]
     ffmpeg(cmd)
     return out
+
+
+def vfx_shot(sh: dict, paths: Paths) -> dict:
+    """A shot with a `vfx` stack becomes a pre-rendered clip of its span (cached), so the card pass stays one ffmpeg
+    graph. Rotation stays on the shot: vfx decodes with the phone's own orientation, as the card pass does."""
+    if not sh.get("vfx"):
+        return sh
+    from wonhee.edit import vfx
+
+    src = paths.src(sh)
+    try:
+        vfx.check(sh["vfx"])
+        key = vfx.stack_key(src, sh["in"], sh["out"], sh["vfx"])
+        dst = paths.work / "vfx" / f"{src.stem}_{key}.mp4"
+        if not dst.is_file():
+            tmp = dst.with_name(dst.stem + ".part.mp4")
+            vfx.apply_clip(src, tmp, sh["vfx"], sh["in"], sh["out"] - sh["in"], paths.models)
+            tmp.replace(dst)
+    except vfx.VfxError as e:
+        raise CutError(f"shot {src.name} {sh['in']}-{sh['out']}: {e}") from e
+    dur = sh["out"] - sh["in"]
+    return {**{k: v for k, v in sh.items() if k != "vfx"}, "src": str(dst.resolve()), "in": 0.0, "out": dur}
 
 
 def contact_sheet(edit: dict, tmp: Path, out: Path, fonts: Path) -> None:

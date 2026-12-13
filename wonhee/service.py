@@ -1917,7 +1917,8 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
 def cut(action: str, target: str, footage: str | None = None, work: str | None = None, out: str | None = None,
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
-        tz: str = "America/Toronto", search: bool = False, strength: float = 0.85) -> tuple[bool, str]:
+        tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
+        at: float = 0.0, dur: float | None = None) -> tuple[bool, str]:
     """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
     - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
       cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
@@ -1929,6 +1930,12 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     - audio TARGET=edit.json: key clicks under each type-on, src -> dst (video copied).
     - steady TARGET=clip: damp phone auto-exposure swings (fast ones; slow light changes stay), src -> dst
       (default <clip>_steady.mp4); strength 1 removes a swing fully, 0.85 leaves a trace.
+    - looks TARGET=clip: measure the clip and render one labelled side-by-side of the original and up to four effect
+      stacks that fit it (dst, default <clip>_looks.mp4), from `at` for `dur` (default 3) seconds. `stack` = comma-
+      separated preset names forces the choice. For Muk to pick from; nothing is applied.
+    - fx TARGET=clip: run a vfx stack over the clip from `at` for `dur` seconds into dst (default <clip>_fx.mp4).
+      `stack` = a preset name or a JSON list of steps (wonhee/edit/vfx.py). In an edit, put the stack on a shot as
+      "vfx" instead; render applies it.
     - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
       SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
     Paths default to the project layout: footage = <project>/broll, work = the edit's folder, out =
@@ -1960,6 +1967,32 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         return True, (f"wrote {d}\nexposure swing (worst 1 s, log luma): {r['swing_before']} -> {r['swing_after']}; "
                       f"largest correction {r['max_gain']}; {r['frames']} frames at {r['fps']} fps\n"
                       "use it in an edit as a pre-cut (copy into <work>/pre/ and set \"src\": \"pre/<name>.mp4\")")
+    if action in ("looks", "fx"):
+        from wonhee.config import get_settings
+        from wonhee.edit import vfx
+        if not t.is_file():
+            return False, f"no such clip: {t}"
+        models = get_settings().home / "models"
+        try:
+            if action == "looks":
+                d = Path(dst).expanduser() if dst else t.with_name(t.stem + "_looks.mp4")
+                names = [n.strip() for n in stack.split(",") if n.strip()] if stack else None
+                r = vfx.propose(t, d, at, dur or 3.0, models, names)
+                m = r["measure"]
+                body = [f"wrote {d} (original, then {', '.join(n for n, _ in r['looks'])})",
+                        f"measured: luma {m['luma']}, hot lights {m['hot']}, chroma {m['chroma']}, warm {m['warm']}, "
+                        f"faces {m['faces']}, object share {m['object']}"]
+                body += [f"- {n}: {why}" for n, why in r["looks"]]
+                body.append("to use one: put its stack on the shot as \"vfx\" (wonhee cut fx shows a single one)")
+                return True, "\n".join(body)
+            if not stack:
+                return False, f"fx needs a stack: a preset ({', '.join(sorted(vfx.PRESETS))}) or a JSON list of steps"
+            steps = vfx.PRESETS[stack] if stack in vfx.PRESETS else json.loads(stack)
+            d = Path(dst).expanduser() if dst else t.with_name(t.stem + "_fx.mp4")
+            r = vfx.apply_clip(t, d, steps, at, dur, models)
+            return True, f"wrote {d}: {r['frames']} frames at {r['fps']} fps, {r['mask_keys']} mask keyframes"
+        except (vfx.VfxError, json.JSONDecodeError) as e:
+            return False, str(e)
     if not t.is_file():
         return False, f"no such edit: {t}"
     edit = json.loads(t.read_text())
@@ -1967,7 +2000,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     project = work_d.parent if work_d.name == "work" else work_d.parent.parent if work_d.parent.name == "work" \
         else work_d.parent
     paths = engine.Paths(footage=Path(footage).expanduser() if footage else project / "broll", work=work_d,
-                         out=Path(out).expanduser() if out else project / "outputs" / edit.get("version", "v1"))
+                         out=Path(out).expanduser() if out else project / "outputs" / edit.get("version", "v1"),
+                         models=__import__("wonhee.config", fromlist=["get_settings"]).get_settings().home / "models")
     try:
         if action == "pace":
             lines = engine.fit(edit, slack, tuple(keep or ())) if fit else []
@@ -2000,7 +2034,7 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             return True, f"wrote {o}"
     except engine.CutError as e:
         return False, str(e)
-    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs, steady)"
+    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs, steady, looks, fx)"
 
 
 def _shot_searcher():
