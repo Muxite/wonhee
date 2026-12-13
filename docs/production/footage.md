@@ -71,3 +71,32 @@ centred at y 520 of 1920. A soft 0.35 box only on busy or bright backgrounds (sc
   stay-home vlog 50 / 79.2, Jensen explainer 61 / 75.9, cafe clip 7 / 19.8, others 6-10 shots in 12-16 s. The long
   references cut about twice as often as we did (1.3-1.6 s a shot vs 2.3 s) and pull in outside visuals (news,
   interviews, archive), which is why `cut needs` exists.
+
+## Subtitle management: lessons from a reference (content 123, 2026-12-13)
+
+Muk sent [@celfstudies' Tokyo day-in-the-life](https://www.instagram.com/reel/DgPh_4EgYj-/) (5.9M plays, 18.7 s, 13
+shots): "beyond what I'm expecting, but there are things to learn … intelligently spacing or editing or choosing what
+is on screen at a given moment is important for comprehension." Read at 4 frames a second; what it does with words:
+
+1. **Words have fixed homes.** A brand line ("vlog / day in my life ★") sits top-left for the whole reel; the time
+   and a label sit right-aligned on the right, at the same height on every beat. The eye never searches, so it
+   reads the picture and still catches every label.
+2. **Labels, not sentences.** Every beat label is 1 to 3 words: "Get Ready", "Breakfast", "Train", "Shop, Shop,
+   Shop", "DINNER", "Editing 🍵", "Pass Out". The time does half the work.
+3. **Text is decoupled from the cut.** A label stays up for about 3 s while 2 to 4 shots cut under it (1.4 s a
+   shot). "TOKYO" builds letter by letter across four shots. Because the words don't reset at each cut, the shots
+   can be far faster than a sentence could be read.
+4. **Spoken words are shown big, one or two at a time, timed to the voice** ("DOMAIN", "EXPANSION"), and placed
+   behind the speaker so the face stays clear. Only the words that carry the line are shown.
+5. **Text never covers the subject.** Corners for the running labels; behind the person for big words; the middle
+   stays the picture's.
+6. **The text system closes the reel:** the brand and label pair turns into "good ★ night" on the last shot.
+7. Picture moves worth learning (P3): white cut-out wipes of the subject between shots, photos popping in over a
+   shot, a picture framed between the fingers, a sped-up lock-off of food disappearing.
+
+What changed in the toolkit: `style.layout = "hud"` draws lesson 1 (brand line left, time and label right, inside
+the IG safe zone), and the pace gate for it allows 3 words and 6 shots a card (lessons 2 and 3). Demo: the v14 cut
+with corner labels, `outputs/v14-hud/` (same shots, only the words changed; compare with v14 side by side).
+Still to build: word-timed big subtitles behind the speaker for talking clips (lesson 4, uses `speech_subs` word
+times and the `text_behind` mask), a label that spans several cards (lesson 3 beyond one card), and the closing
+transform (lesson 6).

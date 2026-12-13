@@ -213,6 +213,53 @@ def layer(text_time: str, lines: list[str], style: dict, fonts: Path, n_time=Non
     return Image.alpha_composite(base, img)
 
 
+def hud_layer(text_time: str, lines: list[str], style: dict, fonts: Path, n_time=None, n_cap=None) -> Image.Image:
+    """The corner layout (learned from a 5.9M-play vlog reference, content 123, 2026-12-13): a fixed brand line on
+    the left that never changes, and the time with a 1-3 word label right-aligned on the right, both small and at the
+    same height on every card. The eye always knows where the words are, the picture keeps the middle, and the label
+    is short enough to read in a glance, so shots can cut faster than a sentence could be read.
+    style: brand (text), brand_size, brand_weight, hud_y (top of the block, inside the IG safe zone), hud_left,
+    hud_right (right edge; the IG buttons start at 80% of the width), plus the time / caption fonts and shadow of
+    `layer`. The time and label type on as in `layer`; the brand is always fully shown."""
+    img = Image.new("RGBA", (W, BAND_H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    ft = _font(fonts, style["font_time"], style["size_time"], style.get("time_weight"))
+    fc = _font(fonts, style["font_caption"], style["size_caption"], style.get("caption_weight"))
+    y0 = style.get("hud_y", 330) - BAND_Y
+    left, right = style.get("hud_left", 64), style.get("hud_right", 850)
+    n_time = len(text_time) if n_time is None else n_time
+    n_cap = sum(len(ln) for ln in lines) if n_cap is None else n_cap
+    if style.get("brand"):
+        fb = _font(fonts, style.get("font_brand", style["font_time"]), style.get("brand_size", 72),
+                   style.get("brand_weight", 800))
+        bb = d.textbbox((0, 0), style["brand"], font=fb)
+        d.text((left, y0 - bb[1]), style["brand"], font=fb, fill=(255, 255, 255, 255))
+        if style.get("brand_sub"):
+            fs = _font(fonts, style["font_caption"], style.get("brand_sub_size", 30), 500)
+            d.text((left + 4, y0 + (bb[3] - bb[1]) + 8), style["brand_sub"], font=fs, fill=(255, 255, 255, 235))
+    tb = d.textbbox((0, 0), text_time, font=ft)
+    lh = d.textbbox((0, 0), "Ag", font=fc)
+    y = y0 + style.get("hud_time_dy", 6)
+    if text_time[:n_time]:  # right-aligned: the left edge comes from the full string, so typing grows rightwards
+        d.text((right - d.textlength(text_time, font=ft), y - tb[1]), text_time[:n_time], font=ft,
+               fill=(255, 255, 255, int(255 * style.get("time_alpha", 1.0))))
+    y += (tb[3] - tb[1]) + style.get("gap", 6)
+    rest = n_cap
+    for ln in lines:
+        part = ln[:max(0, rest)]
+        if part:
+            d.text((right - d.textlength(ln, font=fc), y - lh[1]), part, font=fc, fill=(255, 255, 255, 255))
+        rest -= len(ln)
+        y += (lh[3] - lh[1]) + style.get("line_gap", 6)
+    base = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    if style.get("shadow", 0.6):
+        sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        sh.putalpha(img.split()[3].point(lambda v: int(v * style.get("shadow", 0.6))).filter(
+            ImageFilter.GaussianBlur(style.get("shadow_r", 6))))
+        base = Image.alpha_composite(base, sh)
+    return Image.alpha_composite(base, img)
+
+
 def card_frames(seg: dict, style: dict, folder: Path, dur: float, fonts: Path) -> Path:
     """Typed text as a PNG sequence: the time types in (30% of type_on_s), then the caption, then it holds.
     A clock `spin` ({from, to, start, dur}) eases the time line from one value to the other."""
@@ -246,7 +293,8 @@ def card_frames(seg: dict, style: dict, folder: Path, dur: float, fonts: Path) -
         nc = 0 if t < t_time else min(total, int(total * (t - t_time + 1 / FPS) / max(t_cap, 1e-3)) + 1)
         key = (tt, nt, nc)
         if key != last_key:
-            last_img = layer(tt, lines, style, fonts, nt, nc)
+            draw = hud_layer if style.get("layout") == "hud" else layer
+            last_img = draw(tt, lines, style, fonts, nt, nc)
             last_key = key
         last_img.save(folder / f"f{k:04d}.png", compress_level=1)
     return folder / "f%04d.png"
@@ -348,7 +396,7 @@ def render(edit: dict, paths: Paths, only: list[int] | None = None, progress=pri
         pieces.append(p)
     base = paths.out / f"{edit.get('name', 'cut')}_{edit.get('version', 'v1')}"
     lst = tmp / "list.txt"
-    lst.write_text("".join(f"file '{p}'\n" for p in pieces))
+    lst.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces))  # concat reads paths relative to the list
     final = base.with_suffix(".mp4")
     ffmpeg(["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy",
             "-movflags", "+faststart", str(final)])
@@ -367,9 +415,15 @@ def read_need(seg: dict, type_on: float) -> float:
     return type_on + (0.6 + words / 3.2 if words else 0)
 
 
-def pace(edit: dict, max_words: int = 14, max_shots: int = 2) -> tuple[list[dict], float]:
-    """The read-time gate per card: have vs need seconds, words, shots, ok."""
-    ton = edit.get("style", {}).get("type_on_s", 0.4)
+def pace(edit: dict, max_words: int | None = None, max_shots: int | None = None) -> tuple[list[dict], float]:
+    """The read-time gate per card: have vs need seconds, words, shots, ok. Defaults: 14 words and 2 shots for the
+    centred caption; 3 words and 6 shots for the corner (hud) layout, where a short label stays put while shots cut
+    under it (the reference cut every 1.4 s under 3 s labels). style.max_words / style.max_shots override."""
+    st = edit.get("style", {})
+    ton = st.get("type_on_s", 0.4)
+    hud = st.get("layout") == "hud"
+    max_words = max_words or st.get("max_words") or (3 if hud else 14)
+    max_shots = max_shots or st.get("max_shots") or (6 if hud else 2)
     rows = []
     for s in edit["segments"]:
         have, need = seg_dur(s), read_need(s, ton)

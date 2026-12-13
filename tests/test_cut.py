@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -150,3 +151,33 @@ def test_needs_report_routes_film_and_visual_requests():
             "about 2 s, it would give the first half second a person.") in md
     assert "Where could we get an agent dashboard" in md
     assert "not searched" in cut.needs_report(e)
+
+
+def test_hud_layout_keeps_words_in_the_corners():
+    st = {**STYLE, "layout": "hud", "brand": "day in my life", "brand_sub": "intern", "size_time": 46,
+          "size_caption": 42, "hud_y": 330, "hud_left": 64, "hud_right": 850}
+    img = cut.hud_layer("10:47am", ["Agent factory"], st, cut.FONTS)
+    a = img.split()[3].point(lambda v: 255 if v > 128 else 0)
+    x0, y0, x1, y1 = a.getbbox()
+    assert x0 >= 60 and x1 <= 852  # left margin and the IG button strip (80% of 1080 = 864) are clear
+    assert y1 + cut.BAND_Y < 560  # the block stays at the top; the middle of the frame is the picture's
+
+
+def test_pace_gate_follows_the_layout():
+    cards = [{"n": 1, "time": "9am", "caption": "Get ready now please",
+              "shots": [{"src": "a", "in": 0, "out": 1}] * 4}]
+    e = edit_of(cards)
+    assert cut.pace(e)[0][0]["ok"] is False  # centred: 4 shots under one caption is too many
+    e["style"]["layout"] = "hud"
+    row = cut.pace(e)[0][0]
+    assert row["ok"] is False and row["words"] == 4  # hud: labels are 1-3 words
+    e["segments"][0]["caption"] = "Get ready"
+    assert cut.pace(e)[0][0]["ok"] is True  # 4 shots cut under a 2-word label that stays put
+
+
+def test_render_works_from_relative_paths(project, monkeypatch):
+    monkeypatch.chdir(project)
+    e = json.loads((project / "work" / "edit.json").read_text())
+    f = cut.render(e, cut.Paths(footage=Path("broll"), work=Path("work"), out=Path("outputs/v1")),
+                   progress=lambda m: None)
+    assert duration(project / f) == pytest.approx(4.0, abs=0.1)
