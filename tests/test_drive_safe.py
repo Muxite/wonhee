@@ -18,3 +18,18 @@ def test_leading_content_prefix_refused():
 
 def test_plain_relative_path_kept():
     assert drive_safe.clean("codesweat/osi-layer/outputs/v10b/") == "codesweat/osi-layer/outputs/v10b"
+
+
+def test_pull_all_follows_nested_folders_and_skips_outputs(tmp_path, monkeypatch):
+    seen = []
+
+    class R:
+        returncode, stderr = 0, ""
+
+    monkeypatch.setattr(drive_safe, "rclone", lambda verb, *a, **k: seen.append((verb, a)) or R())
+    monkeypatch.setattr(drive_safe, "log", lambda e: None)
+    drive_safe.pull("dayinlife", str(tmp_path), None)
+    drive_safe.pull("dayinlife", str(tmp_path))
+    deep, shallow = seen[0][1], seen[1][1]
+    assert "--max-depth" not in deep and "**/outputs/**" in deep and "outputs/**" in deep
+    assert shallow[shallow.index("--max-depth") + 1] == "1"

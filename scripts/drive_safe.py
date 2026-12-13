@@ -16,7 +16,11 @@ Rules (enforced here, not in prompts):
 Usage:
   drive_safe.py ls   [PATH] [--json]              list (read)
   drive_safe.py size PATH
-  drive_safe.py pull PATH LOCAL_DIR [--depth 1]   copy Drive -> local (read; skips outputs/)
+  drive_safe.py pull PATH LOCAL_DIR [--depth 1 | --all]
+                                                  copy Drive -> local (read; skips outputs/ at any depth).
+                                                  --all follows nested content folders all the way down and keeps
+                                                  their relative paths (Muk 2026-12-13: content folders can hold
+                                                  more content folders)
   drive_safe.py push LOCAL_DIR PATH               copy local -> Drive (PATH must be under .../outputs/...)
   drive_safe.py mkdir PATH                        (PATH must be under .../outputs/...)
 """
@@ -122,11 +126,13 @@ def push(local: str, path: str) -> None:
     print(f"pushed {len(sizes)} files ({sum(sizes.values()) >> 20} MiB) to content/{p}")
 
 
-def pull(path: str, local: str, depth: int = 1) -> None:
+def pull(path: str, local: str, depth: int | None = 1) -> None:
+    """depth None = every nested folder. outputs/ (our renders) is skipped at the top and at any depth."""
     p = clean(path)
     dst = pathlib.Path(local).expanduser()
     dst.mkdir(parents=True, exist_ok=True)
-    r = rclone("copy", remote(p), str(dst), "--max-depth", str(depth), "--exclude", "outputs/**", "-v")
+    limit = [] if depth is None else ["--max-depth", str(depth)]
+    r = rclone("copy", remote(p), str(dst), *limit, "--exclude", "outputs/**", "--exclude", "**/outputs/**", "-v")
     log({"op": "pull", "src": p, "dst": str(dst), "rc": r.returncode,
          "copied": r.stderr.count(": Copied (new)")})
     if r.returncode:
@@ -153,7 +159,7 @@ def main(argv: list[str]) -> int:
             p = clean(rest[0]); r = rclone("size", remote(p)); log({"op": "size", "path": p, "rc": r.returncode})
             print(r.stdout, end="")
         elif op == "pull":
-            depth = int(rest[rest.index("--depth") + 1]) if "--depth" in rest else 1
+            depth = None if "--all" in rest else int(rest[rest.index("--depth") + 1]) if "--depth" in rest else 1
             pull(rest[0], rest[1], depth)
         elif op == "push":
             push(rest[0], rest[1])

@@ -1912,3 +1912,106 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
         msg += "\n" + keys.render_keys(sp, keys_out, seconds, start, tail, str(r) if r and r.exists() else None)
     return msg
+
+
+def cut(action: str, target: str, footage: str | None = None, work: str | None = None, out: str | None = None,
+        only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
+        target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
+        tz: str = "America/Toronto", search: bool = False) -> tuple[bool, str]:
+    """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
+    - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
+      cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
+    - pace TARGET=edit.json: the read-time gate per card; with fit, tighten cards to read time + slack by speeding
+      the whole shot up (writes the edit back).
+    - match TARGET=edit.json: measure each shot's luma and set its gamma toward target_luma (writes the edit back).
+    - screens TARGET=edit.json: pre-cut the edit's private screens into <work>/pre/.
+    - render TARGET=edit.json: render the cards (`only` = card numbers to redo), join, preview, contact sheet.
+    - audio TARGET=edit.json: key clicks under each type-on, src -> dst (video copied).
+    - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
+      SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
+    Paths default to the project layout: footage = <project>/broll, work = the edit's folder, out =
+    <project>/outputs/<version>, where <project> is the folder above work/."""
+    import json
+    from pathlib import Path
+
+    from wonhee.edit import cut as engine
+
+    t = Path(target).expanduser()
+    if action == "scan":
+        from wonhee.analyze import footage as fs
+        if not t.is_dir():
+            return False, f"not a folder: {t}"
+        cache_p = Path(out).expanduser() if out else t / "footage.json"
+        cache = json.loads(cache_p.read_text()) if cache_p.is_file() else None
+        res = fs.scan(t, cache, tz=tz, progress=lambda m: None)
+        cache_p.parent.mkdir(parents=True, exist_ok=True)
+        cache_p.write_text(json.dumps(res, indent=1))
+        return True, fs.table(res) + f"\n\nwritten: {cache_p}"
+    if not t.is_file():
+        return False, f"no such edit: {t}"
+    edit = json.loads(t.read_text())
+    work_d = Path(work).expanduser() if work else t.parent
+    project = work_d.parent if work_d.name == "work" else work_d.parent.parent if work_d.parent.name == "work" \
+        else work_d.parent
+    paths = engine.Paths(footage=Path(footage).expanduser() if footage else project / "broll", work=work_d,
+                         out=Path(out).expanduser() if out else project / "outputs" / edit.get("version", "v1"))
+    try:
+        if action == "pace":
+            lines = engine.fit(edit, slack, tuple(keep or ())) if fit else []
+            if fit:
+                t.write_text(json.dumps(edit, indent=1))
+            rows, total = engine.pace(edit)
+            body = [f"{'ok ' if r['ok'] else 'BAD'} #{r['n']} {r['time']:>8} {r['words']:2d}w {r['shots']}sh "
+                    f"have {r['have']:5.2f}s need {r['need']:5.2f}s  {r['caption'][:70]}" for r in rows]
+            bad = sum(not r["ok"] for r in rows)
+            return bad == 0, "\n".join(lines + body + [f"total {total:.1f}s, {bad} failing card(s)"])
+        if action == "match":
+            lines = engine.match_exposure(edit, paths, target_luma, keep=tuple(keep or ()))
+            t.write_text(json.dumps(edit, indent=1))
+            return True, "\n".join(lines + [f"written: {t}"])
+        if action == "screens":
+            outs = engine.prep_screens(edit, paths, progress=lambda m: None)
+            return True, "\n".join(str(o) for o in outs) or "no `pre` entries in the edit"
+        if action == "render":
+            f = engine.render(edit, paths, only, progress=lambda m: None)
+            rows, total = engine.pace(edit)
+            bad = [r["n"] for r in rows if not r["ok"]]
+            return True, (f"rendered {f} ({total:.1f}s, {len(rows)} cards)\npreview and contact sheet beside it"
+                          + (f"\nWARNING: cards {bad} fail the read-time gate (wonhee cut pace)" if bad else ""))
+        if action == "needs":
+            return True, engine.needs_report(edit, _shot_searcher() if search else None)
+        if action == "audio":
+            if not src or not dst:
+                return False, "audio needs src (the rendered cut) and dst"
+            o = engine.add_clicks(edit, Path(src).expanduser(), Path(dst).expanduser(), clicks_db)
+            return True, f"wrote {o}"
+    except engine.CutError as e:
+        return False, str(e)
+    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs)"
+
+
+def _shot_searcher():
+    """search(query, k) -> [(score, label)] over every indexed shot (SigLIP2), or None when nothing is indexed.
+    The label is the source's sha prefix, the shot's span and its keyframe (as `wonhee shots search` prints it)."""
+    import numpy as np
+
+    from wonhee.analyze import embed
+    from wonhee.config import get_settings
+    from wonhee.db.connect import open_db
+    from wonhee.media import path_for
+
+    settings = get_settings()
+    conn = open_db(settings)
+    rows = conn.execute("SELECT media_sha256, start_ms, end_ms, keyframe_sha256, vec FROM shot_embedding WHERE model=?",
+                        (embed.MODEL_ID,)).fetchall()
+    conn.close()
+    if not rows:
+        return None
+    mat = np.stack([np.frombuffer(r["vec"], "<f2") for r in rows]).astype(np.float32)
+
+    def search(query, k):
+        sc = mat @ embed.text_vecs([query])[0].astype(np.float32)
+        return [(float(sc[i]), f"{rows[i]['media_sha256'][:12]} {rows[i]['start_ms'] / 1000:.1f}-"
+                 f"{rows[i]['end_ms'] / 1000:.1f}s {path_for(settings.media_dir, rows[i]['keyframe_sha256'])}")
+                for i in np.argsort(-sc)[:k]]
+    return search
