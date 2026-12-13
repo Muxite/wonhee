@@ -184,3 +184,33 @@ def test_vertical_intro_blur_smears_up_down_then_resolves(spec):
     assert np.abs(col(frames[0]) - col(plain[0])).max() > 30   # the bar edges smear up and down
     assert np.abs(row(frames[0]) - row(plain[0])).max() < 3    # nothing smears sideways
     assert np.array_equal(frames[5], plain[5])
+
+
+def test_pil_caption_is_pushed_out_of_the_instagram_ui(tmp_path, spec):
+    s = json.loads(spec.read_text())
+    s["size"] = [1080, 1920]
+    s["caption"] = {"engine": "pil", "font": "Archivo-VF.ttf", "axes": {"wght": 900}, "size": 100, "stroke": 8}
+    sp = beats.load(spec)
+    sp.update(size=[1080, 1920], caption=s["caption"])
+    # asks for the top strip, then for the right rail band: both must come back inside the safe zones
+    top = beats.caption_layer(sp, {"caption": "tickets", "caption_pos": [0.5, 0.0]})[2]["box"]
+    assert top[1] >= 1920 * beats.UI_TOP
+    rail = beats.caption_layer(sp, {"caption": "pull request", "caption_pos": [0.95, 0.5]})
+    assert rail[2]["moved"] and rail[2]["box"][2] <= 1080 * beats.UI_RAIL_X + 1
+    assert rail[1].max() > 0.9  # the text is actually drawn, heavy and opaque
+
+
+def test_blank_can_carry_captions_and_no_audio_track(spec, tmp_path):
+    s = json.loads(spec.read_text())
+    s["caption"] = {"engine": "pil", "font": "Archivo-VF.ttf", "size": 40, "stroke": 4}
+    s["blank"] = {"captions": True, "audio": False}
+    p = tmp_path / "b.json"
+    p.write_text(json.dumps(s))
+    r = beats.render(p, tmp_path / "out")
+    streams = lambda f: subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of",
+                                        "csv=p=0", f], capture_output=True, text=True).stdout.split()
+    assert streams(r["blank"]) == ["video"] and "audio" in streams(r["preview"])
+    pre, _ = vfx.decode(Path(r["preview"]), 0, None, 320, 30)
+    bl, _ = vfx.decode(Path(r["blank"]), 0, None, 320, 30)
+    assert np.abs(pre[5].astype(int) - bl[5].astype(int)).mean() < 3  # same captioned picture in both
+    assert (tmp_path / "out" / "captions_ui").is_dir()

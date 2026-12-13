@@ -214,6 +214,12 @@ What it gives you, and why (measured on the trend refs, [insta-2026-12-13.md](..
 - **Per-shot looks.** `intro_blur` (zoom blur resolving over the first frames; `"kind": "vertical"`, `"frames": 9`
   is the wake-up insert's vertical smear in), any `vfx` stack, `gamma`, `push`,
   and `ffgrade` for an ffmpeg grade.
+- **Heavy captions in the IG safe zones, and a silent blank.** `"caption": {"engine": "pil", "font": "Archivo-VF.ttf",
+  "axes": {"wght": 900}, "size": 112, "stroke": 11}` draws white text with a thick black stroke (the refs' look; `\n`
+  breaks lines) over the dip. Each box is moved out of the top 7.5 %, the right 13 % rail (37-86 % of the height) and
+  the bottom block from 79 % (the numbers in [watchouts.md](watchouts.md)), reported in `plan.json`, and
+  `captions_ui/` gets one frame per caption with the zones tinted red. `"blank": {"captions": true, "audio": false}`
+  gives a blank with the captions and no audio stream, for a sound Muk syncs in Instagram (v11).
 - **`events.jpg`**, the frames around every cut and dip, numbered. Attach it: a reviewer watching at about one frame
   a second misses 1-6 frame events (Muk, 2026-12-13: "low sampling rates are ineffective when we have features that
   might appear for 0.2s").

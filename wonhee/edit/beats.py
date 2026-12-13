@@ -34,7 +34,15 @@ frames (default 0.1 s each side; the peak sits on the boundary, so the caption s
 boundary on). Top-level `dip_vignette` (corner / centre luma of a white dip frame, 0.615 = the wake-up trend's ref
 #2) shades the dip colour like the reference's vignette.
 
-Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none), events.jpg (the frames around every cut and dip,
+Captions: `"caption": {"engine": "pil", "font": "Archivo-VF.ttf", "axes": {"wght": 900, "wdth": 100}, "size": 96,
+"stroke": 9, "stroke_color": "black", "color": "white"}` draws them with PIL (variable-font axes, a thick stroke, "\\n"
+line breaks) and composites them over the dip, so they can sit in both files; the default engine is ffmpeg drawtext.
+Every PIL caption box is moved out of the Instagram UI (top strip, the right-hand button rail, the bottom caption
+block; docs/production/watchouts.md) and reported in plan.json; `captions_ui/` gets one frame per caption with the
+zones drawn on it. Top-level `"blank": {"captions": true, "audio": false}` makes the blank carry the captions and no
+audio track at all (default: no captions, with audio).
+
+Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none unless `blank.captions`), events.jpg (the frames around every cut and dip,
 so a reviewer sees 1-6 frame events that a one-frame-a-second watch skips), and plan.json (frame of every boundary)."""
 from __future__ import annotations
 
@@ -45,6 +53,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 from wonhee.edit import fx, vfx
 from wonhee.edit.montage import dipchain
@@ -268,6 +277,68 @@ def _caption_filter(spec: dict, spans: list[tuple[int, int]]) -> str:
     return ",".join(parts)
 
 
+# Instagram UI zones as fractions of the frame (docs/production/watchouts.md, measured 2026-10-20): the header takes
+# the top 7.5 %, the username/caption block starts at 79 %, the button rail is the right 13 % from 37 % to 86 %.
+UI_TOP, UI_BOTTOM, UI_RAIL_X, UI_RAIL_Y = 0.075, 0.79, 0.87, (0.37, 0.86)
+
+
+def _pil_font(cs: dict) -> ImageFont.FreeTypeFont:
+    font = cs.get("font", "Archivo-VF.ttf")
+    fp = FONTS / font if not Path(font).is_absolute() else Path(font)
+    f = ImageFont.truetype(str(fp), int(cs.get("size", 96)))
+    axes = {{"wght": "Weight", "wdth": "Width"}.get(k, k): v for k, v in (cs.get("axes") or {}).items()}
+    if axes:  # variable font: pin the named axes, leave the rest at their defaults
+        f.set_variation_by_axes([axes.get(a["name"].decode() if isinstance(a["name"], bytes) else a["name"],
+                                          a["default"]) for a in f.get_variation_axes()])
+    return f
+
+
+def caption_layer(spec: dict, s: dict) -> tuple[np.ndarray, np.ndarray, dict] | None:
+    """(rgb float 0..1, alpha 0..1, info) of one shot's caption, moved out of the IG UI zones. info has the box in
+    pixels (x0, y0, x1, y1), whether it had to move, and the requested box."""
+    if not s.get("caption"):
+        return None
+    W, H = spec.get("size", (1080, 1920))
+    cs = {**spec.get("caption", {}), **s.get("caption_style", {})}
+    f = _pil_font(cs)
+    stroke = int(cs.get("stroke", cs.get("border", 8)))
+    probe = ImageDraw.Draw(Image.new("L", (8, 8)))
+    spacing = int(cs.get("size", 96) * 0.08)
+    bb = probe.multiline_textbbox((0, 0), s["caption"], font=f, stroke_width=stroke, align="center", spacing=spacing)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    cp = s.get("caption_pos")
+    cx, top = (cp[0] * W, cp[1] * H) if cp else (W / 2, cs.get("y", 0.28) * H)
+    want = (cx - tw / 2, top, cx + tw / 2, top + th)
+    x0, y0 = want[0], want[1]
+    margin = W * 0.04
+    # the rail is only a problem where the box reaches into its height band: slide it left until it clears
+    y1 = y0 + th
+    if y1 > H * UI_RAIL_Y[0] and y0 < H * UI_RAIL_Y[1] and x0 + tw > W * UI_RAIL_X:
+        x0 = W * UI_RAIL_X - tw
+    x0 = min(max(x0, margin), W - margin - tw)
+    y0 = min(max(y0, H * UI_TOP + stroke), H * UI_BOTTOM - th - stroke)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).multiline_text((x0 - bb[0], y0 - bb[1]), s["caption"], font=f, fill=cs.get("color", "white"),
+                                         stroke_width=stroke, stroke_fill=cs.get("stroke_color", "black"),
+                                         align="center", spacing=spacing)
+    a = np.asarray(layer).astype(np.float32) / 255
+    box = (round(x0), round(y0), round(x0 + tw), round(y0 + th))
+    info = {"box": box, "moved": abs(x0 - want[0]) > 1 or abs(y0 - want[1]) > 1,
+            "box_frac": [round(box[0] / W, 3), round(box[1] / H, 3), round(box[2] / W, 3), round(box[3] / H, 3)]}
+    return a[..., :3], a[..., 3], info
+
+
+def draw_ui_zones(frame: np.ndarray) -> np.ndarray:
+    """The frame with the Instagram UI zones tinted red (review picture: a caption must not touch them)."""
+    H, W = frame.shape[:2]
+    out = frame.astype(np.float32)
+    zones = [(0, 0, W, int(H * UI_TOP)), (0, int(H * UI_BOTTOM), W, H),
+             (int(W * UI_RAIL_X), int(H * UI_RAIL_Y[0]), W, int(H * UI_RAIL_Y[1]))]
+    for x0, y0, x1, y1 in zones:
+        out[y0:y1, x0:x1] = out[y0:y1, x0:x1] * 0.45 + np.array([40, 40, 255], np.float32) * 0.55
+    return out.astype(np.uint8)
+
+
 def _audio(spec: dict, length: float, dst: Path) -> Path:
     a = spec.get("audio")
     if not a:
@@ -286,13 +357,15 @@ def _audio(spec: dict, length: float, dst: Path) -> Path:
     return dst
 
 
-def _encoder(dst: Path, W: int, H: int, fps: float, audio: Path, vf: str, length: float) -> subprocess.Popen:
+def _encoder(dst: Path, W: int, H: int, fps: float, audio: Path | None, vf: str, length: float) -> subprocess.Popen:
+    """`audio` None writes no audio stream at all (the blank for a sound Muk syncs in Instagram)."""
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
-           "-r", f"{fps}", "-i", "-", "-i", str(audio), "-map", "0:v", "-map", "1:a"]
+           "-r", f"{fps}", "-i", "-"] + (["-i", str(audio), "-map", "0:v", "-map", "1:a"] if audio else ["-map", "0:v"])
     if vf:
         cmd += ["-vf", vf]
-    cmd += ["-t", f"{length:.4f}", "-c:v", "libx264", "-crf", "21", "-preset", "medium", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
+    cmd += ["-t", f"{length:.4f}", "-c:v", "libx264", "-crf", "21", "-preset", "medium", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "192k"] if audio else ["-an"]
+    cmd += ["-movflags", "+faststart", str(dst)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
@@ -339,12 +412,19 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
     if spec.get("dip_vignette", 1.0) < 1.0:
         shade = (1 - dipchain._alpha((W, H), dipchain.amount_for(spec["dip_vignette"])))[..., None].astype(np.float32)
     preview, blank = out / f"{name}_preview.mp4", out / f"{name}_blank.mp4"
-    encs = [_encoder(preview, W, H, fps, audio, _caption_filter(spec, spans), length),
-            _encoder(blank, W, H, fps, audio, "", length)]
+    bs = spec.get("blank", {})
+    pil = spec.get("caption", {}).get("engine", "drawtext") == "pil"
+    if bs.get("captions") and not pil:
+        raise BeatsError("blank.captions needs caption.engine \"pil\"")
+    encs = [_encoder(preview, W, H, fps, audio, "" if pil else _caption_filter(spec, spans), length),
+            _encoder(blank, W, H, fps, None if bs.get("audio") is False else audio, "", length)]
+    layers = [caption_layer(spec, s) if pil else None for s in spec["shots"]]
+    ui_dir = out / "captions_ui"
     thumbs, gi = [], 0
     tw, th = 135, round(135 * H / W)
-    for seg, (_, n) in zip(segs, spans):
+    for k, (seg, (_, n)) in enumerate(zip(segs, spans)):
         frames, _ = vfx.decode(seg, 0.0, None, max(W, H), fps)
+        lay = layers[k]
         for i in range(n):
             f = frames[min(i, len(frames) - 1)]
             if f.shape[:2] != (H, W):
@@ -353,8 +433,19 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
                 colour = 255 * col[gi] * (shade if shade is not None else 1.0)
                 f = np.clip(f.astype(np.float32) * (1 - a[gi]) + colour * a[gi] + 0.5, 0, 255).astype(np.uint8)
             b = np.ascontiguousarray(f).tobytes()
-            for e in encs:
-                e.stdin.write(b)
+            if lay is not None:  # captions sit over the dip at full opacity, as in the references
+                rgb, al = lay[0] * 255, lay[1][..., None]
+                g = np.clip(f.astype(np.float32) * (1 - al) + rgb[..., ::-1] * al + 0.5, 0, 255).astype(np.uint8)
+                if i == n // 2 and a[gi] == 0:
+                    ui_dir.mkdir(parents=True, exist_ok=True)
+                    cv2.imwrite(str(ui_dir / f"{k:02d}_{spec['shots'][k]['caption'].split(chr(10))[0][:20]}.jpg"),
+                                draw_ui_zones(g), [cv2.IMWRITE_JPEG_QUALITY, 90])
+                bg = np.ascontiguousarray(g).tobytes()
+                encs[0].stdin.write(bg)
+                encs[1].stdin.write(bg if bs.get("captions") else b)
+            else:
+                for e in encs:
+                    e.stdin.write(b)
             thumbs.append(cv2.resize(f, (tw, th), interpolation=cv2.INTER_AREA))
             gi += 1
     for e, dst in zip(encs, (preview, blank)):
@@ -367,7 +458,8 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
     info = {"preview": str(preview), "blank": str(blank), "events": str(events), "frames": total, "fps": fps,
             "seconds": round(length, 3),
             "shots": [{"src": s["src"], "first_frame": f0, "frames": n, "start_s": round(f0 / fps, 3),
-                       "caption": s.get("caption"), "out": s.get("out", "cut")} for s, (f0, n) in
-                      zip(spec["shots"], spans)]}
+                       "caption": s.get("caption"), "out": s.get("out", "cut"),
+                       **({"caption_box": lay[2]} if lay else {})} for s, (f0, n), lay in
+                      zip(spec["shots"], spans, layers)]}
     (out / "plan.json").write_text(json.dumps(info, indent=2) + "\n")
     return info
