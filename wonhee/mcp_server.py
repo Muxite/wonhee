@@ -94,13 +94,30 @@ def _deps(settings):
 
 @mcp.tool()
 @_guard
-def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None) -> str:
+def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None,
+              full: bool = False) -> str:
     """Measured shot-by-shot breakdown of a reel (CPU, no model). Without `golden`: writes a VIDEO.md package
     (card, map, timeline with cut times and frame numbers, motion curves per region, loudness, typing hits) to
     `out` and returns the card; read the map, then only the file a question needs. With `golden`: a measured
     pass/warn/fail compare of `video` against it (catches a static top half, a dead first half second, quiet or
-    sparse typing) plus a synced side-by-side video (golden left) to watch; a still golden makes motion n/a. `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review."""
-    ok, text = service.breakdown(video, out, layout, golden)
+    sparse typing) plus a synced side-by-side video (golden left) to watch; a still golden makes motion n/a. `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review.
+    `full`: every frame at the native rate instead of 12 fps (dips with up/hold/down frames, jump cuts, overlays,
+    reused footage, cadence); writes LEDGER.md. Use it for references: 12 fps misses 1-2 frame events."""
+    ok, text = service.breakdown(video, out, layout, golden, full=full)
+    return text if ok else "FAIL\n" + text
+
+
+@mcp.tool()
+@_guard
+def study(targets: list[str], out: str | None = None, context: str = "", fps: float = 10.0, model: str | None = None,
+          max_usd: float | None = None, confirm_over_5: bool = False, watch: bool = True, sheets: bool = True) -> str:
+    """The standard two-pass study of reference reels (URLs or files). Pass 1: a Gemini video model watches each
+    reel WITH sound through a frame strip at `fps` (default 10; the model's own ~1 fps sampling misses 0.2 s
+    features); pass 2: every frame measured (cuts, jump cuts, dips with up/hold/down frames, overlays, reused
+    footage, cadence); then reconciled, with a close-look sheet per event. Writes STUDY.md + study.json per reel.
+    Capped at `max_usd` per study (default US$1); over US$5 needs confirm_over_5, which only Muk gives."""
+    conn, settings = _open()
+    ok, text = service.study(conn, settings, targets, out, context, fps, model, max_usd, confirm_over_5, watch, sheets)
     return text if ok else "FAIL\n" + text
 
 
@@ -110,7 +127,7 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
         tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
-        at: float = 0.0, dur: float | None = None) -> str:
+        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0) -> str:
     """Footage reels (the dayinlife shape; docs/production/footage.md). action: scan (target = footage folder:
     measured table of every clip, nested folders included, outputs/ skipped, cached in footage.json), pace (target =
     edit.json: read-time gate per card; fit=True tightens cards by speeding whole shots up), match (set each shot's
@@ -120,11 +137,14 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     steady (target = a clip: damp phone auto-exposure swings into dst, `strength` share removed, reports the measured swing before and after),
     looks (target = a clip: measure it and render a labelled side-by-side of the original and up to four effect
     stacks that fit, from `at` for `dur` s into dst; `stack` = comma-separated preset names forces them), fx (target =
-    a clip: run `stack`, a preset name or a JSON list of vfx steps, into dst; in an edit put it on a shot as "vfx").
+    a clip: run `stack`, a preset name or a JSON list of vfx steps, into dst; in an edit put it on a shot as "vfx"),
+    beats (target = a beats spec.json: trend / beat-cut reel on one continuous music bed, dips with the caption swapped
+    on the peak, letterboxed inserts; writes preview, blank, events.jpg, plan.json), listen (target = a reel: with
+    ref = the bed's source (from ref_in s), fails on a splice or loop in the bed; lists speech).
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,
-                           clicks_db, tz, search, strength, stack, at, dur)
+                           clicks_db, tz, search, strength, stack, at, dur, ref, ref_in)
     return text if ok else "FAIL\n" + text
 
 

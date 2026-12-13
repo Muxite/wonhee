@@ -275,7 +275,7 @@ def test_mcp_server_tools_and_call(settings):
         "photobash": {"spec", "images", "out", "style", "seed", "size"},
         "breakdown": {"video", "out", "layout", "golden"},
         "cut": {"action", "target", "footage", "work", "out", "only", "fit", "slack", "keep", "target_luma", "src",
-                "dst", "clicks_db", "tz", "search", "strength", "stack", "at", "dur"},
+                "dst", "clicks_db", "tz", "search", "strength", "stack", "at", "dur", "ref", "ref_in"},
         "node_usage": {"since", "project"},
         "stagecraft_show": {"job_id", "project_id"}, "stagecraft_review": {"job_id", "source_file"}, "stagecraft_retry": {"job_id", "project_id"},
     })

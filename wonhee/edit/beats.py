@@ -1,0 +1,304 @@
+"""Beat-cut reels: trend edits laid on one continuous music bed (docs/production/footage.md › Beat cuts).
+
+Promoted from the wakeup-christmas builds (AUT-261, tools/build1-7.py), where every version was a new hand-rolled
+script and two of them broke the same way: a music bed spliced from slices (a skipping record) and a zoom blur made
+by averaging frames (onion-skin ghosts). Here the bed is always one take, effects come from `wonhee.edit.vfx`, and
+the trend grammar the 2026-12-13 reference study measured (docs/references/insta-2026-12-13.md) is built in: dips to
+white or black with the caption swapped on the peak, letterboxed inserts, a hard contrast jump for B&W templates.
+
+A spec is JSON (paths relative to the spec file, or to its `root`, itself relative to the spec file):
+
+    {"size": [1080, 1920], "fps": 30, "beat": 0.9231,
+     "audio": {"src": "trend.m4a", "in": 0.0, "loudnorm": -9, "fade_out": 0.3},
+     "length": 10.85,                                  # optional: trims the reel (and the bed) to this
+     "caption": {"font": "Figtree-VF.ttf", "size": 72, "y": 0.20, "border": 4},
+     "shots": [
+       {"src": "desk.mp4", "in": 1.0, "beats": 1, "caption": "reports", "out": "white"},
+       {"src": "ref.mp4", "in": 4.47, "dur": 2.7, "crop": [0, 537, 1080, 845], "fit": "width", "bw": 1.3},
+       {"src": "soup.mp4", "in": 2.0, "beats": 0.5, "gamma": 0.7, "push": 0.0025,
+        "intro_blur": {"amount": 0.9, "frames": 6, "keep": 0.22}, "vfx": [{"fx": "soft_light", "amount": 0.35}],
+        "ffgrade": "eq=contrast=1.1:saturation=1.25"}]}
+
+Shot keys: `src`, `in` (s), `dur` (s) or `beats`, `speed` (2 = twice as fast), `crop` [x, y, w, h] in pixels of the
+decoded frame (short side at most the output's long side), `fit` "cover" (fill, centred on `focus` [fx, fy]) or
+"width" (fit the width, letterbox on black, centred at `box_y`), `gamma` (<1 lifts), `push` (scale added per frame),
+`intro_blur` (a zoom blur that resolves over the first frames: the "zoom blur into the cut"), `vfx` (a
+wonhee.edit.vfx stack, centre mask only), `bw` (desaturate, then this contrast), `ffgrade` (an ffmpeg filter run on
+the finished shot), `caption` (shown for the whole shot), `out` "cut" | "white" | "black" with `dip` [up, down]
+frames (default 0.1 s each side; the peak sits on the boundary, so the caption swaps on the full white/black).
+
+Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none), events.jpg (the frames around every cut and dip,
+so a reviewer sees 1-6 frame events that a one-frame-a-second watch skips), and plan.json (frame of every boundary)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from wonhee.edit import vfx
+
+FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+
+
+class BeatsError(ValueError):
+    pass
+
+
+def load(path: Path) -> dict:
+    spec = json.loads(Path(path).read_text())
+    spec["_dir"] = str(Path(path).resolve().parent)
+    if not spec.get("shots"):
+        raise BeatsError("a beats spec needs shots")
+    for k, s in enumerate(spec["shots"]):
+        if "src" not in s:
+            raise BeatsError(f"shot {k}: no src")
+        if "dur" not in s and "beats" not in s:
+            raise BeatsError(f"shot {k}: give dur (s) or beats")
+        if "beats" in s and not spec.get("beat"):
+            raise BeatsError(f"shot {k}: beats needs the spec's beat (seconds per beat)")
+        if s.get("out", "cut") not in ("cut", "white", "black"):
+            raise BeatsError(f"shot {k}: out must be cut, white or black")
+        if s.get("fit", "cover") not in ("cover", "width"):
+            raise BeatsError(f"shot {k}: fit must be cover or width")
+        vfx.check(s.get("vfx", []))
+        if not _path(spec, s["src"]).is_file():
+            raise BeatsError(f"shot {k}: no such clip {_path(spec, s['src'])}")
+    if spec.get("audio") and not _path(spec, spec["audio"]["src"]).is_file():
+        raise BeatsError(f"no such audio {_path(spec, spec['audio']['src'])}")
+    return spec
+
+
+def _path(spec: dict, p: str) -> Path:
+    q = Path(p).expanduser()
+    return q if q.is_absolute() else (Path(spec["_dir"]) / spec.get("root", ".") / q).resolve()
+
+
+def plan(spec: dict) -> list[tuple[int, int]]:
+    """(first frame, frame count) per shot. Edges are rounded once from cumulative seconds, so rounding never
+    drifts against the music."""
+    fps = spec.get("fps", 30)
+    edges, t = [0.0], 0.0
+    for s in spec["shots"]:
+        t += s["dur"] if "dur" in s else s["beats"] * spec["beat"]
+        edges.append(t)
+    if spec.get("length"):
+        edges = [min(e, spec["length"]) for e in edges]
+        edges[-1] = spec["length"]
+    fr = [round(e * fps) for e in edges]
+    return [(fr[k], fr[k + 1] - fr[k]) for k in range(len(spec["shots"]))]
+
+
+def _fit(f: np.ndarray, s: dict, W: int, H: int) -> np.ndarray:
+    if s.get("crop"):
+        x, y, w, h = (int(v) for v in s["crop"])
+        f = f[y:y + h, x:x + w]
+    h, w = f.shape[:2]
+    if s.get("fit", "cover") == "width":
+        sc = W / w
+        g = cv2.resize(f, (W, max(1, round(h * sc))), interpolation=cv2.INTER_AREA)
+        out = np.zeros((H, W, 3), np.uint8)
+        y0 = round(H * s.get("box_y", 0.5) - g.shape[0] / 2)
+        a, b = max(0, y0), min(H, y0 + g.shape[0])
+        out[a:b] = g[a - y0:b - y0]
+        return out
+    sc = max(W / w, H / h)
+    g = cv2.resize(f, (round(w * sc), round(h * sc)), interpolation=cv2.INTER_AREA)
+    fx, fy = s.get("focus", (0.5, 0.5))
+    x0 = int(np.clip(round(g.shape[1] * fx - W / 2), 0, g.shape[1] - W))
+    y0 = int(np.clip(round(g.shape[0] * fy - H / 2), 0, g.shape[0] - H))
+    return g[y0:y0 + H, x0:x0 + W]
+
+
+def _shot_frames(spec: dict, s: dict, n: int) -> list[np.ndarray]:
+    fps, (W, H) = spec.get("fps", 30), spec.get("size", (1080, 1920))
+    speed = float(s.get("speed", 1.0))
+    raw, _ = vfx.decode(_path(spec, s["src"]), float(s.get("in", 0.0)), n / fps * speed + 0.25, max(W, H),
+                        fps / speed)
+    blur = s.get("intro_blur") or {}
+    stack = s.get("vfx", [])
+    center = vfx.center_mask(H, W) if stack else None
+    out = []
+    for i in range(n):
+        f = _fit(raw[min(i, len(raw) - 1)], s, W, H)
+        x = f.astype(np.float32) / 255
+        if s.get("gamma"):
+            x = x ** float(s["gamma"])
+        if s.get("push"):
+            x = vfx._scale_about(x, 1 + float(s["push"]) * i, 0.5, 0.5)
+        if blur:
+            amt = float(blur.get("amount", 0.9)) * max(0.0, 1 - i / float(blur.get("frames", 6))) ** 2
+            x = vfx.zoom_blur(x, None, amount=amt, keep=float(blur.get("keep", 0.22)))
+        if stack:
+            x = vfx.run_stack(x, stack, lambda kind: center, i)
+        if s.get("bw"):
+            y = vfx._luma(x)[..., None]
+            x = np.repeat(np.clip((y - 0.5) * float(s["bw"]) + 0.5, 0, 1), 3, axis=2)
+        out.append(np.clip(x * 255 + 0.5, 0, 255).astype(np.uint8))
+    return out
+
+
+def _shot_key(spec: dict, s: dict, n: int) -> str:
+    src = _path(spec, s["src"])
+    st = src.stat()
+    keep = {k: v for k, v in s.items() if k not in ("caption", "out", "dip")}
+    blob = json.dumps([str(src), st.st_size, st.st_mtime_ns, keep, n, spec.get("fps", 30), spec.get("size")],
+                      sort_keys=True)
+    return hashlib.sha1(blob.encode()).hexdigest()[:16]
+
+
+def render_shot(spec: dict, s: dict, n: int, cache: Path) -> Path:
+    """One shot to an intermediate clip (cached on everything that changes its pixels)."""
+    dst = cache / f"shot_{_shot_key(spec, s, n)}.mp4"
+    if dst.exists():
+        return dst
+    tmp = dst.with_suffix(".raw.mp4")
+    vfx.encode(_shot_frames(spec, s, n), tmp, spec.get("fps", 30), crf=12)
+    if s.get("ffgrade"):
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(tmp), "-vf",
+                            f"{s['ffgrade']},format=yuv420p,setsar=1", "-c:v", "libx264", "-crf", "12", "-preset",
+                            "fast", str(dst)], capture_output=True, text=True)
+        tmp.unlink(missing_ok=True)
+        if r.returncode:
+            raise BeatsError(f"ffgrade failed: {r.stderr[-400:]}")
+    else:
+        tmp.rename(dst)
+    return dst
+
+
+def dip_curve(spec: dict, spans: list[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
+    """Per output frame: dip strength 0..1 and its colour (1 white, 0 black). The peak sits on the boundary frame."""
+    fps = spec.get("fps", 30)
+    total = spans[-1][0] + spans[-1][1]
+    a, col = np.zeros(total), np.ones(total)
+    for k, s in enumerate(spec["shots"][:-1]):
+        if s.get("out", "cut") == "cut":
+            continue
+        up, down = s.get("dip", (round(0.1 * fps), round(0.1 * fps)))
+        b = spans[k + 1][0]
+        c = 1.0 if s["out"] == "white" else 0.0
+        for i in range(b - up, b + down + 1):
+            if 0 <= i < total:
+                v = (i - (b - up)) / up if i < b and up else ((b + down - i) / down if i > b and down else 1.0)
+                if v > a[i]:
+                    a[i], col[i] = v, c
+    return a, col
+
+
+def _caption_filter(spec: dict, spans: list[tuple[int, int]]) -> str:
+    fps = spec.get("fps", 30)
+    cs = spec.get("caption", {})
+    font = cs.get("font", "Figtree-VF.ttf")
+    fp = FONTS / font if not Path(font).is_absolute() else Path(font)
+    parts = []
+    for s, (f0, n) in zip(spec["shots"], spans):
+        if not s.get("caption"):
+            continue
+        t = s["caption"].replace("\\", "\\\\").replace("'", "’").replace(":", "\\:")
+        a0, a1 = f0 / fps, (f0 + n) / fps - 0.001
+        parts.append(f"drawtext=fontfile={fp}:text='{t}':fontcolor={cs.get('color', 'white')}:"
+                     f"fontsize={cs.get('size', 72)}:borderw={cs.get('border', 4)}:bordercolor=black@0.45:"
+                     f"x=(w-text_w)/2:y=h*{cs.get('y', 0.20)}:enable='between(t,{a0:.4f},{a1:.4f})'")
+    return ",".join(parts)
+
+
+def _audio(spec: dict, length: float, dst: Path) -> Path:
+    a = spec.get("audio")
+    if not a:
+        raise BeatsError("a beats reel needs audio (never silent)")
+    fade = float(a.get("fade_out", 0.3))
+    af = f"atrim=0:{length:.4f},asetpts=PTS-STARTPTS"
+    if fade:
+        af += f",afade=t=out:st={max(0.0, length - fade):.3f}:d={fade}"
+    if a.get("loudnorm") is not None:
+        af += f",loudnorm=I={a['loudnorm']}:TP=-1:LRA=7"
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{float(a.get('in', 0)):.4f}", "-i",
+                        str(_path(spec, a["src"])), "-af", af, "-ar", "48000", "-ac", "2", str(dst)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise BeatsError(f"audio failed: {r.stderr[-400:]}")
+    return dst
+
+
+def _encoder(dst: Path, W: int, H: int, fps: float, audio: Path, vf: str, length: float) -> subprocess.Popen:
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
+           "-r", f"{fps}", "-i", "-", "-i", str(audio), "-map", "0:v", "-map", "1:a"]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += ["-t", f"{length:.4f}", "-c:v", "libx264", "-crf", "21", "-preset", "medium", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
+    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def events_sheet(thumbs: list[np.ndarray], marks: list[int], fps: float, dst: Path, around: int = 4) -> Path:
+    """One row per boundary: the frames from `around` before to `around` after, numbered, the boundary boxed."""
+    rows = []
+    for b in marks:
+        cells = []
+        for i in range(b - around, b + around + 1):
+            if 0 <= i < len(thumbs):
+                c = thumbs[i].copy()
+            else:
+                c = np.zeros_like(thumbs[0])
+            cv2.putText(c, f"{i} {i / fps:.2f}s", (4, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1,
+                        cv2.LINE_AA)
+            if i == b:
+                cv2.rectangle(c, (0, 0), (c.shape[1] - 1, c.shape[0] - 1), (0, 0, 255), 3)
+            cells.append(c)
+        rows.append(np.hstack(cells))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(dst), np.vstack(rows) if rows else thumbs[0], [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return dst
+
+
+def render(spec_path: Path, out: Path | None = None, name: str | None = None) -> dict:
+    spec = load(spec_path)
+    fps, (W, H) = spec.get("fps", 30), spec.get("size", (1080, 1920))
+    spans = plan(spec)
+    if any(n <= 0 for _, n in spans):
+        raise BeatsError("a shot ends up with no frames (check length and durations)")
+    total = spans[-1][0] + spans[-1][1]
+    length = total / fps
+    out = Path(out) if out else Path(spec["_dir"]) / "outputs" / spec.get("version", "v1")
+    name = name or spec.get("name") or Path(spec_path).stem
+    cache = Path(spec["_dir"]) / ".beats_cache"
+    out.mkdir(parents=True, exist_ok=True)
+    cache.mkdir(parents=True, exist_ok=True)
+    segs = [render_shot(spec, s, n, cache) for s, (_, n) in zip(spec["shots"], spans)]
+    audio = _audio(spec, length, cache / f"bed_{name}.wav")
+    a, col = dip_curve(spec, spans)
+    preview, blank = out / f"{name}_preview.mp4", out / f"{name}_blank.mp4"
+    encs = [_encoder(preview, W, H, fps, audio, _caption_filter(spec, spans), length),
+            _encoder(blank, W, H, fps, audio, "", length)]
+    thumbs, gi = [], 0
+    tw, th = 135, round(135 * H / W)
+    for seg, (_, n) in zip(segs, spans):
+        frames, _ = vfx.decode(seg, 0.0, None, max(W, H), fps)
+        for i in range(n):
+            f = frames[min(i, len(frames) - 1)]
+            if f.shape[:2] != (H, W):
+                f = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
+            if a[gi] > 0:
+                f = np.clip(f.astype(np.float32) * (1 - a[gi]) + 255 * col[gi] * a[gi] + 0.5, 0, 255).astype(np.uint8)
+            b = np.ascontiguousarray(f).tobytes()
+            for e in encs:
+                e.stdin.write(b)
+            thumbs.append(cv2.resize(f, (tw, th), interpolation=cv2.INTER_AREA))
+            gi += 1
+    for e, dst in zip(encs, (preview, blank)):
+        e.stdin.close()
+        err = e.stderr.read().decode(errors="replace")
+        if e.wait():
+            raise BeatsError(f"encode failed for {dst}: {err[-600:]}")
+    marks = [f0 for f0, _ in spans[1:]]
+    events = events_sheet(thumbs, marks, fps, out / "events.jpg")
+    info = {"preview": str(preview), "blank": str(blank), "events": str(events), "frames": total, "fps": fps,
+            "seconds": round(length, 3),
+            "shots": [{"src": s["src"], "first_frame": f0, "frames": n, "start_s": round(f0 / fps, 3),
+                       "caption": s.get("caption"), "out": s.get("out", "cut")} for s, (f0, n) in
+                      zip(spec["shots"], spans)]}
+    (out / "plan.json").write_text(json.dumps(info, indent=2) + "\n")
+    return info

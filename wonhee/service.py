@@ -1821,19 +1821,25 @@ def node_usage(conn, since: str | None = None, project: str | None = None) -> st
 
 
 def breakdown(video: str, out: str | None = None, layout: str = "full", golden: str | None = None,
-              golden_layout: str | None = None) -> tuple[bool, str]:
+              golden_layout: str | None = None, full: bool = False) -> tuple[bool, str]:
     """Measured shot-by-shot breakdown (engine wonhee/analyze/breakdown.py; CPU, no model, about 2 s a reel).
     Without `golden`: write a VIDEO.md package for `video` into `out` (default `<video>.breakdown/`) and return its
     card. With `golden`: measure both and compare (top-half motion, spread, the half-second hook, loudness, typing
     hits, silences); write the table to `out` (a .md file; default `<video>.vs-golden.md`) and a synced side-by-side
     video beside it (same name, .mp4) to watch. ok is False when any check fails.
-    `layout` is `full` or `codesweat` (the G1 stack: top / band / face)."""
+    `layout` is `full` or `codesweat` (the G1 stack: top / band / face). `full`: measure every frame instead of 12 fps
+    (analyze/ledger.py) and write a LEDGER.md package (no golden compare)."""
     from pathlib import Path
 
     from wonhee.analyze import breakdown as bd
     v = Path(video).expanduser()
     if not v.is_file():
         return False, f"no such file: {v}"
+    if full and golden is None:
+        # every frame at native rate (analyze/ledger.py): dips, jump cuts, overlays, reuse, cadence, frame numbers
+        from wonhee.analyze import ledger
+        root = ledger.write(ledger.build(v), out or str(v.with_suffix("")) + ".ledger")
+        return True, (root / "LEDGER.md").read_text() + f"\npackage: {root} (frames.csv has one row per frame)"
     if golden is None:
         b = bd.measure(v, layout)
         root = bd.write_package(b, out or str(v.with_suffix("")) + ".breakdown")
@@ -1851,6 +1857,45 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     md_path.write_text(md + "\n")
     md += f"\nwritten: {md_path}"
     return bd.verdict(checks) != "fail", md
+
+
+def study(conn, settings, targets: list[str], out: str | None = None, context: str = "", fps: float = 10.0,
+          model: str | None = None, max_usd: float | None = None, confirm_over_5: bool = False,
+          watch: bool = True, sheets: bool = True) -> tuple[bool, str]:
+    """The standard two-pass reel study (wonhee/analyze/study.py): pass 1 a Gemini video model watches each reel with
+    its sound through a frame strip at `fps` (10 by default; never the ~1 fps default sampling), pass 2 measures
+    every frame (cuts, jump cuts, dips, overlays, reuse, cadence), then the two are reconciled with a close-look sheet
+    per event. `targets` are reel URLs (downloaded with yt-dlp) or video files. Each study is capped at `max_usd`
+    (default the cost cap, US$1); over US$5 needs `confirm_over_5`. Every model call is logged with its cost."""
+    from pathlib import Path
+
+    from wonhee.analyze import study as st
+    from wonhee.analyze import watch as wt
+    root = Path(out).expanduser() if out else Path(settings.home) / "studies"
+    cap = settings.cost_cap_usd if max_usd is None else max_usd
+    lines, ok, total = [], True, 0.0
+    for t in targets:
+        try:
+            rec = st.run(t, root, context=context, target_fps=fps, model=model or wt.DEFAULT_MODEL, max_usd=cap,
+                         confirm_over_5=confirm_over_5, watch_pass=watch, sheets=sheets,
+                         log=Path(settings.home) / "logs" / "study.jsonl")
+        except (st.StudyError, wt.WatchError) as e:
+            ok = False
+            lines.append(f"FAIL {t}: {e}")
+            continue
+        u = rec["usage"]
+        if conn is not None and not u.get("skipped"):
+            repo.record_llm_call(conn, model=str(u.get("model")), schema_name="study_watch",
+                                 tokens_in=int(u.get("tokens_in") or 0), tokens_out=int(u.get("tokens_out") or 0),
+                                 cost_usd=float(u.get("usd") or 0.0), valid=True)
+        total += rec["cost_usd"]
+        lg = rec["ledger"]
+        both = sum(r["source"] == "both" for r in rec["events"])
+        lines.append(f"{t}: {lg['frames']} frames at {lg['fps']} fps, {lg['shots']} shots, {lg['transitions']} dips, "
+                     f"{lg['reuse']} reuse runs; {len(rec['events'])} events ({both} seen by both passes); "
+                     f"US${rec['cost_usd']} in {rec['seconds']} s -> {rec['root']}/STUDY.md")
+    lines.append(f"total US${round(total, 4)}")
+    return ok, "\n".join(lines)
 
 
 WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk's real typing (lastday take)
@@ -1918,7 +1963,7 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
         tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
-        at: float = 0.0, dur: float | None = None) -> tuple[bool, str]:
+        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0) -> tuple[bool, str]:
     """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
     - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
       cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
@@ -1936,6 +1981,9 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     - fx TARGET=clip: run a vfx stack over the clip from `at` for `dur` seconds into dst (default <clip>_fx.mp4).
       `stack` = a preset name or a JSON list of steps (wonhee/edit/vfx.py). In an edit, put the stack on a shot as
       "vfx" instead; render applies it.
+    - beats TARGET=spec.json: a trend / beat-cut reel on one continuous music bed (wonhee/edit/beats.py): preview,
+      blank, events.jpg (frames around every cut and dip) and plan.json into `out` (default <spec dir>/outputs/<version>).
+    - listen TARGET=a reel: is its bed one take of `ref` (from `ref_in` s)? Fails on a splice or a loop; lists speech.
     - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
       SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
     Paths default to the project layout: footage = <project>/broll, work = the edit's folder, out =
@@ -1993,6 +2041,23 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             return True, f"wrote {d}: {r['frames']} frames at {r['fps']} fps, {r['mask_keys']} mask keyframes"
         except (vfx.VfxError, json.JSONDecodeError) as e:
             return False, str(e)
+    if action == "beats":
+        from wonhee.edit import beats, vfx
+        if not t.is_file():
+            return False, f"no such spec: {t}"
+        try:
+            r = beats.render(t, Path(out).expanduser() if out else None)
+        except (beats.BeatsError, vfx.VfxError, json.JSONDecodeError) as e:
+            return False, str(e)
+        return True, (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
+                      f"({len(r['shots']) - 1} boundaries)\n{r['seconds']} s, {r['frames']} frames at "
+                      f"{r['fps']} fps; plan.json beside them\n"
+                      "next: wonhee cut listen <blank> --ref <the bed's source>")
+    if action == "listen":
+        from wonhee.analyze import listen as ear
+        if not t.is_file():
+            return False, f"no such file: {t}"
+        return ear.listen(t, Path(ref).expanduser() if ref else None, ref_in)
     if not t.is_file():
         return False, f"no such edit: {t}"
     edit = json.loads(t.read_text())
@@ -2034,7 +2099,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             return True, f"wrote {o}"
     except engine.CutError as e:
         return False, str(e)
-    return False, f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs, steady, looks, fx)"
+    return False, (f"unknown action {action!r} (scan, pace, match, screens, render, audio, needs, steady, looks, fx, "
+                   "beats, listen)")
 
 
 def _shot_searcher():

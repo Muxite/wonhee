@@ -189,3 +189,35 @@ person and object masks) took 59 s end to end, so budget about a minute per 2 s 
 
 Not built yet: depth-aware blur (needs a depth model on the GPU), relighting from a real normal map, face-only
 beauty retouch, motion-tracked effects that follow an object across a pan.
+
+## Beat cuts (trend reels)
+
+A trend reel (the wake-up format, a flex montage, anything cut to a trending sound) is not a caption-card edit. Build
+it with `wonhee cut beats spec.json`, never a hand-rolled script: on wakeup-christmas (AUT-261) the maker wrote
+seven, spliced the music into a skipping loop and faked zoom blur with frame averaging. The spec format is in the
+docstring of `wonhee/edit/beats.py`; the wakeup-christmas v7 spec (`data/projects/2026-12-13-wakeup-christmas/work/v7_beats.json`)
+is a worked example and re-renders v7 with the same 326 frames (one frame truer to the beat: v7's food started a
+frame early).
+
+What it gives you, and why (measured on the trend refs, [insta-2026-12-13.md](../references/insta-2026-12-13.md)):
+- **One take of the sound.** The bed is the source trimmed and faded, never spliced. Muk adds the trend sound in
+  Instagram anyway; the bed is for timing and the preview.
+- **Cuts on the beat that don't drift.** Shots are given in `beats` (or seconds); frames are rounded once from the
+  cumulative time.
+- **Dips with the caption swapped on the peak.** `"out": "white"` or `"black"`, `"dip": [up, down]` frames. The refs
+  run 6 up / 6 down at 60 fps (3 / 3 at 30) and change the caption only on the full white.
+- **Letterboxed inserts.** `"crop"` the picture rows out of a reference, `"fit": "width"`, `"bw"` for the B&W
+  template's contrast jump (the refs' insert reads contrast 87-106 against 60 for the footage).
+- **Per-shot looks.** `intro_blur` (zoom blur resolving over the first frames), any `vfx` stack, `gamma`, `push`,
+  and `ffgrade` for an ffmpeg grade.
+- **`events.jpg`**, the frames around every cut and dip, numbered. Attach it: a reviewer watching at about one frame
+  a second misses 1-6 frame events (Muk, 2026-12-13: "low sampling rates are ineffective when we have features that
+  might appear for 0.2s").
+
+Then check the sound: `wonhee cut listen <blank>.mp4 --ref <the bed's source> [--ref-in S]` places every half second
+of the reel's audio in the source and fails on a splice or a loop; it also lists voices in the bed.
+
+**Recognising the trend's clip.** A trend is a sound plus a clip everyone reuses (the wake-up trend: a B&W
+letterboxed male-model insert on the drop). Find it in the references before building: refs that share our sound
+(compare their audio with ours) show where the clip sits against the music, and the clip itself can be lifted from
+the cleanest ref (no caption, no handle over it) with `crop`. Place it at the same point in the song as the refs do.
