@@ -149,3 +149,25 @@ def test_a_failed_watch_still_reports_what_it_spent(chain, tmp_path, monkeypatch
     with pytest.raises(W.WatchError) as e:
         W.send(p, model="fake")
     assert e.value.usage["calls"] == 2 and abs(e.value.usage["usd"] - 0.5) < 1e-9
+
+
+def test_the_cap_holds_across_the_retry(chain, tmp_path, monkeypatch):
+    p = W.prepare(chain, tmp_path / "w", target_fps=10)
+    calls = []
+
+    def post(url, json, headers, timeout):
+        calls.append(json["max_tokens"])
+        r = _Reply('{"summary": "cut', "length", 0.6)
+        r._j["usage"]["prompt_tokens"] = 100_000   # US$0.40 of input at US$4/M: a retry with 2000 out is ~0.44
+        return r
+
+    monkeypatch.setattr(W, "_gateway", lambda: ("http://gw", "k"))
+    monkeypatch.setattr(W.httpx, "post", post)
+    with pytest.raises(W.WatchError, match="not retrying") as e:
+        W.send(p, model="openrouter/google/gemini-4-carbon", max_tokens=1000, max_usd=1.0)
+    assert calls == [1000] and abs(e.value.usage["usd"] - 0.6) < 1e-9
+
+
+def test_estimate_prices_the_reply_budget_send_uses(chain, tmp_path):
+    p = W.prepare(chain, tmp_path / "w", target_fps=10)
+    assert W.estimate(p)["tokens_out_max"] == W.OUT_TOKENS

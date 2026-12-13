@@ -192,8 +192,12 @@ def prepare(video: str | Path, out_dir: str | Path, target_fps: float = 10.0) ->
     return Prepared(strip, sound, k, kept, fps, frames, frames / fps, w, h, has_audio)
 
 
-def estimate(p: Prepared, model: str = DEFAULT_MODEL, out_tokens: int = 12000) -> dict:
-    """Tokens and US$ before sending: strip frames + the sound copy's frames and audio + the reply."""
+OUT_TOKENS = 24000  # the first call's reply budget; a cut-off reply is retried once with twice this
+
+
+def estimate(p: Prepared, model: str = DEFAULT_MODEL, out_tokens: int = OUT_TOKENS) -> dict:
+    """Tokens and US$ of the first call, before sending: strip frames + the sound copy's frames and audio + a reply
+    that uses its whole budget. A retry is priced again before it is sent (send's max_usd)."""
     tin = p.kept * TOK_FRAME + math.ceil(p.duration) * (TOK_FRAME + (TOK_AUDIO_S if p.has_audio else 0)) + 2500
     usd = tin / 1e6 * PRICE_IN.get(model, 4.0) + out_tokens / 1e6 * PRICE_OUT.get(model, 20.0)
     return {"tokens_in": tin, "tokens_out_max": out_tokens, "usd": round(usd, 4), "model": model}
@@ -219,11 +223,13 @@ def _model_name(model: str, base: str) -> str:
     return model.removeprefix("openrouter/") if "openrouter.ai" in base else model
 
 
-def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens: int = 24000,
-         timeout_s: float = 600) -> tuple[Watch, dict]:
+def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens: int = OUT_TOKENS,
+         timeout_s: float = 600, max_usd: float | None = None) -> tuple[Watch, dict]:
     """One call: system + both videos + the schema. Returns the parsed answer and a usage record (tokens, US$ as the
     gateway reports it, seconds). One retry if the reply does not parse: a reply cut off at max_tokens is retried
-    fresh with twice the budget (a 31 s reel's answer ran past 12k tokens), anything else gets the error back."""
+    fresh with twice the budget (a 31 s reel's answer ran past 12k tokens), anything else gets the error back.
+    max_usd holds for the whole job: a retry whose worst case (the last call's input again + its full reply budget)
+    would take the spend past it is not sent (dayinlife-106 spent US$1.99 on a US$1 cap before this check)."""
     base, key = _gateway()
     fps_eff = p.fps / p.k
     system = SYSTEM.format(k=p.k, fps_eff=fps_eff, min_ms=1000 * p.k / p.fps)
@@ -243,8 +249,14 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
             "response_format": {"type": "json_object"},
             "provider": {"data_collection": "deny"}, "usage": {"include": True}}
     usage = {"model": model, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "calls": 0}
-    last = ""
-    for _ in (1, 2):
+    last, last_in = "", 0
+    for attempt in (1, 2):
+        if attempt == 2 and max_usd is not None:
+            nxt = (last_in / 1e6 * PRICE_IN.get(model, 4.0)
+                   + body["max_tokens"] / 1e6 * PRICE_OUT.get(model, 20.0))
+            if usage["usd"] + nxt > max_usd:
+                raise WatchError(f"not retrying: spent US${usage['usd']:.3f}, a retry could cost US${nxt:.3f}, over "
+                                 f"the cap of US${max_usd} ({last}); lower --fps or raise --max-usd", usage)
         t0 = time.time()
         try:
             r = httpx.post(f"{base}/v1/chat/completions" if not base.endswith("/v1") else f"{base}/chat/completions",
@@ -258,7 +270,8 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
             raise WatchError(f"gateway {r.status_code}: {r.text[:400]}", usage if usage["usd"] else None)
         j = r.json()
         u = j.get("usage") or {}
-        usage["tokens_in"] += int(u.get("prompt_tokens") or 0)
+        last_in = int(u.get("prompt_tokens") or 0)
+        usage["tokens_in"] += last_in
         usage["tokens_out"] += int(u.get("completion_tokens") or 0)
         cost = r.headers.get("x-litellm-response-cost") or u.get("cost")
         usage["usd"] += float(cost) if cost not in (None, "") else (
@@ -289,7 +302,7 @@ def watch(video: str | Path, out_dir: str | Path, context: str = "", target_fps:
     if est["usd"] > max_usd:
         raise WatchError(f"estimated US${est['usd']} is over the cap of US${max_usd} ({p.kept} strip frames at "
                          f"{p.fps / p.k:.1f} fps on {model}); lower --fps, use a cheaper --model or raise --max-usd")
-    w, usage = send(p, context, model)
+    w, usage = send(p, context, model, max_usd=max_usd)
     usage.update(estimate=est, k=p.k, kept=p.kept, fps_eff=round(p.fps / p.k, 2))
     (out / "watch.json").write_text(w.model_dump_json(indent=1))
     (out / "watch_usage.json").write_text(json.dumps(usage, indent=1))
