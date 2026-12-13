@@ -199,7 +199,7 @@ def mosaic(folder: Path, s: dict, take: str = "1", seconds: float = 10.0) -> Pat
     if not g.get("voice") is None and len(tiles) < 4:
         tiles.append(g["voice"])
     tiles = tiles[:4]
-    out = folder / f"dayx_sync_take{take}.mp4"
+    out = folder / f"dayx_sync_{'retake' + take[1:] if take.startswith('r') else 'take' + take}.mp4"
     cmd = ["ffmpeg", "-v", "error", "-y", "-nostdin"]
     graph, k, waves = [], 0, []
     for i, f in enumerate(tiles):

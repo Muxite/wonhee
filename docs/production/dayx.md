@@ -53,7 +53,7 @@ uv run wonhee dayx deliver making-a-synth/day-03 # push the outputs back next to
 | File | What |
 |---|---|
 | `dayx_session.json` | every file: role, take, probe, sync offset / rate / confidence. Fix a wrong guess here: set `role` / `take` and `"fixed": true` |
-| `dayx_sync_take<N>.mp4` | 2x2 check of ~10 s around the claps, each device with its own waveform: the clap spikes line up when it's in sync |
+| `dayx_sync_take<N>.mp4`, `dayx_sync_retake<N>.mp4` | 2x2 check of ~10 s around the claps, each device with its own waveform: the clap spikes line up when it's in sync |
 | `dayx_transcript.json` | words with times, per take (voice clock) |
 | `dayx_plan.json` | the edit: beats (hook, what, progress, problem, payoff, next), their lines, caption, pieces, layout and why; retakes. Edit a caption or set `"layout": "stack:ipad", "layout_fixed": true` and re-run `render` |
 | `dayx_retakes.md` | the re-take sheet |
@@ -108,7 +108,8 @@ compares `dayx_session.json` with the truth:
 | ipad | +0.3000 s | +0.3000 s | +0.02 ms | 1.00 |
 | laptop (800 ppm drift) | -0.9007 s | -0.9008 s | -0.04 ms (+1.5 ms at the end) | 0.74 |
 
-Worst error 1.5 ms = 0.05 frame at 30 fps. Sync of the four files took 5 s; the whole run on that 52 s session
+Worst error 1.5 ms = 0.05 frame at 30 fps. A recorded retake (`retake-1-voice.wav` + `retake-1-face.mp4`, its own
+claps) synced at -0.3000 s against its own voice (exact) and replaced beat 1 on the next `cut`, caption kept. Sync of the four files took 5 s; the whole run on that 52 s session
 (ingest 7 s, sync 5 s, Whisper 4 s, plan 15 s, render 77 s) about 2 minutes. `tests/test_dayx_sync.py` covers the
 engine (offsets within 1 ms, no-clap fallback within 2 ms, drift by end clap and by window); `tests/test_dayx.py`
 runs a tiny session end to end with a fake transcriber and model.
