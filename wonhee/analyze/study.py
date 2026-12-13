@@ -193,7 +193,18 @@ def run(target: str, out_root: str | Path, context: str = "", target_fps: float 
     if watch_pass:
         meta = {k2: info.get(k2) for k2 in ("uploader", "title", "description", "track", "artist") if info.get(k2)}
         ctx = (context + (" | post metadata: " + json.dumps(meta, ensure_ascii=False)[:1500] if meta else "")).strip()
-        w, usage = W.watch(video, root / "watch", ctx, target_fps, model, max_usd)
+        try:
+            w, usage = W.watch(video, root / "watch", ctx, target_fps, model, max_usd)
+        except W.WatchError as e:  # a failed watch still cost money: log it, then fail
+            if log is not None and e.usage:
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with open(log, "a") as fh:
+                    fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "target": target,
+                                         "root": str(root), "model": e.usage.get("model"), "failed": str(e)[:200],
+                                         "tokens_in": e.usage.get("tokens_in"),
+                                         "tokens_out": e.usage.get("tokens_out"),
+                                         "usd": round(float(e.usage.get("usd") or 0.0), 4)}) + "\n")
+            raise
         k = usage["k"]
     rows = reconcile(w, led, k)
     nearest_onset(rows, snd["onsets"], led.fps)

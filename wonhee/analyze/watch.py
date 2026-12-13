@@ -48,7 +48,11 @@ SOUND_W = 360
 
 
 class WatchError(RuntimeError):
-    pass
+    """`usage` is what the failed attempt still cost (calls, tokens, US$), or None if nothing was spent."""
+
+    def __init__(self, msg: str, usage: dict | None = None):
+        super().__init__(msg)
+        self.usage = usage
 
 
 # ---- the answer ------------------------------------------------------------------------------------------------
@@ -215,10 +219,11 @@ def _model_name(model: str, base: str) -> str:
     return model.removeprefix("openrouter/") if "openrouter.ai" in base else model
 
 
-def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens: int = 12000,
+def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens: int = 24000,
          timeout_s: float = 600) -> tuple[Watch, dict]:
     """One call: system + both videos + the schema. Returns the parsed answer and a usage record (tokens, US$ as the
-    gateway reports it, seconds). One retry if the reply does not parse."""
+    gateway reports it, seconds). One retry if the reply does not parse: a reply cut off at max_tokens is retried
+    fresh with twice the budget (a 31 s reel's answer ran past 12k tokens), anything else gets the error back."""
     base, key = _gateway()
     fps_eff = p.fps / p.k
     system = SYSTEM.format(k=p.k, fps_eff=fps_eff, min_ms=1000 * p.k / p.fps)
@@ -245,11 +250,12 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
             r = httpx.post(f"{base}/v1/chat/completions" if not base.endswith("/v1") else f"{base}/chat/completions",
                            json=body, headers={"Authorization": f"Bearer {key}"}, timeout=timeout_s)
         except httpx.HTTPError as e:
-            raise WatchError(f"gateway call failed: {type(e).__name__}: {str(e)[:200]}") from e
+            raise WatchError(f"gateway call failed: {type(e).__name__}: {str(e)[:200]}",
+                             usage if usage["calls"] else None) from e
         usage["seconds"] += round(time.time() - t0, 1)
         usage["calls"] += 1
         if r.status_code != 200:
-            raise WatchError(f"gateway {r.status_code}: {r.text[:400]}")
+            raise WatchError(f"gateway {r.status_code}: {r.text[:400]}", usage if usage["usd"] else None)
         j = r.json()
         u = j.get("usage") or {}
         usage["tokens_in"] += int(u.get("prompt_tokens") or 0)
@@ -258,15 +264,20 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
         usage["usd"] += float(cost) if cost not in (None, "") else (
             int(u.get("prompt_tokens") or 0) / 1e6 * PRICE_IN.get(model, 4.0)
             + int(u.get("completion_tokens") or 0) / 1e6 * PRICE_OUT.get(model, 20.0))
-        text = (j["choices"][0]["message"].get("content") or "").strip()
+        choice = j["choices"][0]
+        text = (choice["message"].get("content") or "").strip()
         text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         try:
             return Watch.model_validate_json(text), usage
         except Exception as e:  # noqa: BLE001 - one retry with the error, then give up
             last = str(e)[:600]
+            if choice.get("finish_reason") == "length":
+                body["max_tokens"] = min(2 * body["max_tokens"], 65536)
+                last = f"cut off at {body['max_tokens'] // 2} output tokens: {last}"
+                continue
             body["messages"] += [{"role": "assistant", "content": text[:20000]},
                                  {"role": "user", "content": f"That did not validate: {last}. Reply with the JSON only."}]
-    raise WatchError(f"reply did not validate twice: {last}")
+    raise WatchError(f"reply did not validate twice: {last}", usage)
 
 
 def watch(video: str | Path, out_dir: str | Path, context: str = "", target_fps: float = 10.0,

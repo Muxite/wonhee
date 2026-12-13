@@ -113,3 +113,39 @@ def test_study_reconciles_both_passes(chain, tmp_path, monkeypatch):
     assert (root / "STUDY.md").is_file() and (root / "study.json").is_file()
     assert list((root / "close").glob("f*.jpg"))
     assert "fake" in (tmp_path / "log.jsonl").read_text()
+
+
+class _Reply:
+    def __init__(self, text, finish, usd):
+        self.status_code, self.text, self.headers = 200, text, {"x-litellm-response-cost": str(usd)}
+        self._j = {"choices": [{"message": {"content": text}, "finish_reason": finish}],
+                   "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    def json(self):
+        return self._j
+
+
+def test_cut_off_reply_retries_with_a_bigger_budget_and_counts_both_calls(chain, tmp_path, monkeypatch):
+    p = W.prepare(chain, tmp_path / "w", target_fps=10)
+    good = _fake_watch()[0].model_dump_json()
+    sent = []
+
+    def post(url, json, headers, timeout):
+        sent.append({"max_tokens": json["max_tokens"], "messages": len(json["messages"])})
+        return _Reply(good[:40], "length", 0.2) if len(sent) == 1 else _Reply(good, "stop", 0.3)
+
+    monkeypatch.setattr(W, "_gateway", lambda: ("http://gw", "k"))
+    monkeypatch.setattr(W.httpx, "post", post)
+    w, usage = W.send(p, model="fake", max_tokens=1000)
+    assert w.summary == "s"
+    assert sent == [{"max_tokens": 1000, "messages": 2}, {"max_tokens": 2000, "messages": 2}]  # fresh, not re-fed
+    assert usage["calls"] == 2 and abs(usage["usd"] - 0.5) < 1e-9
+
+
+def test_a_failed_watch_still_reports_what_it_spent(chain, tmp_path, monkeypatch):
+    p = W.prepare(chain, tmp_path / "w", target_fps=10)
+    monkeypatch.setattr(W, "_gateway", lambda: ("http://gw", "k"))
+    monkeypatch.setattr(W.httpx, "post", lambda *a, **k: _Reply("{not json", "stop", 0.25))
+    with pytest.raises(W.WatchError) as e:
+        W.send(p, model="fake")
+    assert e.value.usage["calls"] == 2 and abs(e.value.usage["usd"] - 0.5) < 1e-9

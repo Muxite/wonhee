@@ -1881,7 +1881,16 @@ def study(conn, settings, targets: list[str], out: str | None = None, context: s
                          log=Path(settings.home) / "logs" / "study.jsonl")
         except (st.StudyError, wt.WatchError) as e:
             ok = False
-            lines.append(f"FAIL {t}: {e}")
+            spent = getattr(e, "usage", None)
+            if spent:
+                total += float(spent.get("usd") or 0.0)
+                if conn is not None:
+                    intent_id = repo.create_intent(conn, f"study {t}", "study", 1, {"target": t, "failed": str(e)[:200]})
+                    repo.record_llm_call(conn, intent_id=intent_id, model=str(spent.get("model")),
+                                         schema_name="study_watch", tokens_in=int(spent.get("tokens_in") or 0),
+                                         tokens_out=int(spent.get("tokens_out") or 0),
+                                         cost_usd=float(spent.get("usd") or 0.0), valid=False)
+            lines.append(f"FAIL {t}: {e}" + (f" (spent US${round(float(spent.get('usd') or 0), 4)})" if spent else ""))
             continue
         u = rec["usage"]
         if conn is not None and not u.get("skipped"):
