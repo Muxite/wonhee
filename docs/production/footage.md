@@ -94,6 +94,8 @@ is on screen at a given moment is important for comprehension." Read at 4 frames
 7. Picture moves worth learning (P3): white cut-out wipes of the subject between shots, photos popping in over a
    shot, a picture framed between the fingers, a sped-up lock-off of food disappearing.
 
+**Default stays the centred typed caption** (Muk, 2026-12-13: "center is default"); the corner layout is an option a reel picks on purpose.
+
 What changed in the toolkit: `style.layout = "hud"` draws lesson 1 (brand line left, time and label right, inside
 the IG safe zone), and the pace gate for it allows 3 words and 6 shots a card (lessons 2 and 3). Demo: the v14 cut
 with corner labels, `outputs/v14-hud/` (same shots, only the words changed; compare with v14 side by side).
