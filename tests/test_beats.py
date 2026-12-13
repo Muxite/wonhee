@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -150,3 +151,36 @@ def test_caption_pos_places_the_text_and_load_checks_it(tmp_path, spec):
     p.write_text(json.dumps(s))
     with pytest.raises(beats.BeatsError, match="caption_pos"):
         beats.load(p)
+
+
+def test_three_value_dip_is_exact_and_the_vignette_measures(spec, tmp_path):
+    from wonhee.analyze import ledger
+    s = json.loads(spec.read_text())
+    s["shots"][0]["dip"] = [3, 2, 3]
+    s["shots"][1]["out"] = "cut"
+    s["dip_vignette"] = 0.615
+    spec.write_text(json.dumps(s))
+    loaded = beats.load(spec)
+    spans = beats.plan(loaded)
+    a, col = beats.dip_curve(loaded, spans)
+    b = spans[1][0]
+    assert list(a[b - 4:b + 6]) == [0, 0.25, 0.5, 0.75, 1, 1, 0.75, 0.5, 0.25, 0]
+    r = beats.render(spec, tmp_path / "out")
+    led = ledger.build(tmp_path / "out" / Path(r["blank"]).name)
+    dips = [t for t in led.transitions if t.kind == "dip_white"]
+    assert len(dips) == 1
+    d = dips[0]
+    assert (d.up, d.hold, d.down) == (3, 2, 3)
+    assert abs(d.vignette - 0.615) < 0.02
+
+
+def test_vertical_intro_blur_smears_up_down_then_resolves(spec):
+    s = beats.load(spec)
+    base = {"src": "wide.mp4", "dur": 0.4, "fit": "width"}  # letterbox bars: horizontal edges to smear
+    frames = beats._shot_frames(s, {**base, "intro_blur": {"kind": "vertical", "amount": 0.9, "frames": 4}}, 6)
+    plain = beats._shot_frames(s, base, 6)
+    col = lambda f: f[:, f.shape[1] // 2].astype(int)  # noqa: E731
+    row = lambda f: f[f.shape[0] // 2].astype(int)  # noqa: E731
+    assert np.abs(col(frames[0]) - col(plain[0])).max() > 30   # the bar edges smear up and down
+    assert np.abs(row(frames[0]) - row(plain[0])).max() < 3    # nothing smears sideways
+    assert np.array_equal(frames[5], plain[5])

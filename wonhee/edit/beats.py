@@ -22,13 +22,17 @@ A spec is JSON (paths relative to the spec file, or to its `root`, itself relati
 Shot keys: `src`, `in` (s), `dur` (s) or `beats`, `speed` (2 = twice as fast), `crop` [x, y, w, h] in pixels of the
 decoded frame (short side at most the output's long side), `fit` "cover" (fill, centred on `focus` [fx, fy]) or
 "width" (fit the width, letterbox on black, centred at `box_y`), `gamma` (<1 lifts), `push` (scale added per frame),
-`intro_blur` (a zoom blur that resolves over the first frames: the "zoom blur into the cut"), `print` (the
+`intro_blur` (a blur that resolves over the first `frames`: the "zoom blur into the cut"; `"kind": "vertical"` is
+the wake-up trend's vertical smear into its insert, which decays over about 9 frames), `print` (the
 photo-stack move: the shot pops in as a tilted white-bordered card over a darkened blur of itself; keys `scale`
 0.8, `angle` degrees 4, `border` px 22, `pop` frames 4, `bg` background brightness 0.3), `vfx` (a
 wonhee.edit.vfx stack, centre mask only), `bw` (desaturate, then this contrast), `ffgrade` (an ffmpeg filter run on
 the finished shot), `caption` (shown for the whole shot) with `caption_pos` [fx, fy] (centre x and top y as fractions of the frame;
 default centred at the spec's caption y), `out` "cut" | "white" | "black" with `dip` [up, down]
-frames (default 0.1 s each side; the peak sits on the boundary, so the caption swaps on the full white/black).
+frames (default 0.1 s each side; the peak sits on the boundary, so the caption swaps on the full white/black), or
+[up, hold, down] for exact counts (a `transitions.Dip`: up and down visible ramp frames, hold full frames from the
+boundary on). Top-level `dip_vignette` (corner / centre luma of a white dip frame, 0.615 = the wake-up trend's ref
+#2) shades the dip colour like the reference's vignette.
 
 Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none), events.jpg (the frames around every cut and dip,
 so a reviewer sees 1-6 frame events that a one-frame-a-second watch skips), and plan.json (frame of every boundary)."""
@@ -42,7 +46,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from wonhee.edit import vfx
+from wonhee.edit import fx, vfx
+from wonhee.edit.montage import dipchain
+from wonhee.edit.montage.transitions import Dip
 
 FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 
@@ -167,7 +173,10 @@ def _shot_frames(spec: dict, s: dict, n: int) -> list[np.ndarray]:
             x = _print_card(x, s["print"], i)
         if blur:
             amt = float(blur.get("amount", 0.9)) * max(0.0, 1 - i / float(blur.get("frames", 6))) ** 2
-            x = vfx.zoom_blur(x, None, amount=amt, keep=float(blur.get("keep", 0.22)))
+            if blur.get("kind", "zoom") == "vertical":  # the wake-up trend's insert entry (silvan ref, f138-147)
+                x = fx.motion_blur(x, amt, angle=90.0) if amt > 0 else x
+            else:
+                x = vfx.zoom_blur(x, None, amount=amt, keep=float(blur.get("keep", 0.22)))
         if stack:
             x = vfx.run_stack(x, stack, lambda kind: center, i)
         if s.get("bw"):
@@ -213,9 +222,17 @@ def dip_curve(spec: dict, spans: list[tuple[int, int]]) -> tuple[np.ndarray, np.
     for k, s in enumerate(spec["shots"][:-1]):
         if s.get("out", "cut") == "cut":
             continue
-        up, down = s.get("dip", (round(0.1 * fps), round(0.1 * fps)))
         b = spans[k + 1][0]
         c = 1.0 if s["out"] == "white" else 0.0
+        dip = s.get("dip", (round(0.1 * fps), round(0.1 * fps)))
+        if len(dip) == 3:  # [up, hold, down]: transitions.Dip, exact frame counts as the ledger measures them
+            d = Dip("white" if c else "black", *dip)
+            for j, v in enumerate(d.opacity()):
+                i = b - d.up + j
+                if 0 <= i < total and v > a[i]:
+                    a[i], col[i] = v, c
+            continue
+        up, down = dip  # legacy [up, down]: the ramp ends are 0, so it measures (up-1) / 1 / (down-1)
         for i in range(b - up, b + down + 1):
             if 0 <= i < total:
                 v = (i - (b - up)) / up if i < b and up else ((b + down - i) / down if i > b and down else 1.0)
@@ -316,6 +333,11 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
     segs = [render_shot(spec, s, n, cache) for s, (_, n) in zip(spec["shots"], spans)]
     audio = _audio(spec, length, cache / f"bed_{name}.wav")
     a, col = dip_curve(spec, spans)
+    # dip_vignette: corner / centre luma of a white dip frame (the ledger's `vignette`; DeZOeh = 0.615). Only the
+    # colour layer is shaded, so the shots under the dip are unchanged.
+    shade = None
+    if spec.get("dip_vignette", 1.0) < 1.0:
+        shade = (1 - dipchain._alpha((W, H), dipchain.amount_for(spec["dip_vignette"])))[..., None].astype(np.float32)
     preview, blank = out / f"{name}_preview.mp4", out / f"{name}_blank.mp4"
     encs = [_encoder(preview, W, H, fps, audio, _caption_filter(spec, spans), length),
             _encoder(blank, W, H, fps, audio, "", length)]
@@ -328,7 +350,8 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
             if f.shape[:2] != (H, W):
                 f = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
             if a[gi] > 0:
-                f = np.clip(f.astype(np.float32) * (1 - a[gi]) + 255 * col[gi] * a[gi] + 0.5, 0, 255).astype(np.uint8)
+                colour = 255 * col[gi] * (shade if shade is not None else 1.0)
+                f = np.clip(f.astype(np.float32) * (1 - a[gi]) + colour * a[gi] + 0.5, 0, 255).astype(np.uint8)
             b = np.ascontiguousarray(f).tobytes()
             for e in encs:
                 e.stdin.write(b)

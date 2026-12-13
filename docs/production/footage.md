@@ -204,11 +204,15 @@ What it gives you, and why (measured on the trend refs, [insta-2026-12-13.md](..
   Instagram anyway; the bed is for timing and the preview.
 - **Cuts on the beat that don't drift.** Shots are given in `beats` (or seconds); frames are rounded once from the
   cumulative time.
-- **Dips with the caption swapped on the peak.** `"out": "white"` or `"black"`, `"dip": [up, down]` frames. The refs
-  run 6 up / 6 down at 60 fps (3 / 3 at 30) and change the caption only on the full white.
+- **Dips with the caption swapped on the peak.** `"out": "white"` or `"black"`. Give `"dip": [up, hold, down]`: those
+  are the exact visible frame counts the ledger measures. The old `[up, down]` form measures (up-1) / 1 / (down-1),
+  so v8/v9's `[3, 3]` came out 2 / 1 / 2, a third of the refs. Measured at 30 fps (`wonhee study`, 2026-12-13): the
+  wake-up source reel (silvan) is black 6 / 1 / 6 on every bar; ref #2 (DeZOeh) is white about 5 / 3 / 5.5 under a
+  vignette (`"dip_vignette": 0.615`); DgsF31 and 103 are white 6 / 1 / 6. The caption changes only on the full colour.
 - **Letterboxed inserts.** `"crop"` the picture rows out of a reference, `"fit": "width"`, `"bw"` for the B&W
   template's contrast jump (the refs' insert reads contrast 87-106 against 60 for the footage).
-- **Per-shot looks.** `intro_blur` (zoom blur resolving over the first frames), any `vfx` stack, `gamma`, `push`,
+- **Per-shot looks.** `intro_blur` (zoom blur resolving over the first frames; `"kind": "vertical"`, `"frames": 9`
+  is the wake-up insert's vertical smear in), any `vfx` stack, `gamma`, `push`,
   and `ffgrade` for an ffmpeg grade.
 - **`events.jpg`**, the frames around every cut and dip, numbered. Attach it: a reviewer watching at about one frame
   a second misses 1-6 frame events (Muk, 2026-12-13: "low sampling rates are ineffective when we have features that
@@ -218,6 +222,7 @@ Then check the sound: `wonhee cut listen <blank>.mp4 --ref <the bed's source> [-
 of the reel's audio in the source and fails on a splice or a loop; it also lists voices in the bed.
 
 **Recognising the trend's clip.** A trend is a sound plus a clip everyone reuses (the wake-up trend: a B&W
-letterboxed male-model insert on the drop). Find it in the references before building: refs that share our sound
+letterboxed male-model insert on the drop; write-up in `data/projects/2026-12-13-wakeup-christmas/TREND_CLIP.md`).
+`wonhee study <ref>` names the clip and places it against the music and the frames. Find it in the references before building: refs that share our sound
 (compare their audio with ours) show where the clip sits against the music, and the clip itself can be lifted from
 the cleanest ref (no caption, no handle over it) with `crop`. Place it at the same point in the song as the refs do.
