@@ -60,9 +60,9 @@ class CutError(RuntimeError):
 
 
 def ffmpeg(args: list[str]) -> None:
-    """Run ffmpeg under capped-render when the box has it, so one heavy card can't take the machine down."""
-    pre = ["capped-render"] if shutil.which("capped-render") else []
-    r = subprocess.run([*pre, "ffmpeg", *args], capture_output=True, text=True)
+    """Run ffmpeg under a RAM cap (wonhee.resources), so one heavy card can't take the machine down."""
+    from wonhee.resources import capped
+    r = subprocess.run(capped(["ffmpeg", *args]), capture_output=True, text=True)
     if r.returncode:
         raise CutError(f"ffmpeg failed: {' '.join(args)[:300]}\n{r.stderr[-2000:]}")
 

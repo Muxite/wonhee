@@ -305,6 +305,18 @@ def _cmd_vibe(a, settings) -> int:
     return 0 if out_dir else 1
 
 
+def _cmd_track(a, settings) -> int:
+    box = [float(v) for v in a.box.split(",")] if a.box else None
+    print(service.track(settings, Path(a.video), prompt=a.prompt, box=box, start=a.start, dur=a.dur,
+                        out=Path(a.out) if a.out else None, progress=_progress))
+    return 0
+
+
+def _cmd_depth(a, settings) -> int:
+    print(service.depth(settings, Path(a.image), blur=a.blur, focus=a.focus, out=Path(a.out) if a.out else None))
+    return 0
+
+
 def _cmd_audio(a, settings) -> int:
     conn, deps = _open(settings), build_deps(settings)
     text = service.audio(conn, settings, deps, Path(a.file), preset=a.preset, check_only=a.check, isolate=a.isolate,
@@ -751,6 +763,17 @@ def _parser() -> argparse.ArgumentParser:
     n.add_argument("--n", type=int, default=40, help="number of puzzles (default 40)")
     n.add_argument("--engine", choices=["local", "remote"], default="local")
     n.set_defaults(fn=_cmd_filter)
+    s = sub.add_parser("track", help="GPU: follow a subject through a clip (SAM 2.1): mask video + box per frame")
+    s.add_argument("video"); s.add_argument("--prompt", help="what to follow, e.g. 'person', 'white plate'")
+    s.add_argument("--box", help="first-frame box x1,y1,x2,y2 in source pixels, instead of --prompt")
+    s.add_argument("--start", type=float, default=0.0); s.add_argument("--dur", type=float)
+    s.add_argument("--out", help="output folder (default <data>/tracks/<clip>-<prompt>)")
+    s.set_defaults(fn=_cmd_track)
+    s = sub.add_parser("depth", help="depth map of a photo (Depth Anything V2); --blur for fake shallow focus")
+    s.add_argument("image"); s.add_argument("--blur", type=float, default=0.0, help="lens blur strength, e.g. 1")
+    s.add_argument("--focus", type=float, help="depth to keep sharp, 0 (far) .. 1 (near); default the nearest")
+    s.add_argument("--out", help="output folder (default: next to the image)")
+    s.set_defaults(fn=_cmd_depth)
     s = sub.add_parser("audio", help="check or clean a clip's audio on the box: denoise, peaks, -14 LUFS loudness")
     s.add_argument("file"); s.add_argument("--preset", choices=["voice", "mixed", "music"], default="voice")
     s.add_argument("--check", action="store_true", help="measure only"); s.add_argument("--out", help="write here")
@@ -852,6 +875,9 @@ def main(argv: list[str] | None = None) -> int:
     if raw[:1] == ["profile"]:  # hand the rest to gauge untouched; wonhee's settings and env are not needed
         from gauge.cli import main as gauge_main
         return gauge_main(raw[1:] or ["--help"])
+    if argv is None and raw and raw[0] not in ("-h", "--help"):  # a real command line, not a test calling main()
+        from wonhee.resources import run_capped_cli
+        run_capped_cli(raw)  # re-execs under a RAM cap; returns only when no cap applies
     args = _parser().parse_args(argv)
     settings = None
     try:

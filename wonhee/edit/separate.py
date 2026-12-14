@@ -16,6 +16,12 @@ from wonhee.procenv import clean_env
 
 _sep: dict[str, object] = {}
 _sep_lock = threading.Lock()  # a warm worker may load from more than one thread; build each model once
+NEED_MB = 2500  # htdemucs with its default 7.8 s segments, plus CUDA context
+
+
+def _release() -> None:
+    with _sep_lock:
+        _sep.clear()
 
 
 def available() -> bool:
@@ -32,7 +38,9 @@ def _separator(model: str):
         if model not in _sep:
             import torch
             from demucs.api import Separator
-            _sep[model] = Separator(model=model, device="cuda" if torch.cuda.is_available() else "cpu")
+            from wonhee.resources import cuda_fits
+            dev = "cuda" if torch.cuda.is_available() and cuda_fits(NEED_MB) else "cpu"  # full GPU: ~10x slower, alive
+            _sep[model] = Separator(model=model, device=dev)
         return _sep[model]
 
 

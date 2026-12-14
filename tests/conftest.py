@@ -1,5 +1,10 @@
+import os
+
 import pytest
 from wonhee.config import Settings
+
+# Tests inspect ffmpeg argv and never need a cgroup scope per call; test_resources turns the cap back on.
+os.environ.setdefault("WONHEE_MEM_CAP", "off")
 
 
 @pytest.fixture

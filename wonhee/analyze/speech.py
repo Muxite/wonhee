@@ -73,6 +73,8 @@ def _preload_cuda_libs() -> None:
 
 
 class WhisperTranscriber:
+    NEED_MB = 2000  # turbo in float16 (~1.6 GB) plus decode buffers
+
     def __init__(self, model: str, device: str, compute_type: str):
         self.model_name, self.device, self.compute_type = model, device, compute_type
         self._model = None
@@ -86,6 +88,11 @@ class WhisperTranscriber:
                                        "(run `wonhee doctor`; set WONHEE_WHISPER_DEVICE=cpu and "
                                        "WONHEE_WHISPER_COMPUTE_TYPE=int8 to use the CPU deliberately)")
                 _preload_cuda_libs()
+                from wonhee.resources import cuda_fits
+                if not cuda_fits(self.NEED_MB):  # GPU taken (llama-servers, a sweep): CPU int8 is slower, not dead
+                    import sys
+                    print(f"whisper: under {self.NEED_MB} MiB VRAM free, using the CPU (int8)", file=sys.stderr)
+                    self.device, self.compute_type = "cpu", "int8"
             from faster_whisper import WhisperModel
             self._model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type)
         return self._model

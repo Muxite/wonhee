@@ -87,12 +87,30 @@ _gpu_lock = threading.Lock()
 _gpu_ready = False  # set last: a half-loaded dict is never handed out
 
 
+GPU_NEED_MB = 1800  # DINO-tiny + SAM 2.1 base+ in fp32 with one 1080p image in flight (bench.py mask task)
+
+
 def gpu_available() -> bool:
+    """True when the GPU models are loaded, or torch is installed and they fit in free VRAM right now. A GPU
+    held by llama-servers or another session makes callers take the CPU (ONNX) path instead of crashing."""
+    if _gpu_ready:
+        return True
     try:
         import torch
-        return bool(torch.cuda.is_available())
+        if not torch.cuda.is_available():
+            return False
     except ImportError:
         return False
+    from wonhee.resources import cuda_fits
+    return cuda_fits(GPU_NEED_MB)
+
+
+def _release() -> None:
+    """Drop the GPU models (wonhee.resources.release_gpu); the next call reloads them."""
+    global _gpu_ready
+    with _gpu_lock:
+        _gpu_ready = False
+        _gpu.clear()
 
 
 def _pretrained(cls, model_id: str):
@@ -142,14 +160,21 @@ def boxes_for(im: np.ndarray, prompt: str, threshold: float = 0.3, top: int = 3)
 def subject_text(im: np.ndarray, prompt: str, feather: float = 0.003) -> np.ndarray | None:
     """A 0..1 mask of everything matching `prompt` (union of the top boxes' SAM masks), or None if nothing found."""
     from PIL import Image
-    found = boxes_for(im, prompt)
-    if not found:
+    from wonhee.resources import is_cuda_oom, release_gpu
+    try:
+        found = boxes_for(im, prompt)
+        if not found:
+            return None
+        g = _gpu_models()
+        pil = Image.fromarray(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
+        inputs = g["sp"](images=pil, input_boxes=[[b for b, _ in found]], return_tensors="pt").to("cuda")
+        with g["torch"].no_grad():
+            out = g["sm"](**inputs, multimask_output=False)
+    except Exception as e:  # noqa: BLE001 - only a CUDA OOM is turned into "no mask"; the rest propagates
+        if not is_cuda_oom(e):
+            raise
+        release_gpu()  # someone else took the VRAM: give ours back, the caller falls back to the CPU mask
         return None
-    g = _gpu_models()
-    pil = Image.fromarray(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    inputs = g["sp"](images=pil, input_boxes=[[b for b, _ in found]], return_tensors="pt").to("cuda")
-    with g["torch"].no_grad():
-        out = g["sm"](**inputs, multimask_output=False)
     masks = g["sp"].post_process_masks(out.pred_masks.cpu(), inputs["original_sizes"], binarize=True)[0]
     m = np.asarray(masks).astype(np.float32).reshape(-1, im.shape[0], im.shape[1]).max(axis=0)
     if not m.any():  # SAM found no pixels: treat as no mask so callers fall back

@@ -14,6 +14,12 @@ MODEL_ID = "google/siglip2-so400m-patch14-384"
 TEXT_LEN = 64  # SigLIP was trained on max_length-padded text; other paddings shift the scores
 _m: dict[str, object] = {}
 _lock = threading.Lock()
+NEED_MB = 1600  # so400m in fp16 (~0.8 GB) plus a 16-image batch
+
+
+def _release() -> None:
+    with _lock:
+        _m.clear()
 
 
 def available() -> bool:
@@ -34,7 +40,8 @@ def load() -> dict:
             from transformers import AutoModel, AutoProcessor
 
             from wonhee.edit.mask import _pretrained
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            from wonhee.resources import cuda_fits
+            dev = "cuda" if torch.cuda.is_available() and cuda_fits(NEED_MB) else "cpu"  # full GPU: slower, not dead
             model = _pretrained(AutoModel, MODEL_ID).to(dev, torch.float16 if dev == "cuda" else torch.float32)
             _m.update({"torch": torch, "dev": dev, "proc": _pretrained(AutoProcessor, MODEL_ID),
                        "model": model.eval()})  # published together, last: never half-loaded

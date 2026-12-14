@@ -50,8 +50,9 @@ def run_timed(argv: list[str], *, timeout: float | None = None, **kw):
     if timeout is None:
         from wonhee.config import get_settings
         timeout = get_settings().ffmpeg_timeout_s
+    from wonhee.resources import capped
     try:
-        return subprocess.run(argv, timeout=timeout, **kw)
+        return subprocess.run(capped(argv), timeout=timeout, **kw)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{argv[0]} timed out after {timeout:.0f}s (raise WONHEE_FFMPEG_TIMEOUT_S)") from None
     except FileNotFoundError:
