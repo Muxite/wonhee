@@ -578,6 +578,48 @@ def _db(x) -> str:
     return "-" if x is None else f"{x:.0f}"
 
 
+def track(settings, src: Path, *, prompt: str | None = None, box: list[float] | None = None, start: float = 0.0,
+          dur: float | None = None, out: Path | None = None, progress=None) -> str:
+    """Follow a subject through a clip (SAM 2.1 video): mask.mp4 (white = subject) + track.json (box per frame)."""
+    from wonhee.edit.track import track as run_track
+    if not src.is_file():
+        raise ValueError(f"no such video: {src}")
+    if not prompt and not box:
+        raise ValueError("track needs --prompt (what to follow) or --box (first-frame x1,y1,x2,y2)")
+    out = out or settings.home / "tracks" / f"{src.stem}-{(prompt or 'box').replace(' ', '_')}"
+    token = _gpu_lock("wonhee: track")
+    try:
+        r = run_track(src, out, prompt=prompt, box=box, start=start, dur=dur, progress=progress)
+    finally:
+        _gpu_release(token)
+    return (f"tracked {r.frames} frames on {r.device} ({r.lost} lost)\nmask: {r.mask_video}\nboxes: {r.track_json}")
+
+
+def depth(settings, src: Path, *, blur: float = 0.0, focus: float | None = None, out: Path | None = None) -> str:
+    """Depth map of a photo (Depth Anything V2 Small): <name>.depth.png (16-bit, white = near); with blur > 0
+    also <name>.lens.jpg, a fake shallow depth of field focused on the nearest subject (or `focus`, 0..1)."""
+    import cv2
+    from wonhee.analyze import depth as dp
+    im = cv2.imread(str(src))
+    if im is None:
+        raise ValueError(f"not an image: {src}")
+    out = out or src.parent
+    out.mkdir(parents=True, exist_ok=True)
+    token = _gpu_lock("wonhee: depth")
+    try:
+        d = dp.depth(im)
+    finally:
+        _gpu_release(token)
+    dpath = out / f"{src.stem}.depth.png"
+    cv2.imwrite(str(dpath), dp.to_png16(d))
+    lines = [f"depth: {dpath}"]
+    if blur > 0:
+        lpath = out / f"{src.stem}.lens.jpg"
+        cv2.imwrite(str(lpath), dp.lens_blur(im, d, focus=focus, strength=blur), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        lines.append(f"lens blur: {lpath}")
+    return "\n".join(lines)
+
+
 def audio(conn, settings, deps, src: Path, *, preset: str = "voice", check_only: bool = False,
           dest: Path | None = None, isolate: bool = False, music_db: float | None = None, progress=None) -> str:
     """Measure a clip's audio (loudness, peaks, noise) and, unless check_only, clean it with audio_clean."""

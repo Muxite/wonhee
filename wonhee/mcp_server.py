@@ -619,6 +619,27 @@ def filter_calibrate(photos: list[str], n: int = 40, engine: str = "local") -> s
 
 @mcp.tool()
 @_guard
+def track(video: str, prompt: str = "", box: list[float] | None = None, start: float = 0.0,
+          dur: float | None = None, out: str | None = None) -> str:
+    """Follow a subject through a clip on the GPU (SAM 2.1 video): writes mask.mp4 (white = subject) and track.json
+    (box per frame). prompt: what to follow ('person', 'white plate'); or box: first-frame x1,y1,x2,y2 in source
+    pixels. For text behind a subject, a subject-only grade, a tracked blur or a sticker that follows."""
+    settings = get_settings()
+    return service.track(settings, _in_path(video), prompt=prompt or None, box=box, start=start, dur=dur,
+                         out=_out_path(out) if out else None)
+
+
+@mcp.tool()
+@_guard
+def depth(image: str, blur: float = 0.0, focus: float | None = None, out: str | None = None) -> str:
+    """Depth map of a photo (Depth Anything V2 Small): <name>.depth.png, 16-bit, white = near. blur > 0 also writes
+    <name>.lens.jpg, a fake shallow depth of field focused on the nearest subject (or focus, 0 far .. 1 near)."""
+    settings = get_settings()
+    return service.depth(settings, _in_path(image), blur=blur, focus=focus, out=_out_path(out) if out else None)
+
+
+@mcp.tool()
+@_guard
 def audio(file: str, preset: str = "voice", check: bool = False, isolate: bool = False,
           music_db: float | None = None, out: str | None = None) -> str:
     """Measure a clip's audio (LUFS, true peak, range, speech-to-noise) and, unless check, clean it on the box:
