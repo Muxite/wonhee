@@ -100,11 +100,51 @@ def _stale_runs_check(settings: Settings) -> Check:
                  hint="resume with: wonhee resume RUN --from STAGE --set force=true")
 
 
+OPTIONAL_TOOLS = {  # tool: (what needs it, how to get it)
+    "rclone": ("drive_safe.py (Drive pull/push)", "apt install rclone, or use the container"),
+    "node": ("yt-dlp's YouTube JS challenges", "apt install nodejs, or use the container"),
+    "docker": ("viz wavegen, gauge profiling, the container", "install Docker Engine + nvidia-container-toolkit"),
+}
+
+
+def _resource_checks() -> list[Check]:
+    from wonhee import resources as rs
+    cap = rs.mem_cap()
+    pre = rs.cap_prefix() if cap else []
+    if rs.in_container():
+        ram = Check("ram cap", True, "inside a container: its memory limit caps every job", "info")
+    elif pre:
+        ram = Check("ram cap", True, f"each wonhee command runs in its own {cap} scope (only it dies when over)", "info")
+    else:
+        ram = Check("ram cap", False, "off: one runaway render can OOM-kill tmux, agents and databases", "warning",
+                    "needs a user systemd (systemd-run --user); or set WONHEE_MEM_CAP, or run in the container")
+    free = rs.vram_free_mb()
+    if free is None:
+        gpu = Check("gpu headroom", True, "no NVIDIA GPU visible: models run on the CPU", "info")
+    else:
+        gpu = Check("gpu headroom", free >= 3000, f"{free} MiB VRAM free now" + (
+            "" if free >= 3000 else "; GPU models will fall back to the CPU (see nvidia-smi for who holds it)"),
+            "warning")
+    torch_ok = True
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        torch_ok = False
+    grp = Check("gpu group", torch_ok, "torch installed: masks, tracking, depth, isolation, shot search" if torch_ok
+                else "not installed: masks use ONNX on the CPU; no tracking/depth/isolation", "warning",
+                "" if torch_ok else "uv sync --all-extras --group gpu")
+    return [ram, gpu, grp]
+
+
 def checks(settings: Settings) -> list[Check]:
     out: list[Check] = []
     for tool in ("ffmpeg", "ffprobe"):
         path = shutil.which(tool)
         out.append(Check(tool, bool(path), path or f"{tool} not found on PATH; install ffmpeg"))
+    for tool, (why, fix) in OPTIONAL_TOOLS.items():
+        path = shutil.which(tool)
+        out.append(Check(tool, bool(path), path or f"not found; needed for {why}", "warning", "" if path else fix))
+    out += _resource_checks()
     out.append(_moeka_check())
     gateway = uses_gateway(settings.llm_base_url)
     for k in KEYS:

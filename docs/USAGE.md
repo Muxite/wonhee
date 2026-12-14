@@ -5,6 +5,20 @@ repository root. For the product overview, see the [README](../README.md); for c
 [AGENTS.md](../AGENTS.md).
 
 ## Setup
+    scripts/bootstrap.sh          # fresh clone -> working install: system packages, uv, gpu group if there's a GPU,
+                                  # Chromium, .env and creator.yaml from the examples, then `wonhee doctor`
+
+Or with no host setup at all (Docker + NVIDIA container toolkit only):
+
+    docker compose -f deploy/container/compose.yaml build
+    docker compose -f deploy/container/compose.yaml run --rm wonhee doctor
+    docker compose -f deploy/container/compose.yaml run --rm wonhee track /data/clip.mp4 --prompt person
+    docker compose -f deploy/container/compose.yaml up -d mcp     # MCP over HTTP on 127.0.0.1:8765
+
+Data lives in `./data` (mounted at `/data`), model weights in the `wonhee-models` volume, keys in `.env`.
+
+By hand:
+
     uv sync --all-extras          # moeka is a pinned pip dependency; there is no submodule
     cp creator.example.yaml creator.yaml   # what you can film
     cp .env.example .env          # then fill in OPENROUTER_API_KEY, BRAVE_API_KEY, APIFY_API_KEY
@@ -56,6 +70,14 @@ Errors: model-call failures print one line plus the log path; every error's
 traceback is appended to `data/logs/wonhee.log` (under `WONHEE_HOME`). Apify
 spend is capped per call by the run's remaining budget, and each actor run
 waits at most 10 minutes before being aborted.
+
+## Memory: why a job died with exit 137
+
+Every `wonhee` command runs under a RAM cap (default 40% of RAM; `WONHEE_MEM_CAP=24G` to raise, `off` to drop).
+Over the cap only that command is killed, with exit 137, and tmux, agents and databases keep running. The usual
+cause is an ffmpeg graph that decodes one long source into many `trim` branches: cut shots to files first. On the GPU,
+models load only when they fit in free VRAM and otherwise run on the CPU (slower); `wonhee doctor` shows the
+headroom and `nvidia-smi` shows who holds the rest.
 
 ## Known limitations
 - LLM cost uses the provider-reported cost when moeka exposes one, else `WONHEE_LLM_PRICE_IN_PER_MTOK` /

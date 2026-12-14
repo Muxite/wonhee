@@ -1,0 +1,46 @@
+# One-command wonhee: no host Python, ffmpeg, fonts or CUDA libraries needed (only Docker + the NVIDIA toolkit).
+#   docker compose -f deploy/container/compose.yaml run --rm wonhee doctor
+#   docker compose -f deploy/container/compose.yaml run --rm wonhee <any wonhee command>
+#   docker compose -f deploy/container/compose.yaml up -d mcp          # MCP over HTTP on 127.0.0.1:8765
+# Data, the database and model weights live outside the image (WONHEE_DATA, WONHEE_MODELS).
+x-wonhee: &wonhee
+  image: wonhee:${WONHEE_TAG:-gpu}
+  build:
+    context: ../..
+    args: {GPU: "${WONHEE_GPU:-1}"}
+  env_file: [{path: ../../.env, required: false}]
+  environment:
+    WONHEE_HOME: /data
+    WONHEE_LOCAL_LLM_URL: ${WONHEE_LOCAL_LLM_URL:-http://host.docker.internal:11440}
+  volumes:
+    - ${WONHEE_DATA:-../../data}:/data
+    - ${WONHEE_MODELS:-wonhee-models}:/models
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  user: "${WONHEE_UID:-1000}:${WONHEE_GID:-1000}"  # files in ./data stay yours, not root's
+  # The RAM cap: over it only this container dies, never the host's tmux, agents or databases.
+  mem_limit: ${WONHEE_MEM_LIMIT:-18g}
+  memswap_limit: ${WONHEE_MEM_LIMIT:-18g}
+  shm_size: 2g
+  deploy:
+    resources:
+      reservations:
+        devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+services:
+  wonhee:
+    <<: *wonhee
+    profiles: [cli]
+  mcp:
+    <<: *wonhee
+    entrypoint: ["tini", "--", "python", "-m", "wonhee.mcp_server"]
+    command: ["--http", "--host", "0.0.0.0", "--port", "8765"]
+    ports: ["127.0.0.1:8765:8765"]
+    restart: unless-stopped
+  worker:
+    <<: *wonhee
+    command: ["worker", "serve", "--lane", "cuda"]
+    restart: unless-stopped
+    profiles: [gpu]
+
+volumes:
+  wonhee-models: {}
