@@ -171,3 +171,27 @@ def test_the_cap_holds_across_the_retry(chain, tmp_path, monkeypatch):
 def test_estimate_prices_the_reply_budget_send_uses(chain, tmp_path):
     p = W.prepare(chain, tmp_path / "w", target_fps=10)
     assert W.estimate(p)["tokens_out_max"] == W.OUT_TOKENS
+
+
+def test_every_call_is_logged_with_its_gateway_id_even_a_timeout(chain, tmp_path, monkeypatch):
+    p = W.prepare(chain, tmp_path / "w", target_fps=10)
+    good = _fake_watch()[0].model_dump_json()
+    replies = iter([_Reply(good[:40], "length", 0.2), _Reply(good, "stop", 0.3)])
+
+    def post(url, json, headers, timeout):
+        r = next(replies)
+        r.headers["x-litellm-call-id"] = f"call-{r._j['choices'][0]['finish_reason']}"
+        return r
+
+    monkeypatch.setattr(W, "_gateway", lambda: ("http://gw", "k"))
+    monkeypatch.setattr(W.httpx, "post", post)
+    _, usage = W.send(p, model="fake", max_tokens=1000)
+    assert usage["call_ids"] == ["call-length", "call-stop"] and usage["calls"] == 2 and usage["unpriced"] == 0
+
+    def timeout(*_a, **_k):
+        raise W.httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(W.httpx, "post", timeout)
+    with pytest.raises(W.WatchError) as e:
+        W.send(p, model="fake")
+    assert e.value.usage["calls"] == 1 and e.value.usage["unpriced"] == 1

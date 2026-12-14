@@ -212,11 +212,13 @@ def estimate(p: Prepared, model: str = DEFAULT_MODEL, out_tokens: int = OUT_TOKE
 
 def _gateway() -> tuple[str, str]:
     from wonhee.llm import LLM_KEY
-    from wonhee.config import get_settings
-    key = LLM_KEY.get() or os.environ.get("WONHEE_LLM_KEY") or os.environ.get("OPENROUTER_API_KEY")
+    from wonhee.config import get_settings, llm_api_key
+    base = get_settings().llm_base_url.rstrip("/")
+    key = llm_api_key(base, LLM_KEY.get())
     if not key:
-        raise WatchError("no gateway key: set WONHEE_LLM_KEY (automax gateway) or OPENROUTER_API_KEY in .env")
-    return get_settings().llm_base_url.rstrip("/"), key
+        raise WatchError("no gateway key: set WONHEE_LLM_KEY (automax gateway) in .env, or OPENROUTER_API_KEY with "
+                         "WONHEE_LLM_BASE_URL=https://openrouter.ai/api/v1")
+    return base, key
 
 
 def _data_url(path: Path) -> str:
@@ -253,7 +255,10 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
             "response_format": {"type": "json_object"},
             "provider": {"data_collection": "deny"}, "usage": {"include": True}}
-    usage = {"model": model, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "calls": 0}
+    # call_ids: the gateway's id for every call, failed or cut off, so study.jsonl reconciles one-to-one with
+    # LiteLLM's spend log; unpriced: calls that may have been billed but returned no usage (timeouts).
+    usage = {"model": model, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "calls": 0,
+             "call_ids": [], "unpriced": 0}
     last, last_in = "", 0
     for attempt in (1, 2):
         if attempt == 2 and max_usd is not None:
@@ -267,10 +272,15 @@ def send(p: Prepared, context: str = "", model: str = DEFAULT_MODEL, max_tokens:
             r = httpx.post(f"{base}/v1/chat/completions" if not base.endswith("/v1") else f"{base}/chat/completions",
                            json=body, headers={"Authorization": f"Bearer {key}"}, timeout=timeout_s)
         except httpx.HTTPError as e:
-            raise WatchError(f"gateway call failed: {type(e).__name__}: {str(e)[:200]}",
-                             usage if usage["calls"] else None) from e
+            # a timed-out call can still be billed upstream: count it, it shows in the gateway's log
+            usage["calls"] += 1
+            usage["unpriced"] += 1
+            raise WatchError(f"gateway call failed: {type(e).__name__}: {str(e)[:200]}", usage) from e
         usage["seconds"] += round(time.time() - t0, 1)
         usage["calls"] += 1
+        call_id = (getattr(r, "headers", None) or {}).get("x-litellm-call-id")
+        if call_id:
+            usage["call_ids"].append(call_id)
         if r.status_code != 200:
             raise WatchError(f"gateway {r.status_code}: {r.text[:400]}", usage if usage["usd"] else None)
         j = r.json()

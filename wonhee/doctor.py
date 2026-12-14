@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass
 
-from wonhee.config import KEY_NAMES, OPTIONAL_KEY_NAMES, PUBLISH_KEY_NAMES, Settings, secret
+from wonhee.config import KEY_NAMES, OPTIONAL_KEY_NAMES, PUBLISH_KEY_NAMES, Settings, secret, uses_gateway
 
 KEYS = KEY_NAMES
 
@@ -106,9 +106,16 @@ def checks(settings: Settings) -> list[Check]:
         path = shutil.which(tool)
         out.append(Check(tool, bool(path), path or f"{tool} not found on PATH; install ffmpeg"))
     out.append(_moeka_check())
-    out += [_key_check(k) for k in KEYS]
+    gateway = uses_gateway(settings.llm_base_url)
+    for k in KEYS:
+        if gateway and k == "OPENROUTER_API_KEY":  # through the gateway the model key is WONHEE_LLM_KEY
+            out.append(_key_check("WONHEE_LLM_KEY"))
+            continue
+        out.append(_key_check(k))
     out += [_key_check(k, "warning") for k in PUBLISH_KEY_NAMES]  # only `wonhee publish` needs them
     for k in OPTIONAL_KEY_NAMES:  # info only: wonhee slop works anonymously, just with a lower GitHub rate limit
+        if gateway and k == "WONHEE_LLM_KEY":
+            continue
         c = _key_check(k)
         out.append(Check(c.name, True, c.detail if c.ok else "not set (optional)", "info"))
     out.append(_cuda_check(settings))

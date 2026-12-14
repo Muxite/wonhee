@@ -17,6 +17,23 @@ OPTIONAL_KEY_NAMES = ("GITHUB_TOKEN", "WONHEE_LLM_KEY")
 PUBLISH_KEY_NAMES = ("SUPABASE_URL", "SUPABASE_SERVICE_KEY")
 
 
+def uses_gateway(base_url: str) -> bool:
+    """True when model calls go to the automax LiteLLM gateway (capped and traced), not straight to OpenRouter."""
+    return "openrouter.ai" not in base_url
+
+
+def llm_api_key(base_url: str, job_key: str | None = None) -> str | None:
+    """The key for a model call. Through the gateway only a gateway key works: the job's key, else WONHEE_LLM_KEY;
+    the plain OPENROUTER_API_KEY is used only when the base URL is OpenRouter itself (a standalone install), so no
+    call quietly bypasses the gateway's caps and spend log."""
+    if job_key:
+        return job_key
+    gateway_key = os.environ.get("WONHEE_LLM_KEY")
+    if uses_gateway(base_url):
+        return gateway_key or None
+    return gateway_key or os.environ.get("OPENROUTER_API_KEY") or None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WONHEE_", extra="ignore")
 

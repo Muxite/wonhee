@@ -203,7 +203,9 @@ def run(target: str, out_root: str | Path, context: str = "", target_fps: float 
                                          "root": str(root), "model": e.usage.get("model"), "failed": str(e)[:200],
                                          "tokens_in": e.usage.get("tokens_in"),
                                          "tokens_out": e.usage.get("tokens_out"),
-                                         "usd": round(float(e.usage.get("usd") or 0.0), 4)}) + "\n")
+                                         "usd": round(float(e.usage.get("usd") or 0.0), 4),
+                                         "calls": e.usage.get("calls"), "call_ids": e.usage.get("call_ids", []),
+                                         "unpriced": e.usage.get("unpriced", 0)}) + "\n")
             raise
         k = usage["k"]
     rows = reconcile(w, led, k)
@@ -231,7 +233,9 @@ def run(target: str, out_root: str | Path, context: str = "", target_fps: float 
         with open(log, "a") as fh:
             fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "target": target, "root": str(root),
                                  "model": usage.get("model"), "tokens_in": usage.get("tokens_in"),
-                                 "tokens_out": usage.get("tokens_out"), "usd": rec["cost_usd"]}) + "\n")
+                                 "tokens_out": usage.get("tokens_out"), "usd": rec["cost_usd"],
+                                 "calls": usage.get("calls"), "call_ids": usage.get("call_ids", []),
+                                 "unpriced": usage.get("unpriced", 0)}) + "\n")
     rec["root"] = str(root)
     return rec
 

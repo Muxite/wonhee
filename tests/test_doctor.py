@@ -92,3 +92,14 @@ def test_missing_bundled_fonts_message_is_about_the_package_not_apt():
     from wonhee.doctor import _fonts_fix, _fonts_missing
     assert "package" in _fonts_missing(["bundled fonts"]) and "apt" not in _fonts_fix(["bundled fonts"])
     assert "apt" in _fonts_fix(["emoji"])
+
+
+def test_gateway_install_needs_the_gateway_key_not_openrouter(monkeypatch):
+    from wonhee.config import Settings
+    from wonhee.doctor import checks
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("WONHEE_LLM_KEY", raising=False)
+    s = Settings(llm_base_url="https://automax-llm.example.ts.net")
+    names = {c.name: c for c in checks(s)}
+    assert "key OPENROUTER_API_KEY" not in names
+    assert names["key WONHEE_LLM_KEY"].ok is False

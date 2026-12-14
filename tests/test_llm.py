@@ -91,7 +91,7 @@ def test_missing_key_message(conn, monkeypatch, tmp_path):
     i, _ = _step(conn)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     llm._KERNELS.clear()
-    with pytest.raises(llm.LLMError, match="OPENROUTER_API_KEY is not set"):
+    with pytest.raises(llm.LLMError, match="no model key"):
         llm.call_json(conn, Settings(), Pick, schema_name="Pick", system="s", prompt="p", intent_id=i)
 
 
@@ -291,3 +291,16 @@ def test_gateway_key_beats_openrouter_key(monkeypatch, tmp_path):
     llm._kernel(Settings(home=tmp_path / "h"))
     assert keys == ["gateway-key"]
     llm._KERNELS.clear()
+
+
+def test_gateway_base_never_falls_back_to_the_openrouter_key(monkeypatch):
+    from wonhee.config import llm_api_key
+    gw, direct = "https://automax-llm.example.ts.net", "https://openrouter.ai/api/v1"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-direct")
+    monkeypatch.delenv("WONHEE_LLM_KEY", raising=False)
+    assert llm_api_key(gw) is None                      # would bypass the gateway's caps: refuse
+    assert llm_api_key(direct) == "sk-or-direct"        # a standalone install still works
+    monkeypatch.setenv("WONHEE_LLM_KEY", "sk-gateway")
+    assert llm_api_key(gw) == "sk-gateway"
+    assert llm_api_key(gw, "sk-job") == "sk-job"        # a job's capped key wins
+    assert llm_api_key(direct) == "sk-gateway"
