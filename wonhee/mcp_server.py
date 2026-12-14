@@ -120,7 +120,7 @@ def study(targets: list[str], out: str | None = None, context: str = "", fps: fl
     the Flash tier; `pro` uses the Pro tier (about 5x the cost) when the inside of a clip to copy matters."""
     conn, settings = _open()
     ok, text = service.study(conn, settings, targets, out, context, fps,
-                             model or ("openrouter/google/gemini-4-carbon" if pro else None), max_usd, confirm_over_5,
+                             model or ("study-pro" if pro else None), max_usd, confirm_over_5,
                              watch, sheets)
     return text if ok else "FAIL\n" + text
 

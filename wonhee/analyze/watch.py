@@ -37,8 +37,10 @@ from pydantic import BaseModel, Field
 
 from wonhee.analyze.ledger import probe_frames
 
-PRO_MODEL = "openrouter/google/gemini-4-carbon"          # Gemini 4 frontier (Pro tier), video + audio input
-CHEAP_MODEL = "openrouter/google/gemini-4-hydrogen"      # Flash tier
+# Gateway workload routes (automax D-028): LiteLLM maps them to Gemini 4 Carbon / Hydrogen with OpenRouter's
+# ":floor" routing, so the flex tier (about half price) may serve. PRICE_* stay at list price: estimates are a ceiling.
+PRO_MODEL = "study-pro"          # Gemini 4 frontier (Pro tier), video + audio input
+CHEAP_MODEL = "study"            # Flash tier
 # The default is Flash (2026-12-14, measured on DeZOeh, docs/references/studies/README.md › Model tier): US$0.05
 # against Pro's US$0.24, it saw all 6 dips (Pro 5) and every caption word for word, and named the trend clip's place
 # and the lyric; it merged the insert's internal shots and logged no caption swaps. The ledger gives the frames, so

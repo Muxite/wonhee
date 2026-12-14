@@ -164,7 +164,7 @@ def test_the_cap_holds_across_the_retry(chain, tmp_path, monkeypatch):
     monkeypatch.setattr(W, "_gateway", lambda: ("http://gw", "k"))
     monkeypatch.setattr(W.httpx, "post", post)
     with pytest.raises(W.WatchError, match="not retrying") as e:
-        W.send(p, model="openrouter/google/gemini-4-carbon", max_tokens=1000, max_usd=1.0)
+        W.send(p, model=W.PRO_MODEL, max_tokens=1000, max_usd=1.0)
     assert calls == [1000] and abs(e.value.usage["usd"] - 0.6) < 1e-9
 
 
