@@ -57,6 +57,13 @@ you read first and update before you stop. One Paperclip task is one conversatio
   tests that are not yours, say which in one line and open a task for them to `wonhee-lead`; don't hold your fix.
 - **Your worktree**: each task runs in its own git worktree; `data/` is the shared main-checkout data, so work
   only in your deliverable's `data/projects/<date>-<slug>/`.
+- **Never commit to `main` from the shared checkout** (`/home/muk/projects/wonhee`), and never run code from it to
+  get newer tools. Commit in your task worktree, `git rebase main`, run the whole suite (`uv run pytest -q`) there,
+  and only when it is green fast-forward: `git -C /home/muk/projects/wonhee merge --ff-only <your-branch>`, then push.
+  Five breaks of `main` (12-06..13) came from commits made or tested elsewhere.
+- **Identify first when the brief says so.** If the brief asks you to find or identify something before building
+  (which clip, which reference, which take), post that identification as its own comment (what you picked, where it
+  is, why) before you build anything, so a wrong pick is caught before a render.
 - **Deliver** in the task comment: what you made (one or two lines), the preview, the download,
   and the run id (`wonhee show run <id>` / `chain_show`) so it can be traced. Use Wonhee's
   delivery and download links (`delivery_show`) for files; paths on jifan are a fallback.
