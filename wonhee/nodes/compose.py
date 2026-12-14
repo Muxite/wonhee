@@ -375,3 +375,76 @@ registry.register(Node("frame_video", 4, {"video": "video", "subtitles": "subtit
 registry.register(Node("grid_plan", 3, {"images": "images"}, {"images": "images"}, GridPlanParams, grid_plan_fn,
                        "Render a 3/6/9 post set as one profile grid: a template, palette and pattern per tile.",
                        salt=_salt))
+
+
+# ---- word_pops (insta gap 5) ---------------------------------------------------------------------------------------
+
+class PopCue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    word: str = Field(min_length=1, description="the spoken keyword the cluster lands on")
+    images: list[int] = Field(min_length=1, max_length=3, description="indexes into the images input, in pop order")
+    occurrence: int = Field(default=1, ge=1, description="which time the word is said")
+    order: Literal["lcr", "lrc", "clr", "crl", "rcl", "rlc"] = "lcr"
+
+
+class WordPopsParams(BaseModel):
+    """Keyword-timed photo pops (DESIGN › Keyword-timed photo pops; defaults measured on the Dgsxtg3 reference)."""
+    model_config = ConfigDict(extra="forbid")
+    cues: list[PopCue] = Field(min_length=1, max_length=40)
+    lead: int = Field(default=2, ge=0, le=6, description="frames the first image lands before the word")
+    stagger: int = Field(default=4, ge=1, le=12, description="frames between the images of a cluster")
+    width: float = Field(default=0.26, ge=0.1, le=0.45, description="card width as a share of the frame width")
+    y: float = Field(default=0.63, ge=0.1, le=0.9, description="card centre height as a share of the frame height")
+    overlap: float = Field(default=0.08, ge=0.0, le=0.5)
+    rotate: float = Field(default=0.0, ge=0.0, le=12.0, description="largest tilt in degrees (seeded per card)")
+    border: int = Field(default=0, ge=0, le=40, description="white border in px")
+    min_pause_ms: int = Field(default=250, ge=50, le=3000, description="a pause this long ends the clause")
+    cuts: list[int] = Field(default_factory=list, description="jump-cut frames (e.g. from breakdown --full) to snap onto")
+    snap: int = Field(default=6, ge=0, le=15)
+    min_hold_s: float = Field(default=0.4, ge=0.0, le=3.0, description="a jump cut ends a cluster only after this")
+    max_hold_s: float = Field(default=1.35, ge=0.2, le=6.0, description="longest a cluster stays after its last pop")
+    click: bool = True
+    seed: int = 0
+
+
+def word_pops_fn(ctx, inputs, p: WordPopsParams) -> dict[str, str]:
+    from wonhee.edit import wordpops as WP
+    from wonhee.nodes.subtitles import line_words
+    d = ctx.settings.media_dir
+    src = media.path_for(d, inputs["video"]).resolve()
+    info = media.probe(src)
+    fps = WP.fps_of(src)
+    words, line_ends = [], {}
+    for line in load_subs(d, inputs["subtitles"]).lines:
+        ws, est = line_words(line)
+        if est and ws:
+            ctx.flag("WORDS_ESTIMATED", f"line {line.id}: no word timings, spread evenly")
+        for w in ws:
+            line_ends[len(words)] = line.end_ms
+            words.append(WP.SpokenWord(w.start_ms, w.end_ms, w.text))
+    imgs = load_images(d, inputs["images"]).items
+    for c in p.cues:
+        bad = [i for i in c.images if i >= len(imgs)]
+        if bad:
+            raise ValueError(f"cue {c.word!r} uses image {bad[0]} but only {len(imgs)} images came in")
+    n = WP.frame_count(src)
+    plan = WP.plan(words, [WP.Cue(c.word, list(c.images), c.occurrence, c.order) for c in p.cues], fps, n,
+                   lead=p.lead, stagger=p.stagger, min_pause_ms=p.min_pause_ms, cuts=p.cuts, snap=p.snap,
+                   min_hold_s=p.min_hold_s, max_hold_s=p.max_hold_s, line_ends=line_ends)
+    for m in plan.missing:
+        ctx.flag("POP_WORD_MISSING", m)
+    if plan.snapped:
+        ctx.flag("POPS_SNAPPED", "; ".join(plan.snapped))
+    with tempfile.TemporaryDirectory(prefix="wonhee-wordpops-") as tmp:
+        out = Path(tmp) / "pops.mp4"
+        WP.render(src, [media.path_for(d, it.sha) for it in imgs], plan, out, fps=fps,
+                  size=(info.width, info.height), width=p.width, y=p.y, overlap=p.overlap, rotate=p.rotate,
+                  border=p.border, seed=p.seed, click=p.click)
+        return {"video": repo.save_file(ctx.conn, d, out, "video", "video/mp4")}
+
+
+registry.register(Node("word_pops", 1, {"video": "video", "subtitles": "subtitles", "images": "images"},
+                       {"video": "video"}, WordPopsParams, word_pops_fn,
+                       "Clusters of 1-3 photos pop on spoken keywords (subtitle word timings): the first `lead` frames "
+                       "before the word, the rest `stagger` frames apart, all clearing in one frame at the clause end "
+                       "or on a nearby jump cut; optional soft click. Insta gap 5 (Dgsxtg3)."))
