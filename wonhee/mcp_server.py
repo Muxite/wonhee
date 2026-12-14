@@ -110,14 +110,18 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
 @mcp.tool()
 @_guard
 def study(targets: list[str], out: str | None = None, context: str = "", fps: float = 10.0, model: str | None = None,
-          max_usd: float | None = None, confirm_over_5: bool = False, watch: bool = True, sheets: bool = True) -> str:
+          max_usd: float | None = None, confirm_over_5: bool = False, watch: bool = True, sheets: bool = True,
+          pro: bool = False) -> str:
     """The standard two-pass study of reference reels (URLs or files). Pass 1: a Gemini video model watches each
     reel WITH sound through a frame strip at `fps` (default 10; the model's own ~1 fps sampling misses 0.2 s
     features); pass 2: every frame measured (cuts, jump cuts, dips with up/hold/down frames, overlays, reused
     footage, cadence); then reconciled, with a close-look sheet per event. Writes STUDY.md + study.json per reel.
-    Capped at `max_usd` per study (default US$1); over US$5 needs confirm_over_5, which only Muk gives."""
+    Capped at `max_usd` per study (default US$1); over US$5 needs confirm_over_5, which only Muk gives. Pass 1 runs on
+    the Flash tier; `pro` uses the Pro tier (about 5x the cost) when the inside of a clip to copy matters."""
     conn, settings = _open()
-    ok, text = service.study(conn, settings, targets, out, context, fps, model, max_usd, confirm_over_5, watch, sheets)
+    ok, text = service.study(conn, settings, targets, out, context, fps,
+                             model or ("openrouter/google/gemini-4-carbon" if pro else None), max_usd, confirm_over_5,
+                             watch, sheets)
     return text if ok else "FAIL\n" + text
 
 

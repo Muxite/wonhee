@@ -37,10 +37,15 @@ from pydantic import BaseModel, Field
 
 from wonhee.analyze.ledger import probe_frames
 
-DEFAULT_MODEL = "openrouter/google/gemini-4-carbon"      # Gemini 4 frontier (Pro tier), video + audio input
-CHEAP_MODEL = "openrouter/google/gemini-4-hydrogen"      # Flash tier, for calibration and re-runs
-PRICE_IN = {DEFAULT_MODEL: 4.0, CHEAP_MODEL: 1.5}        # US$ per Mtok, OpenRouter list price 2026-12-13
-PRICE_OUT = {DEFAULT_MODEL: 20.0, CHEAP_MODEL: 7.5}
+PRO_MODEL = "openrouter/google/gemini-4-carbon"          # Gemini 4 frontier (Pro tier), video + audio input
+CHEAP_MODEL = "openrouter/google/gemini-4-hydrogen"      # Flash tier
+# The default is Flash (2026-12-14, measured on DeZOeh, docs/references/studies/README.md › Model tier): US$0.05
+# against Pro's US$0.24, it saw all 6 dips (Pro 5) and every caption word for word, and named the trend clip's place
+# and the lyric; it merged the insert's internal shots and logged no caption swaps. The ledger gives the frames, so
+# Flash is the first pass; `--pro` re-runs one reel on Pro when the inside of a clip to copy matters.
+DEFAULT_MODEL = CHEAP_MODEL
+PRICE_IN = {PRO_MODEL: 4.0, CHEAP_MODEL: 1.5}            # US$ per Mtok, OpenRouter list price 2026-12-13
+PRICE_OUT = {PRO_MODEL: 20.0, CHEAP_MODEL: 7.5}
 TOK_FRAME = 72      # measured 2026-12-13 through the gateway: 4260 video tokens for 60 strip frames (Gemini 4)
 TOK_AUDIO_S = 32                                         # tokens per second of audio
 STRIP_W = 540                                            # strip picture width (Gemini resizes anyway)

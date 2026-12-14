@@ -217,7 +217,8 @@ def _cmd_breakdown(a, settings) -> int:
 
 
 def _cmd_study(a, settings) -> int:
-    ok, text = service.study(_open(settings), settings, a.targets, a.out, a.context, a.fps, a.model, a.max_usd,
+    ok, text = service.study(_open(settings), settings, a.targets, a.out, a.context, a.fps,
+                             a.model or ("openrouter/google/gemini-4-carbon" if a.pro else None), a.max_usd,
                              a.confirm_over_5, not a.no_watch, not a.no_sheets)
     print(text)
     return 0 if ok else 1
@@ -623,7 +624,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--out", help="studies folder (default data/studies; one subfolder per reel)")
     s.add_argument("--context", default="", help="what the reel is to you, passed to the model as data")
     s.add_argument("--fps", type=float, default=10.0, help="pass-1 sampling rate of the reel (default 10)")
-    s.add_argument("--model", help="gateway model (default openrouter/google/gemini-4-carbon)")
+    s.add_argument("--model", help="gateway model (default the Flash tier, openrouter/google/gemini-4-hydrogen)")
+    s.add_argument("--pro", action="store_true", help="pass 1 on the Pro tier (gemini-4-carbon, ~5x the cost): when "
+                   "the inside of a clip to copy matters or Flash missed something the ledger shows")
     s.add_argument("--max-usd", type=float, help="cap per study (default the cost cap, US$1)")
     s.add_argument("--confirm-over-5", action="store_true", help="allow a cap over US$5 (Muk said yes)")
     s.add_argument("--no-watch", action="store_true", help="skip pass 1 (no model, no cost)")
