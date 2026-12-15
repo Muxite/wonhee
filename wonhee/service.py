@@ -595,6 +595,35 @@ def track(settings, src: Path, *, prompt: str | None = None, box: list[float] | 
     return (f"tracked {r.frames} frames on {r.device} ({r.lost} lost)\nmask: {r.mask_video}\nboxes: {r.track_json}")
 
 
+def fruitface(settings, face: Path, obj: Path, *, box: list[float], ref: float, obj_start: float = 0.0,
+              obj_dur: float | None = None, obj_speed: float = 1.0, face_start: float = 0.0, dur: float | None = None,
+              params: dict | None = None, out: Path | None = None, name: str = "fruitface", progress=None) -> str:
+    """A person's eyes and mouth on an object (see docs/production/fruitface.md). `ref` is the source time (s) in
+    the object clip of the frame `box` (x1,y1,x2,y2 at 1080-wide output pixels) was drawn on. CPU only."""
+    from wonhee.edit import fruitface as ff
+    for f in (face, obj):
+        if not f.is_file():
+            raise ValueError(f"no such video: {f}")
+    if len(box) != 4:
+        raise ValueError("box needs x1,y1,x2,y2")
+    model = settings.home / "models" / "face_landmarker.task"
+    if not model.is_file():
+        raise ValueError(f"missing {model}: download https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+                         "face_landmarker/float16/1/face_landmarker.task there")
+    p = ff.Params(**{**(params or {}), "obj_speed": obj_speed})
+    out = out or settings.home / "fruitface" / f"{face.stem}-on-{obj.stem}"
+    rep = ff.render(face, obj, out, model=model, box=tuple(int(v) for v in box), obj_start=obj_start, obj_dur=obj_dur,
+                    ref_t=(ref - obj_start) / obj_speed, face_start=face_start, dur=dur, p=p, name=name,
+                    progress=progress or (lambda m: None))
+    lines = [f"rendered {rep.frames} frames (ffprobe {rep.ffprobe_frames}) into {out}",
+             f"face found {rep.face_found_pct}%, object lost {rep.obj_lost_pct}%, methods {rep.obj_methods}",
+             f"slip p50 {rep.slip_p50} px, p99 {rep.slip_p99} px; colour step max {rep.colour_step_max}; "
+             f"alpha step max {rep.alpha_step_max}",
+             f"files: {name}.mp4, {name}_sbs.mp4, {name}_ledger.csv, {name}_report.json"]
+    lines += [f"FLAG {f}" for f in rep.flags]
+    return "\n".join(lines)
+
+
 def depth(settings, src: Path, *, blur: float = 0.0, focus: float | None = None, out: Path | None = None) -> str:
     """Depth map of a photo (Depth Anything V2 Small): <name>.depth.png (16-bit, white = near); with blur > 0
     also <name>.lens.jpg, a fake shallow depth of field focused on the nearest subject (or `focus`, 0..1)."""

@@ -641,6 +641,23 @@ def track(video: str, prompt: str = "", box: list[float] | None = None, start: f
 
 @mcp.tool()
 @_guard
+def fruitface(face: str, object: str, box: list[float], ref: float, obj_start: float = 0.0,
+              obj_dur: float | None = None, obj_speed: float = 1.0, face_start: float = 0.0, dur: float | None = None,
+              params: dict | None = None, out: str | None = None, name: str = "fruitface") -> str:
+    """Put a person's real eyes and mouth on an object (talking fruit / mug) on the CPU. face: a mostly-still face
+    clip; object: the object clip (handheld is fine); box: x1,y1,x2,y2 around the object on the reference frame at
+    1080-wide pixels; ref: that frame's time (s) in the object clip. obj_start/obj_dur pick the stretch where the
+    object is in shot (ping-pongs if the face clip is longer), obj_speed 0.5 plays it at half speed. params: overrides
+    of fruitface.Params (eye_y, eye_gap, mouth_y, eye_gain, mouth_gain, feather, tint, texture, dx, dy, ...).
+    Writes <name>.mp4, <name>_sbs.mp4, <name>_ledger.csv (one row per frame) and <name>_report.json."""
+    settings = get_settings()
+    return service.fruitface(settings, _in_path(face), _in_path(object), box=box, ref=ref, obj_start=obj_start,
+                             obj_dur=obj_dur, obj_speed=obj_speed, face_start=face_start, dur=dur, params=params,
+                             out=_out_path(out) if out else None, name=name)
+
+
+@mcp.tool()
+@_guard
 def depth(image: str, blur: float = 0.0, focus: float | None = None, out: str | None = None) -> str:
     """Depth map of a photo (Depth Anything V2 Small): <name>.depth.png, 16-bit, white = near. blur > 0 also writes
     <name>.lens.jpg, a fake shallow depth of field focused on the nearest subject (or focus, 0 far .. 1 near)."""

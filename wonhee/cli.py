@@ -317,6 +317,14 @@ def _cmd_track(a, settings) -> int:
     return 0
 
 
+def _cmd_fruitface(a, settings) -> int:
+    print(service.fruitface(settings, Path(a.face), Path(a.object), box=[float(v) for v in a.box.split(",")],
+                            ref=a.ref, obj_start=a.obj_start, obj_dur=a.obj_dur, obj_speed=a.obj_speed,
+                            face_start=a.face_start, dur=a.dur, params=json.loads(a.params) if a.params else None,
+                            out=Path(a.out) if a.out else None, name=a.name, progress=_progress))
+    return 0
+
+
 def _cmd_depth(a, settings) -> int:
     print(service.depth(settings, Path(a.image), blur=a.blur, focus=a.focus, out=Path(a.out) if a.out else None))
     return 0
@@ -782,6 +790,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--start", type=float, default=0.0); s.add_argument("--dur", type=float)
     s.add_argument("--out", help="output folder (default <data>/tracks/<clip>-<prompt>)")
     s.set_defaults(fn=_cmd_track)
+    s = sub.add_parser("fruitface", help="CPU: a person's real eyes and mouth on an object (talking fruit), tracked "
+                                         "and colour-blended, with a per-frame ledger")
+    s.add_argument("face", help="mostly-still face clip"); s.add_argument("object", help="object clip")
+    s.add_argument("--box", required=True, help="object box x1,y1,x2,y2 on the reference frame, 1080-wide pixels")
+    s.add_argument("--ref", type=float, required=True, help="source time (s) of the reference frame in the object clip")
+    s.add_argument("--obj-start", type=float, default=0.0, help="where the object window starts (s)")
+    s.add_argument("--obj-dur", type=float, help="object window length (s); ping-pongs if the face clip is longer")
+    s.add_argument("--obj-speed", type=float, default=1.0, help="object playback speed, 0.5 = half-speed slow motion")
+    s.add_argument("--face-start", type=float, default=0.0); s.add_argument("--dur", type=float)
+    s.add_argument("--params", help='JSON overrides of fruitface.Params, e.g. \'{"eye_y": 0.36, "mouth_gain": 2}\'')
+    s.add_argument("--name", default="fruitface"); s.add_argument("--out", help="output folder")
+    s.set_defaults(fn=_cmd_fruitface)
     s = sub.add_parser("depth", help="depth map of a photo (Depth Anything V2); --blur for fake shallow focus")
     s.add_argument("image"); s.add_argument("--blur", type=float, default=0.0, help="lens blur strength, e.g. 1")
     s.add_argument("--focus", type=float, help="depth to keep sharp, 0 (far) .. 1 (near); default the nearest")

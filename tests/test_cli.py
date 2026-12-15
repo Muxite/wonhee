@@ -282,6 +282,8 @@ def test_mcp_server_tools_and_call(settings):
         "cut": {"action", "target", "footage", "work", "out", "only", "fit", "slack", "keep", "target_luma", "src",
                 "dst", "clicks_db", "tz", "search", "strength", "stack", "at", "dur", "ref", "ref_in"},
         "node_usage": {"since", "project"},
+        "fruitface": {"face", "object", "box", "ref", "obj_start", "obj_dur", "obj_speed", "face_start", "dur",
+                      "params", "out", "name"},
         "stagecraft_show": {"job_id", "project_id"}, "stagecraft_review": {"job_id", "source_file"}, "stagecraft_retry": {"job_id", "project_id"},
     })
     assert props == expected
