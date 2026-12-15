@@ -113,3 +113,20 @@ def test_prompt_caret_follows_last_wrapped_line():
     last = rows[rows >= rows.max() - (rows.max() - rows.min()) // 3]  # the last line's band
     cols = np.where((im[last.min(): last.max() + 1] > 200).any(0))[0]
     assert cols.max() < 340 * 0.5  # "list" is short; a caret at the widest line's edge would sit near 300
+
+
+def test_caption_on_a_hud_label_strip_fails(tmp_path):
+    # AUT-291 v2: a caption landed on the next card's transparent HUD label strip and the check passed
+    tiles = [{"kind": "code", "lines": ["a", "b"], "at": [0.3, 0.3], "w": 0.4, "caption": "upper card caption"},
+             {"kind": "code", "lines": ["c", "d"], "at": [0.3, 0.47], "w": 0.4}]
+    d = bd.Deck(style="techpunk", theme={"bg_art": None}, slides=[{"title": "", "tiles": tiles}])
+    rep = bd.render_deck(d, tmp_path)
+    assert "CAPTION_ON_TILE" in [i[1] for i in rep["slides"][0]["issues"]]
+
+
+def test_pill_text_fits():
+    c = bd.Ctx(bd.Theme(), 1080, 0)
+    im = bd._pill(bd.Tile(kind="pill", text="follow @frictionlessmuk and more words", w=0.3), c, 324 * 2)
+    a = np.asarray(im)[..., 3]
+    assert a[:, :6].max() > 0 and a[:, -6:].max() > 0  # the outline is at the edges, the text did not widen it
+    assert im.width == 648

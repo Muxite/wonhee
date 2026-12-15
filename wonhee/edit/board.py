@@ -819,6 +819,9 @@ def _pill(t: Tile, c: Ctx, w: int) -> Image.Image:
     px = int(w * (t.size or 0.085))
     f = font(c.t.ui_role, px)
     text = t.text + (" →" if t.suffix == "arrow" else "")
+    while px > 10 and f.getlength(text) > w - px * 2.4:  # the text always fits inside the pill (AUT-290 v1 spilled)
+        px -= 2
+        f = font(c.t.ui_role, px)
     h = int(px * 2.35)
     im = _bare(w, h + 4)
     d = ImageDraw.Draw(im)
@@ -1446,7 +1449,8 @@ def render_slide(s: Slide, deck: Deck, idx: int) -> tuple[Image.Image, dict]:
         rr = layer.rotate(-rot, resample=Image.BICUBIC, expand=True) if rot else layer
         return rr.resize((max(1, rr.width // SS), max(1, rr.height // SS)), Image.LANCZOS)
 
-    def place(layer: Image.Image, cx: float, cy: float, rot: float, shadow: float, settled: bool = False) -> tuple:
+    def place(layer: Image.Image, cx: float, cy: float, rot: float, shadow: float, settled: bool = False,
+              solid: bool = False) -> tuple:
         rr = layer if settled else settle(layer, rot)
         x, y = int(cx - rr.width / 2), int(cy - rr.height / 2)
         if shadow:
@@ -1458,6 +1462,14 @@ def render_slide(s: Slide, deck: Deck, idx: int) -> tuple[Image.Image, dict]:
             _paste_clip(im, shp, x - pad, y - pad + int(W * 0.008))
         _paste_clip(im, rr, x, y)
         a = np.asarray(rr.getchannel("A")) > 40
+        if solid and a.any():
+            # a framed card counts as solid between its left and right edge on every row: a HUD label strip or a
+            # polaroid's empty margin is still part of the card (AUT-291 v2: a caption sat on a HUD label and passed)
+            rows_ = a.any(1)
+            first = np.where(rows_, a.argmax(1), 0)
+            last = np.where(rows_, a.shape[1] - 1 - a[:, ::-1].argmax(1), -1)
+            cols = np.arange(a.shape[1])
+            a = (cols[None, :] >= first[:, None]) & (cols[None, :] <= last[:, None])
         ys, xs = np.where(a)
         if not len(xs):
             return (x, y, x, y), None
@@ -1502,7 +1514,8 @@ def render_slide(s: Slide, deck: Deck, idx: int) -> tuple[Image.Image, dict]:
         if t.caption and (abs(ncx - cx) > 1 or abs(ncy - cy) > 1):
             rects.setdefault("nudged", []).append({"i": i, "dx": round(ncx - cx), "dy": round(ncy - cy)})
             cx, cy = ncx, ncy
-        box, m = place(rr, cx, cy, rot, th.shadow if (is_card or frame not in ("none",)) else 0, settled=True)
+        box, m = place(rr, cx, cy, rot, th.shadow if (is_card or frame not in ("none",)) else 0, settled=True,
+                       solid=is_card or frame != "none")
         rects["tiles"].append({"i": i, "kind": t.kind, "box": [round(v) for v in box]})
         if m is not None:
             masks.append(("tile", i, m))
@@ -1599,7 +1612,7 @@ def check_slide(img: Image.Image, info: dict, W: int, H: int) -> dict:
             issues.append(["warn", "TILE_BLEEDS", f"tile {t['i']} ({t['kind']}) runs off the slide"])
     texts = [("title", tb)] + [(f"caption '{c['text'][:24]}'", c["box"]) for c in info["captions"]]
     for dc in info["decor"]:  # frames and marks meant to sit on text are exempt
-        if dc["kind"] in ("scribble", "brackets", "sparkle", "cross", "dots"):
+        if dc["kind"] in ("scribble", "brackets", "cross", "dots"):
             continue
         for name, b in texts:
             if _area(b) and _inter(dc["box"], b) / _area(b) > 0.04:
