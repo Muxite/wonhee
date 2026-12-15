@@ -49,11 +49,13 @@ fractions of it).
 | `feather` | 0.22 | edge softness, fraction of each ellipse's short axis |
 | `tint`, `eye_tint` | 1.0, 0.75 | how far skin moves to the object colour (eyes less) |
 | `bright_tint`, `core_tint` | 0.45, 0.35 | tint left on eye whites / teeth, and on the feature itself (iris, lips, inside of the mouth) |
+| `tint_from` | median | `light` tints toward the object's light pixels only: use it on a printed or sticker-covered object, where black print otherwise drags the skin grey |
 | `texture` | 0.7 | object's fine texture laid over the skin |
 | `turn_hold` | 0.35 | head turn (ledger `yaw`) above which the last frontal face frame is held; 0.18 for a clip with big turns (freezes the mouth too) |
 | `edge_erode` | 0.02 | keep features this far inside the object outline |
 | `obj_speed`, `pingpong` | 1.0, true | object window speed; play it forward and back if the face clip is longer |
 | `track_smooth` | 0.8 | One Euro min cutoff (Hz) on the object corners; 3.0 follows handheld shake better |
+| `shutter` | 0 | motion blur on the features along the object's own motion (0.5 = 180-degree shutter): use it when the camera moves fast, or the face stays sharp on a blurred object |
 | `dx`, `dy` | 0 | nudge the whole face, fraction of box |
 
 ## Checking a render (all frames, not stills)
@@ -88,6 +90,17 @@ The report also checks that the frame count equals ffprobe's.
 - Tinting dark pixels turns the inside of the mouth olive green on a yellow object. Tint fades with darkness and
   inside the feature polygon.
 - Static masks in face space do not flicker; per-frame landmark polygons do.
+
+## Busy, printed objects (v3: the MLH sticker-bombed case, 2026-12-15)
+
+- There is no plain patch on a sticker-bombed object. Do not hunt for the calmest texture: a texture-only score
+  (intern `calmspot`, project `scripts/calm_place.py`) moved the mouth onto the case's bottom edge and clipped the
+  lip. Place by eye on the reference frame: eyes on the lighter top band, mouth well inside the outline.
+- Cover the print, don't ghost it. Dark letters showing through a soft mouth edge read as dirt. Use a tighter
+  `feather` (0.14), `texture` 0.2, `shade` 0 (the median-filtered light map keeps big letters), `tint_from`
+  `light`, and a smaller mouth (`mouth_gain` 1.15) that the case can hold at every angle in the clip.
+- `edge_erode` 0.05 keeps a lip from spilling past the outline when the camera looks down on the object.
+- A fast camera move blurs the object; `shutter` 0.5 blurs the features with it.
 
 ## Known limits
 

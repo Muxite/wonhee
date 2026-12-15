@@ -129,3 +129,23 @@ def test_yaw_sign_and_frontal():
     ft = ff.FaceTrack(pts, np.ones(2, bool), np.zeros(2), np.zeros(2), 30.0, (400, 400))
     y = ff.yaw(ft)
     assert abs(y[0]) < 1e-9 and y[1] > 0.7
+
+
+def test_tint_target_light_ignores_dark_print():
+    paper, ink = [240.0, 128.0, 130.0], [30.0, 128.0, 128.0]
+    lab = np.array([paper] * 55 + [ink] * 45, np.float32)
+    assert ff.tint_target(lab, "light")[0] == 240.0
+    mostly_ink = np.array([paper] * 30 + [ink] * 70, np.float32)
+    assert ff.tint_target(mostly_ink, "median")[0] == 30.0
+    assert ff.tint_target(mostly_ink, "light")[0] == 240.0
+    with pytest.raises(ValueError):
+        ff.tint_target(lab, "mean")
+
+
+def test_motion_kernel_streak():
+    assert ff.motion_kernel(0.5, 0.5) is None
+    k = ff.motion_kernel(8.0, 0.0)
+    assert abs(k.sum() - 1) < 1e-6 and k.shape == (9, 9)
+    assert (k[4] > 0).sum() == 9 and k.sum(axis=1)[4] == pytest.approx(1.0)
+    kd = ff.motion_kernel(0.0, -6.0)
+    assert (kd[:, 3] > 0).sum() == 7

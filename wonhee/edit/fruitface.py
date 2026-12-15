@@ -428,6 +428,8 @@ class Params:
     eye_tint: float = 0.75        # eyes take less of the tint (a fully yellow eye looks sick)
     bright_tint: float = 0.45     # how much of the tint eye whites and teeth take
     core_tint: float = 0.35       # how much of the tint the feature itself takes (iris, lips, mouth inside)
+    tint_from: str = "median"     # median of all object pixels | "light": median of the light ones (paper, not
+                                  # print) (a sticker case's black print dragged the skin to grey, v3 c1)
     turn_hold: float = 0.35       # |yaw| above this holds the last frontal face frame (0 = never): a hard head
                                   # turn smears hair over the eyes (alt take 035353, v9)
     shade: float = 1.0            # follow the object's own light across each feature (darker toward a mug's edge)
@@ -438,6 +440,9 @@ class Params:
     obj_speed: float = 1.0        # object window playback speed (0.5 = half-speed slow motion)
     pingpong: bool = True         # play the object window forward and back if the face clip is longer
     track_smooth: float = 0.8     # One Euro min cutoff (Hz) on the object's corners: lower = calmer, more slip
+    shutter: float = 0.0          # motion blur on the features, as a fraction of each frame's object motion: a
+                                  # whipped camera blurs the case but left the face sharp and pasted on (v3 c5,
+                                  # frame 59). 0.5 = a 180-degree shutter
     dx: float = 0.0               # nudge all features, fraction of box width / height
     dy: float = 0.0
 
@@ -462,6 +467,32 @@ def _wrap_maps(box, p: "Params", shape) -> tuple[np.ndarray, np.ndarray] | None:
     u = np.clip(d / R, 0, 0.999)
     k = np.where(d > 1e-6, R * np.arcsin(u) / np.maximum(d, 1e-6), 1.0)
     return (cx + (xs - cx) * k).astype(np.float32), (cy + (ys - cy) * k).astype(np.float32)
+
+
+def motion_kernel(vx: float, vy: float) -> np.ndarray | None:
+    """A normalised line kernel for a blur of (vx, vy) pixels, or None when the streak is under 1.5 px."""
+    n = float(np.hypot(vx, vy))
+    if n < 1.5:
+        return None
+    r = int(np.ceil(n / 2))
+    k = np.zeros((2 * r + 1, 2 * r + 1), np.float32)
+    steps = max(int(np.ceil(n)) * 2, 2)
+    for i in range(steps + 1):
+        f = i / steps - 0.5
+        k[int(round(r + f * vy)), int(round(r + f * vx))] = 1.0
+    return k / k.sum()
+
+
+def tint_target(lab: np.ndarray, how: str = "median") -> np.ndarray:
+    """The Lab colour skin is tinted toward, from an object's (N, 3) Lab pixels. "light" keeps only the pixels above
+    the midpoint of the 10th and 90th percentile lightness, so dark print on a light sticker does not pull the skin
+    grey even where the print covers most of the object."""
+    if how == "light":
+        lo, hi = np.percentile(lab[:, 0], [10, 90])
+        lab = lab[lab[:, 0] >= (lo + hi) / 2]
+    elif how != "median":
+        raise ValueError(f"tint_from must be median or light, not {how!r}")
+    return np.median(lab, axis=0)
 
 
 def placements(canon: np.ndarray, box: tuple[int, int, int, int], p: Params) -> dict[str, np.ndarray]:
@@ -644,10 +675,10 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
         bent = cv2.remap(flat, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
         return cv2.warpPerspective(bent, G @ Tr0, sz, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
-    def roi(k, H):
+    def roi(k, H, pad=4):
         q = cv2.perspectiveTransform(ref_box[k][None], H)[0]
-        x0, y0 = np.floor(q.min(0)).astype(int) - 4
-        x1, y1 = np.ceil(q.max(0)).astype(int) + 4
+        x0, y0 = np.floor(q.min(0)).astype(int) - pad
+        x1, y1 = np.ceil(q.max(0)).astype(int) + pad
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, Hh)
         if x1 - x0 < 4 or y1 - y0 < 4:
             return None
@@ -663,8 +694,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
         m = cv2.warpPerspective(objm_ref, q4 @ ot.H[t], (W // 4, Hh // 4)) > 0.5  # full-res ref -> 1/4 frame
         if m.sum() < 50:
             continue
-        lab = cv2.cvtColor(sm, cv2.COLOR_BGR2LAB)[m].astype(np.float32)
-        tgt[t, :] = np.median(lab, axis=0)
+        tgt[t, :] = tint_target(cv2.cvtColor(sm, cv2.COLOR_BGR2LAB)[m].astype(np.float32), p.tint_from)
     okc = ~np.isnan(tgt).any(axis=(1, 2))
     if not okc.any():
         raise ValueError("object colour could not be sampled on any frame (object mask empty?)")
@@ -688,6 +718,14 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
     if side_by_side:
         sw = int(round(fw * Hh / fh / 2) * 2)
         sbs = Encoder(out_dir / f"{name}_sbs.mp4", sw + W, Hh, fps, audio=face_src, audio_start=face_start)
+    # each feature's centre through the track, for the shutter: zero-phase velocity (t-1 -> t+1) / 2
+    blur_v = {}
+    if p.shutter > 0:
+        for k, q in ref_box.items():
+            c = q.mean(0)[None, None].astype(np.float32)
+            pos = np.array([cv2.perspectiveTransform(c, ot.H[t])[0, 0] for t in range(T)])
+            v = np.gradient(pos, axis=0) if T > 1 else np.zeros_like(pos)
+            blur_v[k] = v * p.shutter
     rows = []
     prev_alpha = prev_col = None
     face_iter = frames(face_src, fw, fh, None, face_start)  # streamed: a 14 s 1080p clip is 2.5 GB as arrays
@@ -715,7 +753,8 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
             shade_q = cv2.GaussianBlur(shade_q.astype(np.float32), (0, 0), bw / 30)
         alpha_sum = 0.0
         for j, k in enumerate(FEATURES):
-            r = roi(k, ot.H[t])
+            kern = motion_kernel(*blur_v[k][t]) if k in blur_v else None
+            r = roi(k, ot.H[t], 4 if kern is None else 4 + kern.shape[0])
             if r is None:
                 continue
             x0, y0, x1, y1, Tr = r
@@ -746,6 +785,12 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
                 lab[..., 2] = lab[..., 2] + shift[2] * wab
                 lab[..., 0] += hp * p.texture * (1 - core)
             im2 = cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
+            if kern is not None:
+                # blur colour premultiplied by alpha, so the streak fades out rather than smearing a dark fringe
+                ab = cv2.filter2D(a, -1, kern, borderType=cv2.BORDER_CONSTANT)
+                im2 = cv2.filter2D(im2 * a[..., None], -1, kern, borderType=cv2.BORDER_CONSTANT) / \
+                    np.maximum(ab, 1e-4)[..., None]
+                a = ab
             sub = acc[y0:y1, x0:x1]
             acc[y0:y1, x0:x1] = sub * (1 - a[..., None]) + im2 * a[..., None]
             alpha_sum += float(a.sum())
