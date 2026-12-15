@@ -34,6 +34,11 @@ saved posts ──▶ sponge add ──▶ sponge run ──▶ cards ──▶ 
 - **Audience**: who it hooks, the mechanism (`fear-fomo`, `insult-challenge`, `relief`, `status`, `absurd-humor`,
   `curiosity-gap`, ...), the humor and how fresh it is, the algorithm signal it earns (`loop-watch-through`, `shares`,
   `saves`, `comments`, `follows`) and the fear it presses or relieves. See [docs/audience](../audience/README.md).
+  A card's audience block describes someone else's post and stays in this shape. When an idea becomes something
+  we would make, write a ContentCard instead (`wonhee card check`, [docs/audience/README.md](../audience/README.md)
+  §7): `who` becomes the nearest P1-P4 segment, `signal` becomes `target_signal` (shares → `sends_per_reach`,
+  follows → `follows_per_1k_reach`, comments → `keyword_comments`), `humor_freshness` becomes `format_status`, and
+  `fear-fomo` becomes `pressure_cure` only if the post has a real cure.
 - **Capabilities** (inspire vocabulary), **worth** 0-3 and **confidence**.
 
 The prompt lists the 203 art effect names, so a look the art library already makes is not reported as a gap.
@@ -76,6 +81,24 @@ Everything lands in `talk-illustrate/`: `words.json`, `plan.json`, `collect/`, `
 `report.json`. Edit `plan.json` (swap a picture, change a layout, move a cue) and render again. Layouts: `card`,
 `stack`, `band`, `full`, `split`, `pip`, `credit`, `none`; motion `push`, `pull`, `pan`, `drift`; `flash: true` adds
 a white flash frame. The report gives the share of time the speaker is covered and lists cues without a picture.
+
+### Any look is a plan
+
+The engine is a set of composable pieces; a new look should be a `plan.json`, not new code:
+
+- **Layouts**: `card`, `stack`, `band`, `full`, `split`, `pip`, `credit`, `top` (above the head; `extra` scatters
+  several), `layer` (a placed picture), `eq` (`tex`), `plot` (`plot` spec: `kind` curve / function / field /
+  scatter, `eq` or `expr`, `points`, `chords`, `title`, `light`), `title` (`label`; `*stars*` mark the big line),
+  `tier` (`label`, `tier` row; needs `Plan.tiers`).
+- **Per cue**: `track` (cues on different tracks overlap, higher on top; `at` + `until` make a persistent layer),
+  `box` [cx, cy, w] in frame fractions, `frame` card / round / none (bare keeps a PNG's transparency), `tilt`,
+  `opacity`, `color`, `motion`, `flash`, `highlight` (yellow marker boxes on a screenshot).
+- **Plan**: `captions` (style serif-word / sans-word / sans-chunk / none, `y`, `size`, `font`, `color`, `hook_s`),
+  `tiers`, `end` (`handle`, `cta`, `dim`), `music`, `max_hold`.
+- **Looks**: `--look explainer` (from [the math explainer](../references/studies/sponge-math-explainer.md)) sets
+  bold sans captions and tells the intern about `top`, `eq` and `title`; `--tiers "The world runs on it, In your
+  pocket, ..."` adds the board; `--cta 'Comment "MATH"'` the end line. Plots are written into plan.json by hand or
+  by an agent: the intern does not invent graphs.
 
 Where it plugs in: a `dayx` or `cut` talking segment can go through `illustrate` before export; a sponge card whose
 edit devices name cutaways to named things or word captions points at it in its remake steps.

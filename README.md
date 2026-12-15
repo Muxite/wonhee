@@ -73,6 +73,10 @@ wonhee illustrate run talk.mp4 --handle @you    # transcribe -> pick cues -> col
   site instead.
 - **Seven layouts** (card, stack, band, full, split, pip, credit), white flashes, one-word serif captions with a sans
   hook, a dimmed end card. A variety rule means it never does the same move three times in a row.
+- **A second look from a math explainer**: equations piling up over your head, curve slides that draw themselves,
+  yellow `STEP ONE` titles, a tier board that fills in as you rank things, and a `Comment "WORD"` close
+  (`--look explainer --tiers ... --cta ...`).
+- **Any look is a plan file**: overlapping tracks, any spot, size, border, tilt, opacity and colour per cue.
 - `plan.json` sits between every step, so a person or an agent can swap a picture or a layout and re-render.
 
 ## The whole studio
