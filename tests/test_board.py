@@ -130,3 +130,12 @@ def test_pill_text_fits():
     a = np.asarray(im)[..., 3]
     assert a[:, :6].max() > 0 and a[:, -6:].max() > 0  # the outline is at the edges, the text did not widen it
     assert im.width == 648
+
+
+def test_caption_on_next_rows_tile_fails(tmp_path):
+    # AUT-294: row 1's caption box (below its tile) lands inside row 2's tile; tile-vs-tile alone misses it
+    tiles = [{"kind": "image", "src": "shader:fbm", "aspect": 1.0, "rotate": 0, "at": [0.3, 0.2], "w": 0.3,
+              "caption": "04 BREAKDOWN"},
+             {"kind": "image", "src": "shader:fbm", "aspect": 1.0, "rotate": 0, "at": [0.3, 0.38], "w": 0.3}]
+    rep = bd.render_deck(_deck(slides=[{"title": "", "tiles": tiles}]), tmp_path)
+    assert "CAPTION_ON_TILE" in [i[1] for i in rep["slides"][0]["issues"]] and rep["fails"] >= 1
