@@ -8,9 +8,10 @@
 | [TRAITS.md](TRAITS.md) | 34 engagement traits in five jobs (setup, hook, joke, closer, comment engine), known stacks, idea-card checklist, conflicts with MUK.md | hand-written from Muse's analyses (AUT-169); `wonhee ideate` loads it |
 | [PLANE.md](PLANE.md) | the withheld-payoff theory behind the plane skit: recipe, loop economics, failure modes, diagnostics | hand-written, same source |
 | [../playbooks/storyboard.md](../playbooks/storyboard.md) | the method for any piece: relationship → storyboard → build, clarify before dispatch, half-second hook | hand-written from Muk's words |
+| [../audience/README.md](../audience/README.md) + `AUDIENCE.md` (private, jifan) | the viewer: who watches (measured), the fear map, what reads a post first (classifiers, test audience, the 0.5 s / 2.5 s human), the persona panel, the `audience` block | hand-written; AUDIENCE.md §1 updated from every PGA |
 | [../playbooks/](../playbooks/) | per-format how-to (e.g. [codesweat.md](../playbooks/codesweat.md)) | hand-written, from the goldens |
 
-**Load order for any content task:** MUK.md → storyboard.md → LEARNED.md §2 and §6 → TRAITS.md (ideas, briefs, reviews; PLANE.md for static/loop reels) → the format playbook → the golden → `STATUS.md`.
+**Load order for any content task:** MUK.md → storyboard.md → LEARNED.md §2 and §6 → TRAITS.md (ideas, briefs, reviews; PLANE.md for static/loop reels) → docs/audience (ideas, briefs, captions, reviews) → the format playbook → the golden → `STATUS.md`.
 
 ## The miner
 

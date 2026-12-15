@@ -17,6 +17,22 @@ Before you change behaviour, find the DESIGN.md section that governs it. A bug f
 S-lane: test, then code. New behaviour edits the design **first** (M), or gets a spec the owner approves (L). If you
 find drift you can't fix now, add a row to DESIGN.md › Drift.
 
+## How agents think here (Muk, 2026-12-15)
+
+"avoid fluff, avoid being overly hedged, avoid being 'too nice'. speed demands performance. the sooner we raise problems
+and key issues the better." The full stance is automax `agents/_company/STANCE.md`; in short:
+
+- **Worst problem first**, in line 1 of any hand-off, review or plan. A problem seen and not said is your failure.
+- **No fluff, no hedging, not too nice.** One clear claim; label a guess once (`guess:`); say a draft is weak when it is.
+- **Think deep, then act.** Read between the lines (who it is for, what they fear, what they will do next), then ship
+  the best move and let the result correct you.
+- **Know the viewer.** Every piece names its segment, fear and target signal: [docs/audience/README.md](docs/audience/README.md).
+- **Know your limits.** Models misread pixels, invent names and numbers, lag the culture and drift to safe, generic
+  output. Measure, check pixels, pull fresh examples, and route the step to a tool that can see or measure it.
+- **Don't let features die.** Before building, check whether Wonhee already has it (`wonhee node usage`, TOOLS.md,
+  `docs/audience/README.md` § Revive). Extend and reconnect old capabilities (scout, inspire, ideate, larp, history,
+  postgame) instead of writing a parallel one.
+
 ## Map
 
 | Layer | Where | What it does |
@@ -142,6 +158,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 | work as the Paperclip `wonhee operator` agent (automax) | [docs/OPERATOR.md](docs/OPERATOR.md) |
 | work on a reel, post, carousel or photo set (the Wonhee content task family) | [docs/families/content.md](docs/families/content.md) |
 | pick the next thing to build | `docs/VISION.md` › Where it's going, then `docs/DESIGN.md` (rows `approved, not built`) and `docs/production/workers.md` › Build next |
+| know who watches, what they fear, what reads a post first, or simulate the viewer | [docs/audience/README.md](docs/audience/README.md) (+ private `AUDIENCE.md` on jifan) |
 | judge an idea or say why a reel worked or did not (traits, five jobs, stacks, the plane theory) | [docs/taste/TRAITS.md](docs/taste/TRAITS.md), [docs/taste/PLANE.md](docs/taste/PLANE.md) |
 | decide whether the code or the design is wrong | `docs/PROCESS.md` §2 |
 | profile something | `docs/profiling/GUIDE.md`; experiments in `profiling/sweeps/x/` (run order: `profiling/sweeps/x/round2.sh`) |

@@ -13,7 +13,9 @@ reviewing anything, read [docs/taste/MUK.md](../taste/MUK.md) (principle + pre-f
 §2 and §6 (what he keeps asking for, reviewer checks), the format's playbook in [docs/playbooks/](../playbooks/) and its
 golden in [GOLDEN.md](../taste/GOLDEN.md). For an idea, a brief or a "why did it work" question, also read
 [TRAITS.md](../taste/TRAITS.md) (34 engagement traits, five jobs, known stacks) and, for any static or loop reel,
-[PLANE.md](../taste/PLANE.md) (the withheld payoff). Name the trait stack before building. Unsure whether he already answered something? `uv run wonhee history show
+[PLANE.md](../taste/PLANE.md) (the withheld payoff). Name the trait stack before building. For the viewer side, read [docs/audience/README.md](../audience/README.md) (the reader stack,
+the persona panel, the `audience` block) and, on jifan, `docs/audience/AUDIENCE.md` (who watches, what they fear): name the
+segment, the fear and the signal the piece is built to win. Unsure whether he already answered something? `uv run wonhee history show
 --grep <word>` pulls up his past messages before you ask him.
 
 ## What the family shares
