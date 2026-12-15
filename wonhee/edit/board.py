@@ -249,12 +249,14 @@ class Deck(BaseModel):
     def resolve(self, base: Path) -> None:
         """Make relative image paths absolute, relative to the deck file first, then the working directory."""
         def fix(p: str | None) -> str | None:
-            if not p or p.startswith("art:"):
+            if not p or p.startswith(("art:", "shader:")):
                 return p
-            q = Path(p).expanduser()
+            m = VIDEO_AT.match(p)
+            at = f"@{m.group(2)}" if m else ""
+            q = Path(m.group(1) if m else p).expanduser()
             if not q.is_absolute() and (base / q).exists():
-                return str(base / q)
-            return str(q)
+                return str(base / q) + at
+            return str(q) + at
         for s in self.slides:
             for t in s.tiles:
                 t.src, t.attach_src = fix(t.src), fix(t.attach_src)
@@ -265,7 +267,8 @@ class Deck(BaseModel):
         out = []
         for s in self.slides:
             for t in s.tiles:
-                out += [p for p in [t.src, t.attach_src, *(t.srcs or [])] if p and not p.startswith("art:")]
+                out += [VIDEO_AT.sub(r"\1", p) for p in [t.src, t.attach_src, *(t.srcs or [])]
+                        if p and not p.startswith(("art:", "shader:"))]
         return out
 
 
@@ -427,9 +430,23 @@ def shader(name: str, size: tuple[int, int], seed: int, palette: str) -> Image.I
     return Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8))
 
 
+VIDEO_AT = re.compile(r"^(.+\.(?:mp4|mov|mkv|webm|m4v))@([\d.]+)$", re.I)
+
+
+def video_frame(path: str, t: float) -> Image.Image:
+    """One real frame of a video at `t` seconds (ffmpeg, accurate seek)."""
+    import subprocess
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ss", f"{t:.3f}", "-frames:v", "1", "-f", "image2pipe",
+                        "-vcodec", "png", "-"], capture_output=True, check=True)
+    return Image.open(io.BytesIO(r.stdout)).convert("RGB")
+
+
 def load_picture(src: str, size: tuple[int, int], focus=(0.5, 0.5), seed: int = 0) -> Image.Image:
     if src.startswith(("art:", "shader:")):
         return art_image(src, size, seed)
+    m = VIDEO_AT.match(src)
+    if m:
+        return ImageOps.fit(video_frame(m.group(1), float(m.group(2))), size, Image.LANCZOS, centering=focus)
     with Image.open(src) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
         return ImageOps.fit(im, size, Image.LANCZOS, centering=focus)
@@ -886,9 +903,14 @@ def _text(t: Tile, c: Ctx, w: int) -> Image.Image:
 def _image(t: Tile, c: Ctx, w: int) -> Image.Image:
     asp = t.aspect
     if asp is None and t.src and not t.src.startswith(("art:", "shader:")):
-        with Image.open(t.src) as im0:
-            im0 = ImageOps.exif_transpose(im0)
-            asp = im0.height / im0.width
+        m = VIDEO_AT.match(t.src)
+        if m:
+            fr = video_frame(m.group(1), float(m.group(2)))
+            asp = fr.height / fr.width
+        else:
+            with Image.open(t.src) as im0:
+                im0 = ImageOps.exif_transpose(im0)
+                asp = im0.height / im0.width
     asp = asp or 1.25
     size = (w, int(w * asp))
     im = load_picture(t.src or "art:wave-ripple", size, t.focus, c.seed)

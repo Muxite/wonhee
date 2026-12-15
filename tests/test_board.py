@@ -82,3 +82,12 @@ def test_missing_image_is_reported(settings, tmp_path):
     deck.write_text(json.dumps({"slides": [{"tiles": [{"kind": "image", "src": "nope.jpg"}]}]}))
     ok, text = service.board(settings, str(deck))
     assert not ok and "nope.jpg" in text
+
+
+def test_video_frame_source(tiny_video, tmp_path):
+    d = bd.Deck(slides=[{"title": "", "tiles": [{"kind": "image", "src": f"{tiny_video}@0.5", "at": [0.5, 0.4],
+                                                 "w": 0.4, "caption": "a real frame"}]}])
+    d.resolve(tmp_path)
+    assert d.image_paths() == [str(tiny_video)]
+    rep = bd.render_deck(d, tmp_path)
+    assert rep["fails"] == 0

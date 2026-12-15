@@ -28,7 +28,8 @@ reveal on the last slide) and something worth saving.
 - **4 slides** unless the brief says otherwise: cover (title + 4 big cards), 2 body slides (5-7 cards), last slide
   (payoff or call to action: `kicker` + big quoted word + `sub`).
 - **One idea per card**, caption at most ~6 words, two lines. Mark the key word with `*word*` (accent) or `~word~`.
-- **Real pictures beat generated ones.** Use our own renders, frames from our reels (`contact_sheet`, `worksim still`),
+- **Real pictures beat generated ones.** Use our own renders, frames from our reels (`"src": "reel.mp4@3.2"` takes the
+  frame at 3.2 s; `contact_sheet` to find it), `worksim still`,
   real charts. `art:<effect>` and `shader:warp|fbm|bands` are for texture and backgrounds, not for pretending to be a
   photo.
 - **Every number on a card comes from a source** (postgame REGISTRY, insights screenshots, a measurement) and the
