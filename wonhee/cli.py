@@ -240,6 +240,11 @@ def _cmd_dayx(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_demo(a, settings) -> int:
+    print(service.demo(a.action, a.target, a.out, a.camera, not a.no_audio))
+    return 0
+
+
 def _cmd_worksim(a, settings) -> int:
     print(service.worksim(a.action, a.spec, a.out, a.seconds, a.start, a.tail, a.at, a.keys,
                           None if a.synth_keys else service.WORKSIM_TYPING, a.caption))
@@ -682,6 +687,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-usd", type=float, help="cut: model budget (default the cost cap, US$1)")
     s.add_argument("--seconds", default="30-60", help="cut: target speech length, lo-hi seconds")
     s.set_defaults(fn=_cmd_dayx)
+    s = sub.add_parser("demo", help="record a real local site as a polished demo (cursor, typing, camera, "
+                                    "virtual clock: no dropped frames or slow pages on screen)")
+    s.add_argument("action", choices=["record", "compose", "check"])
+    s.add_argument("target", help="record: demo script (YAML/JSON); compose: a .take folder; check: an .mp4")
+    s.add_argument("out", nargs="?", help="the .mp4 to write (record, compose)")
+    s.add_argument("--camera", help='JSON camera options, e.g. \'{"max_zoom": 2.2, "lead": 0.7}\'')
+    s.add_argument("--no-audio", action="store_true", help="no keystroke/click audio track")
+    s.set_defaults(fn=_cmd_demo)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
     s.add_argument("action", choices=["render", "still", "reel"]); s.add_argument("spec")

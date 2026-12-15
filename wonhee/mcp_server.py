@@ -171,6 +171,16 @@ def dayx(action: str, target: str, force: bool = False, no_llm: bool = False, fr
 
 @mcp.tool()
 @_guard
+def demo(action: str, target: str, out: str | None = None, camera: str | None = None, audio: bool = True) -> str:
+    """Record a real local site as a polished demo: human-like cursor, typing with rhythm and fixed typos, a soft
+    camera that leads the eye, on a virtual clock so slow pages and dropped frames never show. action `record`
+    (target = demo script YAML/JSON, out = .mp4), `compose` (target = a .take folder, re-cut with `camera` JSON
+    options), `check` (target = .mp4: freezes, jumps, camera jerk)."""
+    return service.demo(action, target, out, camera, audio)
+
+
+@mcp.tool()
+@_guard
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False, caption: str | None = None) -> str:
     """codesweat: a human-looking screen recording of the work the caption is about, in the fitting tool (spec

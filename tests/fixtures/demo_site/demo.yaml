@@ -1,0 +1,20 @@
+url: http://127.0.0.1:8797/
+viewport: [1280, 720]
+scale: 2
+fps: 60
+out_size: [1920, 1080]
+frame: {inset: 0.045, radius: 22}
+seed: 7
+wpm: 80
+typo_rate: 0.04
+steps:
+  - wait: 0.9
+  - click: "#q"
+  - type: "radiohead toronto"
+  - hold: 0.3
+  - click: "#go"
+  - wait_for: "#results li"
+  - look: "#results"
+    hold: 1.4
+  - click: "#results li:nth-child(2) .add"
+    hold: 1.6

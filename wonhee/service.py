@@ -1953,6 +1953,48 @@ def study(conn, settings, targets: list[str], out: str | None = None, context: s
 WORKSIM_TYPING = "data/posts/2026-11-26-er-diagram/tools/typing_raw.wav"   # Muk's real typing (lastday take)
 
 
+def demo(action: str, target: str, out: str | None = None, camera: str | None = None, audio: bool = True) -> str:
+    """Record a real local site as a polished demo (wonhee/demo/). action `record`: target = a demo script
+    (YAML/JSON: url + steps), out = the .mp4; raw frames and take.json stay in <out>.take/ so the camera can be
+    re-cut without driving the site again. `compose`: target = a .take folder, out = the .mp4, camera = JSON of
+    camera options (max_zoom, margin, lead, max_pan_speed, ...). `check`: target = an .mp4; full-frame stutter
+    check (freezes, jumps, camera jerk)."""
+    import json as _json
+    import pathlib as _pl
+
+    from wonhee.demo import check as _check
+    from wonhee.demo import compose as _compose
+    from wonhee.demo import record as _record
+    if action == "check":
+        return _json.dumps(_check.check(target))
+    if not out:
+        raise ValueError("out is required for record and compose")
+    cam = _json.loads(camera) if camera else None
+    if action == "record":
+        script = _record.load_script(target)
+        take_dir = _pl.Path(out).with_suffix(".take")
+        take = _record.record(script, take_dir)
+        cam = {**(script.get("camera") or {}), **(cam or {})}
+        _compose.compose(take_dir, out, out_size=tuple(script.get("out_size", (1920, 1080))), camera=cam, audio=audio,
+                         frame=script.get("frame"))
+        (take_dir / "script.json").write_text(_json.dumps(script))
+        res = _check.check(out)
+        hidden = sum(w for _f, w in take.stalls)
+        return (f"{out}: {take.n_frames} frames ({take.n_frames / take.fps:.1f} s at {take.fps} fps), recorded in "
+                f"{take.render_s:.0f} s; {len(take.stalls)} page waits hidden ({hidden:.1f} s real time); "
+                f"motion check {res['verdict']} (freezes {len(res['freezes'])}, jumps {len(res['jumps'])}); "
+                f"take kept in {take_dir}")
+    if action == "compose":
+        sp = _pl.Path(target) / "script.json"
+        script = _json.loads(sp.read_text()) if sp.exists() else {}
+        cam = {**(script.get("camera") or {}), **(cam or {})}
+        _compose.compose(target, out, out_size=tuple(script.get("out_size", (1920, 1080))), camera=cam, audio=audio,
+                         frame=script.get("frame"))
+        res = _check.check(out)
+        return f"{out}: motion check {res['verdict']} (freezes {len(res['freezes'])}, jumps {len(res['jumps'])})"
+    raise ValueError(f"unknown demo action {action!r} (record, compose, check)")
+
+
 def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: float = 0.0, tail: float = 2.2,
             at: float = 0.6, keys_out: str | None = None, rec: str | None = WORKSIM_TYPING,
             caption: str | None = None) -> str:

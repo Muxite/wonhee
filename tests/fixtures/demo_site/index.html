@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Tickora search</title>
+<style>
+  :root { --ink:#1d1b26; --muted:#6b6880; --accent:#5b4cf0; --bg:#f6f4fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:24px; padding:18px 40px; background:#fff; border-bottom:1px solid #e6e2f2; }
+  header b { font-size:20px; letter-spacing:-.02em; }
+  nav a { color:var(--muted); text-decoration:none; margin-right:18px; transition: color .25s; }
+  nav a:hover { color:var(--accent); }
+  main { max-width: 980px; margin: 48px auto; padding: 0 24px; }
+  h1 { font-size: 40px; letter-spacing:-.03em; margin:0 0 8px; }
+  p.lead { color:var(--muted); margin:0 0 28px; }
+  form { display:flex; gap:12px; }
+  input { flex:1; font:inherit; font-size:18px; padding:14px 16px; border:1.5px solid #d6d1ea; border-radius:12px; outline:none; background:#fff;
+          transition: border-color .2s, box-shadow .2s; }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px #5b4cf022; }
+  button { font:inherit; font-weight:600; padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; cursor:pointer;
+           transition: transform .15s, background .2s, box-shadow .2s; box-shadow: 0 6px 18px #5b4cf033; }
+  button:hover { background:#4a3bd9; transform: translateY(-1px); box-shadow: 0 10px 24px #5b4cf044; }
+  button:active { transform: translateY(1px) scale(.98); }
+  .spinner { display:none; margin:28px 0; color:var(--muted); }
+  .spinner.on { display:block; }
+  ul { list-style:none; padding:0; margin:28px 0; display:grid; grid-template-columns: repeat(2, 1fr); gap:16px; }
+  li { background:#fff; border:1px solid #e6e2f2; border-radius:14px; padding:18px; opacity:0; transform: translateY(12px);
+       animation: rise .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  li h3 { margin:0 0 6px; font-size:18px; }
+  li span { color:var(--muted); font-size:14px; }
+  li button { margin-top:12px; padding:8px 14px; font-size:14px; }
+  @keyframes rise { to { opacity:1; transform:none; } }
+  .toast { position:fixed; right:32px; bottom:32px; background:var(--ink); color:#fff; padding:14px 20px; border-radius:12px;
+           transform: translateY(120px); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+  .toast.on { transform:none; }
+  .ticker { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+</style></head>
+<body>
+<header><b>Tickora</b><nav><a href="#">Events</a><a href="#">Venues</a><a href="#">My tickets</a></nav>
+  <span class="ticker" id="ticker">0 people browsing</span></header>
+<main>
+  <h1>Find your next show</h1>
+  <p class="lead">Search across 1,200 venues. Results update live.</p>
+  <form id="f"><input id="q" placeholder="Artist, venue or city" autocomplete="off"><button id="go" type="submit">Search</button></form>
+  <div class="spinner" id="spin">Searching…</div>
+  <ul id="results"></ul>
+  <section id="more" style="margin-top:80px">
+    <h2>Popular this week</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+      <a class="card" href="venue.html" style="display:block;background:#fff;border-radius:14px;padding:22px;height:180px;color:inherit;text-decoration:none;border:1px solid #e6e2f2"><h3>Massey Hall</h3><span>12 shows</span></a>
+      <div style="background:#fff;border-radius:14px;padding:22px;height:180px;border:1px solid #e6e2f2"><h3>History</h3><span>9 shows</span></div>
+      <div style="background:#fff;border-radius:14px;padding:22px;height:180px;border:1px solid #e6e2f2"><h3>Danforth</h3><span>7 shows</span></div>
+    </div>
+    <div style="height:600px"></div>
+  </section>
+</main>
+<div class="toast" id="toast">Added to your list</div>
+<script>
+  // A JS-timed counter: under virtual time it must tick at video speed, not wall speed.
+  let n = 120; setInterval(() => { n += 1; document.getElementById('ticker').textContent = n + ' people browsing'; }, 400);
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = document.getElementById('q').value;
+    document.getElementById('spin').classList.add('on');
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q));   // the server sleeps: a slow backend
+    const items = await r.json();
+    document.getElementById('spin').classList.remove('on');
+    const ul = document.getElementById('results'); ul.innerHTML = '';
+    items.forEach((it, i) => {
+      const li = document.createElement('li'); li.style.animationDelay = (i * 0.08) + 's';
+      li.innerHTML = `<h3>${it.title}</h3><span>${it.where}</span><br><button class="add">Save</button>`;
+      ul.appendChild(li);
+    });
+    ul.querySelectorAll('.add').forEach(b => b.addEventListener('click', () => {
+      const t = document.getElementById('toast'); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800);
+    }));
+  });
+</script>
+</body></html>

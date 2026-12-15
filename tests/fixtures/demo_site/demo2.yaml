@@ -1,0 +1,15 @@
+url: http://127.0.0.1:8797/
+viewport: [1280, 720]
+scale: 2
+fps: 60
+seed: 11
+steps:
+  - wait: 0.6
+  - scroll: 520
+  - hold: 0.4
+  - click: "a.card"
+  - wait_for: "#buy"
+  - look: "h1"
+    hold: 0.8
+  - click: "#buy"
+    hold: 1.0

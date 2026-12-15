@@ -278,6 +278,7 @@ def test_mcp_server_tools_and_call(settings):
         "breakdown": {"video", "out", "layout", "golden", "full"},
         "study": {"targets", "out", "context", "fps", "model", "max_usd", "confirm_over_5", "watch", "sheets", "pro"},
         "dayx": {"action", "target", "force", "no_llm", "fresh", "search", "max_usd", "seconds"},
+        "demo": {"action", "target", "out", "camera", "audio"},
         "cut": {"action", "target", "footage", "work", "out", "only", "fit", "slack", "keep", "target_luma", "src",
                 "dst", "clicks_db", "tz", "search", "strength", "stack", "at", "dur", "ref", "ref_in"},
         "node_usage": {"since", "project"},
