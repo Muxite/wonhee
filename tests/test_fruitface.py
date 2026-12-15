@@ -120,3 +120,12 @@ def test_wrap_maps_squeeze_toward_edges():
     assert ff._wrap_maps((0, 0, 200, 100), ff.Params(wrap="flat"), (100, 200)) is None
     with pytest.raises(ValueError):
         ff._wrap_maps((0, 0, 200, 100), ff.Params(wrap="cone"), (100, 200))
+
+
+def test_yaw_sign_and_frontal():
+    pts = np.zeros((2, 478, 2))
+    pts[:, 33, 0], pts[:, 263, 0] = 100, 300
+    pts[0, 1, 0], pts[1, 1, 0] = 200, 280  # frontal, then nose swung toward one eye
+    ft = ff.FaceTrack(pts, np.ones(2, bool), np.zeros(2), np.zeros(2), 30.0, (400, 400))
+    y = ff.yaw(ft)
+    assert abs(y[0]) < 1e-9 and y[1] > 0.7

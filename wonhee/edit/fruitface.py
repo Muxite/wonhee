@@ -228,6 +228,14 @@ def face_track(src: Path, model: Path, fps: float | None = None, start: float = 
     return FaceTrack(np.array(pts), np.array(ok), np.array(blink), np.array(jaw), fps, (w, h))
 
 
+def yaw(ft: FaceTrack) -> np.ndarray:
+    """Head turn in [-1, 1] from how far the nose tip sits between the outer eye corners (0 = frontal); NaN
+    where no face. Not an angle, but monotonic in it, and enough to gate frames the 2D fit cannot carry."""
+    a = np.abs(ft.pts[:, 1, 0] - ft.pts[:, 33, 0])
+    b = np.abs(ft.pts[:, 263, 0] - ft.pts[:, 1, 0])
+    return (a - b) / np.maximum(a + b, 1e-6)
+
+
 def face_to_canonical(ft: FaceTrack) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per-frame 3x3 similarity face->canonical (canonical = median face), its fit error in px, the canonical face.
 
@@ -420,6 +428,8 @@ class Params:
     eye_tint: float = 0.75        # eyes take less of the tint (a fully yellow eye looks sick)
     bright_tint: float = 0.45     # how much of the tint eye whites and teeth take
     core_tint: float = 0.35       # how much of the tint the feature itself takes (iris, lips, mouth inside)
+    turn_hold: float = 0.35       # |yaw| above this holds the last frontal face frame (0 = never): a hard head
+                                  # turn smears hair over the eyes (alt take 035353, v9)
     shade: float = 1.0            # follow the object's own light across each feature (darker toward a mug's edge)
     wrap: str = "cylinder"        # flat | cylinder (vertical axis) | sphere: bend features round the object
     wrap_r: float = 0.55          # wrap radius as a fraction of box width (0.5 = the box edge is the horizon)
@@ -575,6 +585,20 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
     pts_s = zero_phase(np.nan_to_num(ft.pts.reshape(T, -1)), fps, valid=ft.ok, min_cutoff=2.0,
                        beta=0.05).reshape(ft.pts.shape)
     pts_s[~ft.ok] = np.nan
+    yw = yaw(ft)
+    yw_s = zero_phase(np.nan_to_num(yw), fps, valid=ft.ok, min_cutoff=1.0)
+    # src[t]: which face frame frame t shows. Frames turned too far (or with no face) hold the last good one.
+    good = ft.ok & ((np.abs(yw_s) <= p.turn_hold) if p.turn_hold else True)
+    src_i, last = np.arange(T), None
+    for t in range(T):
+        if good[t]:
+            last = t
+        elif last is not None:
+            src_i[t] = last
+    if not good.any():
+        raise ValueError("no frontal face frame in the face clip")
+    first_good = int(np.argmax(good))
+    src_i[:first_good] = first_good
     P = placements(canon, box, p)
     cm = canonical_masks(ft, S, canon, p)
     bw = box[2] - box[0]
@@ -667,10 +691,20 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
     rows = []
     prev_alpha = prev_col = None
     face_iter = frames(face_src, fw, fh, None, face_start)  # streamed: a 14 s 1080p clip is 2.5 GB as arrays
+    held = {}
     for t in range(T):
-        face_t = next(face_iter, None)
-        if face_t is None:
+        face_raw = next(face_iter, None)
+        if face_raw is None:
             raise ValueError(f"face clip decoded {t} frames, landmarks had {T}")
+        if good[t]:
+            held = {t: face_raw}  # only the latest good frame is ever needed
+        if t < first_good:
+            # a turned start: decode ahead once to the first good frame
+            if first_good not in held:
+                held = {first_good: next(f for i, f in enumerate(frames(face_src, fw, fh, None, face_start))
+                                         if i == first_good)}
+        face_t = face_raw if src_i[t] == t else held[src_i[t]]
+        st = src_i[t]
         obj_t = objs[t]
         acc = obj_t.astype(np.float32)
         shade_q = None
@@ -687,7 +721,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
             x0, y0, x1, y1, Tr = r
             sz = (x1 - x0, y1 - y0)
             G = Tr @ ot.H[t]
-            im = layer(k, face_t, S[t], G, sz)
+            im = layer(k, face_t, S[st], G, sz)
             a = cv2.warpPerspective(feat_ref[k], G, sz) * cv2.warpPerspective(objm_ref, G, sz)
             lab = cv2.cvtColor(im, cv2.COLOR_BGR2LAB).astype(np.float32)
             if not np.isnan(skin[k]).any():
@@ -699,7 +733,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
                 # most of their own colour: tinting them is what turned v5's open mouth olive green
                 oL = cv2.cvtColor(obj_t[y0:y1, x0:x1], cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
                 hp = oL - cv2.GaussianBlur(oL, (0, 0), 3)
-                core = (layer(k, None, S[t], G, sz, core_pts=pts_s[t]) if ft.ok[t] else
+                core = (layer(k, None, S[st], G, sz, core_pts=pts_s[st]) if ft.ok[st] else
                         np.zeros(sz[::-1], np.float32))
                 # the object's own light under the feature (median-filtered so print does not count), relative to
                 # its median: a mug darkens toward its edges, and the eyes should too
@@ -718,7 +752,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
         out = np.clip(acc, 0, 255).astype(np.uint8)
         enc.write(out)
         if sbs:
-            fsm = cv2.resize(face_t, (sw, Hh), interpolation=cv2.INTER_AREA)
+            fsm = cv2.resize(face_raw, (sw, Hh), interpolation=cv2.INTER_AREA)
             sbs.write(np.hstack([fsm, out]))
         # object mask area at quarter size: only for the ledger
         objm = cv2.warpPerspective(objm_ref, q4 @ ot.H[t],
@@ -729,6 +763,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
         rows.append({
             "frame": t, "t": round(t / fps, 4), "face_ok": int(ft.ok[t]),
             "rigid_err_px": None if np.isnan(rig_err[t]) else round(float(rig_err[t]), 3),
+            "yaw": None if np.isnan(yw[t]) else round(float(yw[t]), 3), "held_from": int(src_i[t]),
             "blink": None if np.isnan(ft.blink[t]) else round(float(ft.blink[t]), 3),
             "jaw": None if np.isnan(ft.jaw[t]) else round(float(ft.jaw[t]), 3),
             "obj_method": ot.method[t], "obj_inliers": int(ot.inliers[t]),
@@ -785,6 +820,9 @@ def _report(rows: list[dict], video: Path) -> RenderReport:
     flags = []
     if n != T:
         flags.append(f"frame count {n} != rendered {T}")
+    nheld = sum(r["held_from"] != r["frame"] for r in rows)
+    if nheld:
+        flags.append(f"face held on {nheld} frames (head turned past turn_hold, or no face)")
     if meth.get("hold", 0):
         flags.append(f"object held (lost) on {meth['hold']} frames")
     if float(np.nanpercentile(sl, 99)) > 4:

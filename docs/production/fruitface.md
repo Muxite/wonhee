@@ -50,6 +50,7 @@ fractions of it).
 | `tint`, `eye_tint` | 1.0, 0.75 | how far skin moves to the object colour (eyes less) |
 | `bright_tint`, `core_tint` | 0.45, 0.35 | tint left on eye whites / teeth, and on the feature itself (iris, lips, inside of the mouth) |
 | `texture` | 0.7 | object's fine texture laid over the skin |
+| `turn_hold` | 0.35 | head turn (ledger `yaw`) above which the last frontal face frame is held; 0.18 for a clip with big turns (freezes the mouth too) |
 | `edge_erode` | 0.02 | keep features this far inside the object outline |
 | `obj_speed`, `pingpong` | 1.0, true | object window speed; play it forward and back if the face clip is longer |
 | `track_smooth` | 0.8 | One Euro min cutoff (Hz) on the object corners; 3.0 follows handheld shake better |
@@ -93,5 +94,5 @@ The report also checks that the frame count equals ffprobe's.
 - The object is treated as flat: on a cylinder or sphere the features do not wrap around the edge (they are cut by
   the object outline instead).
 - Print on the object shows through the skin (by design: it is the object's texture) and reads as a sticker.
-- Big head turns (> ~20 degrees) shear the features: the fit is 2D.
+- Big head turns shear the features (the fit is 2D). The ledger `yaw` column finds them; `turn_hold` holds the last frontal frame, which freezes the mouth for the turn. Film the face clip without big turns.
 - GrabCut needs a reasonable box; a busy background can leak into the object mask (check `obj_mask_area`).
