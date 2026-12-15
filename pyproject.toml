@@ -15,6 +15,7 @@ dependencies = [
   "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
   "imagehash>=4.3",
   "pillow>=10",
+  "matplotlib>=3.8",  # wonhee board: mono font path + charts
   "pyyaml>=6",
   "nvidia-ml-py>=12.560",  # gauge: NVML probe
   "yt-dlp[default,curl-cffi]>=2026.8.19",

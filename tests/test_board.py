@@ -91,3 +91,12 @@ def test_video_frame_source(tiny_video, tmp_path):
     assert d.image_paths() == [str(tiny_video)]
     rep = bd.render_deck(d, tmp_path)
     assert rep["fails"] == 0
+
+
+def test_matplotlib_declared_dependency():
+    """board imports matplotlib at render time; a plain `uv sync` must provide it."""
+    import tomllib
+
+    deps = tomllib.loads(Path(__file__).parents[1].joinpath("pyproject.toml").read_text())["project"]["dependencies"]
+    assert any(d.lower().startswith("matplotlib") for d in deps)
+    assert Path(bd._mono_path(False)).exists() and Path(bd._mono_path(True)).exists()
