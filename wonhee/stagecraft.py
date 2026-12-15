@@ -13,8 +13,17 @@ from wonhee.clock import now_iso
 from wonhee.db.connect import tx
 
 
+def stagecraft_repo() -> Path:
+    """Stagecraft checkout: env override, else the sibling of the wonhee checkout, else ~/projects/stagecraft
+    (git worktrees live elsewhere, so the sibling lookup alone misses it there)."""
+    if os.environ.get('WONHEE_STAGECRAFT_REPO'):
+        return Path(os.environ['WONHEE_STAGECRAFT_REPO'])
+    sibling = Path(__file__).resolve().parents[2] / 'stagecraft'
+    return sibling if sibling.exists() else Path.home() / 'projects' / 'stagecraft'
+
+
 def _call(command: str, data: dict | None = None, job_id: str | None = None) -> dict:
-    repo = Path(os.environ.get('WONHEE_STAGECRAFT_REPO', str(Path(__file__).resolve().parents[2] / 'stagecraft')))
+    repo = stagecraft_repo()
     argv = [str(repo / '.venv/bin/stagecraft'), command]
     if job_id:
         if not re.fullmatch(r'[0-9a-f]{32}', job_id):
