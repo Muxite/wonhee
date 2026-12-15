@@ -193,17 +193,59 @@ def test_vary_never_three_in_a_row_and_hook_is_a_card():
 def test_render_every_layout(tiny_video, tmp_path):
     pic = tmp_path / "p.png"
     Image.new("RGB", (640, 480), "yellow").save(pic)
-    words = [{"s": i * 400, "e": i * 400 + 300, "w": f"w{i}"} for i in range(7)]
-    cues = [il.Cue(word=f"w{i}", layout=lay, image=str(pic), label="this guy" if lay == "credit" else None,
-                   flash=i == 2) for i, lay in enumerate(il.LAYOUTS)]
-    plan = il.Plan(video=str(tiny_video), size=(320, 568), cues=cues, end=il.End(handle="@x", seconds=0.5),
-                   captions=il.Captions(hook_s=0.5, size=40))
+    n = len(il.LAYOUTS)
+    words = [{"s": i * 200, "e": i * 200 + 150, "w": f"w{i}"} for i in range(n)]
+    extra = {"credit": {"label": "this guy"}, "eq": {"tex": r"A v = \lambda v"}, "title": {"label": "STEP\n*ONE*"},
+             "plot": {"plot": {"kind": "curve", "eq": "y^2 - (x^3 - 2*x + 2)", "title": "y^2=x^3-2x+2",
+                               "points": [{"x": -1, "y": 1.73, "label": "P"}], "chords": [[-1, 1.73, 2, 0.87]]}},
+             "tier": {"label": "Quaternions", "tier": "Top"}, "layer": {"box": [0.3, 0.3, 0.4], "frame": "round"}}
+    cues = [il.Cue(word=f"w{i}", layout=lay, image=None if lay in il.NO_PICTURE else str(pic), flash=i == 2,
+                   **extra.get(lay, {})) for i, lay in enumerate(il.LAYOUTS)]
+    plan = il.Plan(video=str(tiny_video), size=(320, 568), cues=cues,
+                   end=il.End(handle="@x", cta='Comment "MATH"', seconds=0.3),
+                   captions=il.Captions(hook_s=0.3, size=40), tiers=il.Tiers.named(["Top", "Bottom"], at=1.0))
     rep = il.render(plan, tmp_path / "o.mp4", words=words)
-    assert rep["cues"] == 7 and not rep["missing"] and not rep["no_image"]
+    assert rep["cues"] == n and not rep["missing"] and not rep["no_image"]
     assert set(rep["layouts"]) == set(il.LAYOUTS)
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
                           str(tmp_path / "o.mp4")], capture_output=True, text=True).stdout.split()
     assert out == ["video", "audio"]
+
+
+def test_tracks_overlap_and_until_holds_a_layer():
+    words = [{"s": i * 500, "e": i * 500 + 300, "w": f"w{i}"} for i in range(6)]
+    plan = il.Plan(video="v.mp4", cues=[il.Cue(word="w0", layout="card"), il.Cue(word="w1", layout="full"),
+                                        il.Cue(at=0.0, until=2.5, track=1, layout="layer", box=[0.8, 0.1, 0.2])])
+    wins, missing = il.windows(plan, words, 90)
+    by = {c.layout: (f0, f1) for f0, f1, c in wins}
+    assert not missing and by["layer"] == (0, 75)       # its own track: not cut by the card or the full cue
+    assert by["card"][1] == by["full"][0] - 1            # same track: the next cue ends the previous one
+
+
+def test_explainer_pieces_draw():
+    from wonhee.edit import explainer as ex
+    assert ex.tex_ok(r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}") and not ex.tex_ok(r"\frac{")
+    base, marks = ex.plot_layers({"kind": "field", "a": 0, "b": 7, "p": 17}, 270, 480)
+    assert base.size == (270, 480) and marks.size == (270, 480)
+    lay, (x, y), slots = ex.tier_board([("S", "#f27a7a"), ("A", "#ffe082")], [[ex.item_card(None, "x", 270)], []],
+                                       270, 480)
+    assert len(slots) == 2 and slots[0][0] > slots[1][0]  # row S already holds one item
+    assert ex.title_layer("THE SAME CURVE\n*FERMAT*", 270).width == 270
+
+
+def test_draft_explainer_falls_back_on_bad_tex_and_unknown_tier():
+    picks = ip._Picks(cues=[ip._Pick(word="curve", query="x", layout="eq", tex=r"\frac{"),
+                            ip._Pick(word="step", query="x", layout="title", label="STEP ONE"),
+                            ip._Pick(word="quaternions", query="quaternion diagram", layout="tier", label="Q",
+                                     tier="nope"),
+                            ip._Pick(word="reals", query="real line", layout="tier", label="R", tier="the world")])
+    words = [{"s": i * 1000, "e": i * 1000 + 400, "w": w} for i, w in
+             enumerate(["curve", "step", "quaternions", "reals"])]
+    plan = ip.draft(Path("v.mp4"), words, picker=lambda p: picks, look="explainer", tiers=["The world", "Paper"],
+                    cta='Comment "MATH"')
+    assert [c.layout for c in plan.cues] == ["top", "title", "top", "tier"]
+    assert plan.cues[3].tier == "The world" and plan.cues[1].query is None
+    assert plan.captions.style == "sans-word" and plan.end.cta and plan.tiers.rows[0][0] == "The world"
 
 
 def test_draft_places_picks_and_applies_variety(tmp_path):

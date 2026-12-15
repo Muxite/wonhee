@@ -410,13 +410,16 @@ def sponge(action: str, sources: list[str] | None = None, ids: list[str] | None 
 @mcp.tool()
 @_guard
 def illustrate(action: str, target: str, out: str | None = None, context: str = "", handle: str = "",
-               preview: bool = False, music: str | None = None) -> str:
+               preview: bool = False, music: str | None = None, look: str = "default",
+               tiers: list[str] | None = None, cta: str = "") -> str:
     """Illustrate a talking clip: a picture for every named thing, one-word captions, varied layouts. action: draft
     (target = the clip; writes words.json + plan.json, the free intern picks cues), fill (target = plan.json; collect
     pictures), render (plan.json -> illustrated.mp4 + sheet.jpg + report.json), run (all). Edit plan.json between
-    steps: cues have word, layout (card|stack|band|full|split|pip|credit), query, image, motion, flash, label."""
+    steps: cues have word, layout (card|stack|band|full|split|pip|credit|top|eq|plot|title|tier), query, image,
+    motion, flash, label, tex, plot, highlight, tier. look=explainer: pictures above the head, equations, yellow
+    keyword titles, bold sans captions; tiers: tier board rows (top first); cta: end line like 'Comment "MATH"'."""
     ok, text = service.illustrate(get_settings(), action, target, out=out, context=context, handle=handle,
-                                  preview=preview, music=music)
+                                  preview=preview, music=music, look=look, tiers=tiers, cta=cta)
     return text if ok else "PROBLEMS\n" + text
 
 

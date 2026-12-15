@@ -2615,11 +2615,14 @@ def collect(settings, queries: list[str], *, out: str | None = None, n: int = 4,
 
 
 def illustrate(settings, action: str, target: str, *, out: str | None = None, context: str = "", handle: str = "",
-               preview: bool = False, music: str | None = None, progress=None) -> tuple[bool, str]:
+               preview: bool = False, music: str | None = None, look: str = "default",
+               tiers: list[str] | None = None, cta: str = "", progress=None) -> tuple[bool, str]:
     """Illustrate a talking clip (wonhee/edit/illustrate.py, learned from the reel Muk picked on 2026-12-15): a
     picture for every named thing, one-word serif captions, card/stack/band/full/split/pip/credit layouts with a
     variety rule. action: draft (video -> words.json + plan.json; the free intern picks cues), fill (collect
-    pictures for cues without one), render (plan.json -> mp4 + sheet + report), run (all three)."""
+    pictures for cues without one), render (plan.json -> mp4 + sheet + report), run (all three). look="explainer"
+    (from a math explainer Muk sent): pictures float above the head, equations, yellow keyword titles, bold sans
+    captions; tiers: row names for a tier board that fills in; cta: an end line like 'Comment "MATH"'."""
     import json
     from pathlib import Path
 
@@ -2640,7 +2643,7 @@ def illustrate(settings, action: str, target: str, *, out: str | None = None, co
             wp.write_text(json.dumps([{"s": x.start_ms, "e": x.end_ms, "w": x.text}
                                       for s in tx.segments for x in (s.words or [])]))
         words = json.loads(wp.read_text())
-        plan = ip.draft(t.resolve(), words, context=context, handle=handle)
+        plan = ip.draft(t.resolve(), words, context=context, handle=handle, look=look, tiers=tiers, cta=cta)
         plan.words = str(wp.resolve())
         if music:
             plan.music = str(Path(music).resolve())

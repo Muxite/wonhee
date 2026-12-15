@@ -16,6 +16,13 @@ Muk wants "better and more variety", so this engine adds split (picture top, spe
 corner over a full picture) and per-cue motion, and `plan` enforces a variety rule: no layout three times in a row,
 full-frame runs for lists, the hook on a card.
 
+A second style came from a math explainer Muk sent the same day (docs/references/studies/sponge-math-explainer.md):
+`top` (screenshots, papers and book covers float in the upper third over his head), `eq` (TeX equations piling up
+in the upper third), `plot` (a full-frame curve slide that draws on, points popping in after), `title` (heavy
+yellow keyword caps: "STEP ONE", or a hook of white lines over one huge yellow line), `tier` (a tier board on the
+lower half that fills in as each item is named), the `sans-word` caption and a 'Comment "WORD"' end. The generated
+pieces live in `edit/explainer.py`; `Plan.preset("explainer")` sets the look.
+
 The plan is plain JSON an agent can read and edit (`Plan`); `render` turns it into a 9:16 video frame by frame with
 PIL and one ffmpeg encode. Frames, not seconds, are the unit when it matters: a cue starts on its word's first frame.
 """
@@ -33,9 +40,13 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
-Layout = Literal["card", "stack", "band", "full", "split", "pip", "credit", "none"]
+Layout = Literal["card", "stack", "band", "full", "split", "pip", "credit", "top", "layer", "eq", "plot", "title", "tier",
+                 "none"]
 Motion = Literal["push", "pull", "pan", "drift", "none"]
-LAYOUTS = ("card", "stack", "band", "full", "split", "pip", "credit")
+LAYOUTS = ("card", "stack", "band", "full", "split", "pip", "credit", "top", "layer", "eq", "plot", "title", "tier")
+PICTURE_LAYOUTS = ("card", "stack", "band", "full", "split", "pip", "credit", "top", "layer")
+NO_PICTURE = ("eq", "plot", "title")  # generated, never searched for
+PILES = ("stack", "eq")  # consecutive cues of these layouts pile up instead of replacing each other
 
 
 class Cue(BaseModel):
@@ -52,21 +63,51 @@ class Cue(BaseModel):
     motion: Motion = "drift"
     flash: bool = Field(False, description="1-2 white frames at the start")
     label: str | None = Field(None, description="credit layout: the line under the pictures")
-    extra: list[str] = Field(default_factory=list, description="credit/stack: more pictures shown together")
+    extra: list[str] = Field(default_factory=list, description="credit/stack/top: more pictures shown together")
+    tex: str | None = Field(None, description="eq: the equation in TeX (mathtext subset), e.g. Av = \\lambda v")
+    plot: dict | None = Field(None, description="plot: spec for edit.explainer.plot_layers (kind, eq/expr, points...)")
+    highlight: list[list[float]] = Field(default_factory=list,
+                                         description="yellow marker boxes on the picture, [x0,y0,x1,y1] fractions")
+    tier: str | None = Field(None, description="tier: the row the item lands in (a Plan.tiers row name)")
+    # composable overrides: any look of this sort is a plan, not new code
+    track: int = Field(0, ge=0, le=9, description="cues on different tracks overlap; higher tracks draw on top")
+    box: list[float] | None = Field(None, description="[cx, cy, w] fractions of the frame: where card/top/layer/eq/"
+                                    "title/credit sit and how wide (overrides the layout's spot)")
+    frame: Literal["card", "none", "round"] = Field("card", description="card/top/layer border: white card, bare "
+                                                    "picture (logos, cut-outs) or rounded with no border")
+    tilt: float = Field(0.0, ge=-30, le=30, description="degrees")
+    opacity: float = Field(1.0, ge=0.05, le=1.0)
+    color: str | None = Field(None, description="title/eq colour, e.g. #ffd400")
 
 
 class Captions(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    style: Literal["serif-word", "sans-chunk", "none"] = "serif-word"
+    style: Literal["serif-word", "sans-word", "sans-chunk", "none"] = "serif-word"
     hook_s: float = Field(3.0, ge=0, description="first seconds use the hook style (sans, 2-word chunks)")
     y: float = Field(0.57, ge=0.05, le=0.95)
     size: int = 118
     hook_color: str = "#9ec0ff"
+    font: str | None = Field(None, description="a file in wonhee/assets/fonts; default by style")
+    color: str = "#ffffff"
+
+
+class Tiers(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[tuple[str, str]] = Field(description="(name, colour) top to bottom")
+    at: float = Field(0.0, ge=0, description="the board appears at this second and stays")
+    y: float = Field(0.53, description="top of the board, fraction of the height")
+    h: float = Field(0.40, description="board height, fraction of the height")
+
+    @classmethod
+    def named(cls, names: list[str], **kw) -> "Tiers":
+        from wonhee.edit.explainer import TIER_COLORS
+        return cls(rows=[(n, TIER_COLORS[k % len(TIER_COLORS)]) for k, n in enumerate(names)], **kw)
 
 
 class End(BaseModel):
     model_config = ConfigDict(extra="forbid")
     handle: str = ""
+    cta: str = Field("", description='call to action over the last seconds, e.g. Comment "MATH" (quoted part yellow)')
     seconds: float = Field(2.0, ge=0, le=8)
     dim: float = Field(0.6, ge=0, le=1)
 
@@ -83,7 +124,17 @@ class Plan(BaseModel):
     music: str | None = None
     music_db: float = -18.0
     end: End | None = None
+    tiers: Tiers | None = None
     seed: int = 0
+
+    def preset(self, name: str) -> "Plan":
+        """Named looks. explainer: bold sans one-word captions low in the frame (above the board if there is one),
+        no hook chunks (a `title` cue carries the hook), no dimming at the end."""
+        if name == "explainer":
+            self.captions = Captions(style="sans-word", hook_s=0.0, y=0.47 if self.tiers else 0.71, size=74)
+            if self.end:
+                self.end.dim = 0.0
+        return self
 
     def resolve(self, base: Path) -> "Plan":
         def r(p):
@@ -134,13 +185,15 @@ def windows(plan: Plan, words: list[dict], n_frames: int) -> tuple[list[tuple[in
     starts.sort(key=lambda t: t[0])
     out = []
     end_limit = n_frames - 1 - (round(plan.end.seconds * fps) if plan.end else 0)
-    for k, (f0, c) in enumerate(starts):
-        nxt = starts[k + 1][0] - 1 if k + 1 < len(starts) else end_limit
-        f1 = min(nxt, f0 + round(plan.max_hold * fps), end_limit)
-        if c.until is not None:
-            f1 = min(f1, round(c.until * fps))
-        if f1 >= f0:
-            out.append((f0, f1, c))
+    for tr in sorted({c.track for _, c in starts}):
+        mine = [(f0, c) for f0, c in starts if c.track == tr]
+        for k, (f0, c) in enumerate(mine):
+            nxt = mine[k + 1][0] - 1 if k + 1 < len(mine) else end_limit
+            # an explicit `until` may hold past max_hold (a persistent layer); it still ends at the next cue
+            f1 = min(nxt, round(c.until * fps) if c.until is not None else f0 + round(plan.max_hold * fps), end_limit)
+            if f1 >= f0:
+                out.append((f0, f1, c))
+    out.sort(key=lambda w: (w[0], w[2].track))
     return out, missing
 
 
@@ -277,11 +330,66 @@ class _Pics:
 
 def draw_cue(frame: Image.Image, c: Cue, pics: _Pics, t: float, f_in: int, stack: list[Cue], seed: int) -> Image.Image:
     """Compose one cue on top of the speaker frame. t: progress through the cue, f_in: frames since it started."""
+    from wonhee.edit import explainer as ex
     W, H = frame.size
+    pop = _ease(f_in / 4)  # cards land in 4 frames
+    if c.layout == "plot" and c.plot:
+        light = bool(c.plot.get("light"))
+        base, marks = pics.memo(("plot", json.dumps(c.plot, sort_keys=True), W, H),
+                                lambda: ex.plot_layers(c.plot, W, H, light=light))
+        return ex.reveal(base, marks, t, light)
+    if c.layout == "eq":
+        out = frame.convert("RGBA")
+        for k, s in enumerate(stack[-5:] if stack else [c]):
+            if not s.tex:
+                continue
+            col = _hex(s.color) if s.color else (255, 255, 255)
+            lay = pics.memo(("tex", s.tex, W, col), lambda s=s, col=col: ex.tex_layer(s.tex, round(H * 0.045), col))
+            if lay.width > W * 0.86:
+                lay = lay.resize((round(W * 0.86), max(1, round(lay.height * W * 0.86 / lay.width))))
+            newest = s is c
+            # a fixed spot per equation: first one centred high, later ones scattered round it
+            r2 = np.random.default_rng(abs(hash(s.tex)) % 2**32)
+            cx = 0.5 if k == 0 else float(r2.uniform(0.3, 0.7))
+            cy = 0.09 + 0.06 * k + (float(r2.uniform(-0.01, 0.02)) if k else 0)
+            if s.box:
+                cx, cy = s.box[0], s.box[1]
+            a = pop if newest else 0.75
+            if a < 1:
+                lay = lay.copy()
+                lay.putalpha(lay.getchannel("A").point(lambda v, a=a: round(v * a)))
+            out.alpha_composite(lay, (max(0, round(W * cx - lay.width / 2)), round(H * cy)))
+        return out.convert("RGB")
+    if c.layout == "title" and c.label:
+        cx, cy, bw = c.box or (0.5, 0.60, 0.88)
+        col = _hex(c.color) if c.color else ex.YELLOW
+        lay = pics.memo(("title", c.label, W, bw, col), lambda: ex.title_layer(
+            c.label, W, max_size=round(112 * W / 1080), width=bw, color=col))
+        out = frame.convert("RGBA")
+        sc = 0.9 + 0.1 * pop
+        if sc < 0.999 or c.opacity < 1:
+            lay = lay.resize((max(1, round(lay.width * sc)), max(1, round(lay.height * sc))))
+            lay = _fade(lay, c.opacity)
+        out.alpha_composite(lay, (round(W * cx - lay.width / 2), round(H * cy - lay.height / 2)))
+        return out.convert("RGB")
     im = pics.get(c.image)
     if im is None:
         return frame
-    pop = _ease(f_in / 4)  # cards land in 4 frames
+    if c.highlight:
+        im = pics.memo(("hl", c.image, json.dumps(c.highlight)), lambda: ex.highlight(im, c.highlight))
+    if c.layout in ("card", "top", "layer") and not c.extra and (
+            c.layout == "layer" or c.box or c.frame != "card" or c.tilt or c.opacity < 1):
+        # the general placed picture: any spot, size, border, tilt and opacity
+        cx, cy, bw = c.box or {"card": (0.5, 0.76, 0.8), "top": (0.5, 0.15, 0.64), "layer": (0.5, 0.3, 0.5)}[c.layout]
+        lay = pics.memo(("placed", c.image, json.dumps(c.highlight), W, H, bw, c.frame, c.tilt),
+                        lambda: _framed(im, round(W * bw), round(H * 0.5), c.frame, c.tilt))
+        sc = 0.92 + 0.08 * pop
+        lay = _fade(lay.resize((max(1, round(lay.width * sc)), max(1, round(lay.height * sc)))), c.opacity * pop)
+        z, dx, dy = _motion(c.motion, t, seed)
+        out = frame.convert("RGBA")
+        out.alpha_composite(lay, (round(W * cx - lay.width / 2 + dx * W * 0.01),
+                                  round(H * cy - lay.height / 2 + dy * H * 0.006)))
+        return out.convert("RGB")
     z, dx, dy = _motion(c.motion, t, seed)
     rgb = im.convert("RGB")
     if c.layout == "full":
@@ -327,12 +435,67 @@ def draw_cue(frame: Image.Image, c: Cue, pics: _Pics, t: float, f_in: int, stack
             y = round(H * 0.76) - sh.height // 2 - k * round(H * 0.025)
             out.alpha_composite(sh, (int(x), int(y)))
         return out.convert("RGB")
+    if c.layout == "top":
+        group = [im, *[x for x in (pics.get(e) for e in c.extra) if x is not None]][:4]
+        rng = np.random.default_rng(seed)
+        if len(group) == 1:
+            cw, ch = round(W * 0.64), round(H * 0.22)
+            sh = pics.memo(("top", c.image, cw, ch, json.dumps(c.highlight)), lambda: _shadow(_card(im, cw, ch, 8, 8)))
+            bob = round(H * 0.004 * math.sin(f_in / 9))
+            out.alpha_composite(sh, ((W - sh.width) // 2, round(H * 0.035 + (1 - pop) * 30) + bob))
+            return out.convert("RGB")
+        n = len(group)
+        for k, g in enumerate(group):
+            cw, ch = round(W * 0.26), round(H * 0.15)
+            ang = float(rng.uniform(-7, 7))
+            key = ("topn", c.image, k, cw, ch, round(ang, 1))
+            sh = pics.memo(key, lambda g=g, ang=ang: _shadow(_card(g, cw, ch, 6, 6).rotate(
+                ang, expand=True, resample=Image.Resampling.BICUBIC)))
+            appear = _ease((f_in - 3 * k) / 4)
+            if appear <= 0:
+                continue
+            x = round(W * (0.06 + 0.88 * (k + 0.5) / n) - sh.width / 2)
+            y = round(H * (0.03 + (0.07 if k % 2 else 0)) + (1 - appear) * 30)
+            out.alpha_composite(sh, (x, y))
+        return out.convert("RGB")
     if c.layout == "credit":
         panel = pics.memo(("credit", c.image, tuple(c.extra), c.label, W, H), lambda: _credit_panel(c, im, pics, W, H))
         y = round(H * 0.66 + (1 - pop) * 40)
         out.alpha_composite(panel, ((W - panel.width) // 2, y))
         return out.convert("RGB")
     return frame
+
+
+def _hex(h: str) -> tuple[int, int, int]:
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _fade(lay: Image.Image, a: float) -> Image.Image:
+    if a >= 0.999:
+        return lay
+    lay = lay.copy()
+    lay.putalpha(lay.getchannel("A").point(lambda v: round(v * max(0.0, a))))
+    return lay
+
+
+def _framed(im: Image.Image, w: int, max_h: int, frame: str, tilt: float) -> Image.Image:
+    """A picture at width w (height capped) as a white card, a rounded picture, or bare (alpha kept), tilted."""
+    if frame == "none":
+        lay = im.convert("RGBA").copy()
+        lay.thumbnail((w, max_h), Image.Resampling.LANCZOS)
+    elif frame == "round":
+        pic = im.convert("RGB").copy()
+        pic.thumbnail((w, max_h), Image.Resampling.LANCZOS)
+        lay = pic.convert("RGBA")
+        m = Image.new("L", lay.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, lay.width - 1, lay.height - 1), max(6, lay.width // 28), fill=255)
+        lay.putalpha(m)
+    else:
+        lay = _card(im, w, max_h)
+    if tilt:
+        lay = lay.rotate(tilt, expand=True, resample=Image.Resampling.BICUBIC)
+    return lay if frame == "none" else _shadow(lay)
 
 
 def _credit_panel(c: Cue, im: Image.Image, pics: "_Pics", W: int, H: int) -> Image.Image:
@@ -356,6 +519,13 @@ def _credit_panel(c: Cue, im: Image.Image, pics: "_Pics", W: int, H: int) -> Ima
 def draw_caption(frame: Image.Image, text: str, hook: bool, cap: Captions, pics: "_Pics | None" = None) -> Image.Image:
     """Draw one caption event. The serif style's blurred shadow + text is drawn once per event as a layer (memo)."""
     W, H = frame.size
+    if cap.style == "sans-word" and not hook:
+        from wonhee.edit import explainer as ex
+        lay = (pics.memo(("sw", text, W, cap.size), lambda: ex.word_layer(text, W, cap.size)) if pics
+               else ex.word_layer(text, W, cap.size))
+        base = frame.convert("RGBA")
+        base.alpha_composite(lay, ((W - lay.width) // 2, round(H * cap.y - lay.height / 2)))
+        return base.convert("RGB")
     if pics is not None and not (hook or cap.style == "sans-chunk"):
         lay = pics.memo(("cap", text, W, H, cap.size, cap.y), lambda: _serif_layer(text, cap, W, H))
         base = frame.convert("RGBA")
@@ -392,6 +562,15 @@ def _serif_layer(text: str, cap: Captions, W: int, H: int) -> tuple[Image.Image,
 
 def draw_end(frame: Image.Image, end: End, t: float) -> Image.Image:
     W, H = frame.size
+    if end.cta:
+        from wonhee.edit import explainer as ex
+        lay = ex.cta_layer(end.cta, W, round(64 * W / 1080))
+        a = _ease(t * 4)
+        out = frame.convert("RGBA")
+        if a < 1:
+            lay.putalpha(lay.getchannel("A").point(lambda v: round(v * a)))
+        out.alpha_composite(lay, ((W - lay.width) // 2, round(H * 0.22)))
+        frame = out.convert("RGB")
     k = 1 - end.dim * _ease(t * 3)
     out = Image.fromarray((np.asarray(frame, dtype=np.float32) * k).astype(np.uint8))
     if end.handle:
@@ -447,7 +626,7 @@ def render(plan: Plan, out: Path, *, words: list[dict] | None = None, preview: b
                             "-preset", "medium" if not preview else "veryfast", "-pix_fmt", "yuv420p", str(tmp_v)],
                            stdin=subprocess.PIPE)
     ci = 0
-    stack: list[Cue] = []
+    stacks: dict[int, list[Cue]] = {}
     flashes = set()
     for f0, _, c in wins:
         if c.flash:
@@ -463,26 +642,31 @@ def render(plan: Plan, out: Path, *, words: list[dict] | None = None, preview: b
             else:
                 fr = Image.frombuffer("RGB", (W, H), raw)
                 last_frame = fr
-            cur = [(f0, f1, c) for f0, f1, c in wins if f0 <= fi <= f1]
-            if cur:
-                f0, f1, c = cur[0]
-                if c.layout == "stack":
+            cur = sorted([(f0, f1, c) for f0, f1, c in wins if f0 <= fi <= f1], key=lambda w: w[2].track)
+            quiet = False  # a title or a named tier item replaces the word caption
+            live_tracks = {c.track for _, _, c in cur}
+            stacks = {tr: v for tr, v in stacks.items() if tr in live_tracks}
+            for f0, f1, c in cur:
+                stack = stacks.setdefault(c.track, [])
+                if c.layout in PILES:
                     if not stack or stack[-1] is not c:
-                        # a stack keeps piling while consecutive stack cues follow each other
-                        prev = [w for w in wins if w[1] == f0 - 1 and w[2].layout == "stack"]
-                        if not prev:
-                            stack = []
+                        # a pile keeps growing while consecutive cues of the same layout follow each other
+                        prev = [w for w in wins if w[1] == f0 - 1 and w[2].layout == c.layout and w[2].track == c.track]
+                        if not prev or (stack and stack[-1].layout != c.layout):
+                            stack.clear()
                         stack.append(c)
                 else:
-                    stack = []
-                fr = draw_cue(fr, c, pics, (fi - f0) / max(1, f1 - f0), fi - f0, stack, plan.seed + f0)
-            else:
-                stack = []
+                    stack.clear()
+                if c.layout != "tier":
+                    fr = draw_cue(fr, c, pics, (fi - f0) / max(1, f1 - f0), fi - f0, stack, plan.seed + f0)
+                quiet = quiet or c.layout == "title" or (c.layout == "tier" and (fi - f0) < 0.7 * (f1 - f0 + 1))
+            if plan.tiers and fi >= round(plan.tiers.at * fps):
+                fr = _draw_tiers(fr, plan.tiers, wins, fi, pics)
             if fi in flashes:
                 fr = Image.blend(fr, Image.new("RGB", fr.size, (255, 255, 255)), 0.85)
             while ci < len(caps) and caps[ci][1] < fi:
                 ci += 1
-            if ci < len(caps) and caps[ci][0] <= fi <= caps[ci][1]:
+            if not quiet and ci < len(caps) and caps[ci][0] <= fi <= caps[ci][1]:
                 fr = draw_caption(fr, caps[ci][2], caps[ci][3], cap, pics)
             if plan.end and fi >= n - round(plan.end.seconds * fps):
                 fr = draw_end(fr, plan.end, (fi - (n - round(plan.end.seconds * fps))) / max(1, plan.end.seconds * fps))
@@ -513,11 +697,58 @@ def render(plan: Plan, out: Path, *, words: list[dict] | None = None, preview: b
     counts: dict[str, int] = {}
     for _, _, c in wins:
         counts[c.layout] = counts.get(c.layout, 0) + 1
-    covered = sum(f1 - f0 + 1 for f0, f1, c in wins if c.layout in ("full", "band", "pip", "split"))
+    covered = sum(f1 - f0 + 1 for f0, f1, c in wins if c.layout in ("full", "band", "pip", "split", "plot"))
     return {"out": str(out), "frames": n, "fps": fps, "cues": len(wins), "missing": missing,
             "layouts": counts, "captions": len(caps),
             "speaker_hidden_share": round(covered / max(1, n), 2),
-            "no_image": [c.word or c.at for _, _, c in wins if not pics.get(c.image)]}
+            "no_image": [c.word or c.at for _, _, c in wins if c.layout in PICTURE_LAYOUTS and not pics.get(c.image)]}
+
+
+def _draw_tiers(frame: Image.Image, tiers: Tiers, wins, fi: int, pics: _Pics) -> Image.Image:
+    """The board with every item whose cue has ended placed in its row; the item being named pops up as a card
+    over the board (yellow name above it), then flies into its slot over the last 30% of its cue."""
+    from wonhee.edit import explainer as ex
+    W, H = frame.size
+    names = [r[0].lower() for r in tiers.rows]
+    tier_cues = [(f0, f1, c) for f0, f1, c in wins if c.layout == "tier"]
+    done = [(c, names.index(c.tier.lower())) for f0, f1, c in tier_cues
+            if f1 < fi and c.tier and c.tier.lower() in names]
+
+    def thumb(c: Cue) -> Image.Image:
+        return pics.memo(("tierthumb", c.image, c.label), lambda: ex.item_card(pics.get(c.image), c.label or "", W))
+
+    def make():
+        items = [[thumb(c) for c, r in done if r == k] for k in range(len(names))]
+        return ex.tier_board(list(tiers.rows), items, W, H, y=tiers.y, h=tiers.h)
+    board, (bx, by), slots = pics.memo(("tiers", W, H, tuple(id(c) for c, _ in done)), make)
+    out = frame.convert("RGBA")
+    out.alpha_composite(board, (bx, by))
+    live = [(f0, f1, c) for f0, f1, c in tier_cues if f0 <= fi <= f1]
+    if live:
+        f0, f1, c = live[0]
+        t = (fi - f0) / max(1, f1 - f0)
+        card = thumb(c)
+        row = names.index(c.tier.lower()) if c.tier and c.tier.lower() in names else None
+        if t < 0.7 or row is None:
+            sc = 0.85 + 0.15 * ex.ease((fi - f0) / 4)
+            cx, cy, cw = W / 2, H * 0.60, card.width * sc
+            if c.label:
+                lay = pics.memo(("tiername", c.label, W), lambda: ex.word_layer(c.label, W, round(66 * W / 1080),
+                                                                                  ex.YELLOW))
+                out.alpha_composite(lay, ((W - lay.width) // 2, round(H * 0.47 - lay.height / 2)))
+        else:
+            k = ex.ease((t - 0.7) / 0.3)
+            x0, y0, x1, y1 = slots[row]
+            tw = (y1 - y0) * card.width / card.height
+            cx = ex.lerp(W / 2, bx + x0 + tw / 2, k)
+            cy = ex.lerp(H * 0.60, by + (y0 + y1) / 2, k)
+            cw = ex.lerp(card.width, tw, k)
+        ch = cw * card.height / card.width
+        im = card.resize((max(1, round(cw)), max(1, round(ch))))
+        out.alpha_composite(_shadow(im, blur=10) if cw > W * 0.3 else im,
+                            (round(cx - im.width / 2) - (20 if cw > W * 0.3 else 0),
+                             round(cy - im.height / 2) - (20 if cw > W * 0.3 else 0)))
+    return out.convert("RGB")
 
 
 # ---- planning helpers -------------------------------------------------------------------------------------------------
@@ -528,6 +759,8 @@ def vary(cues: list[Cue], seed: int = 0) -> list[Cue]:
     montage reads best full)."""
     rng = np.random.default_rng(seed)
     for i, c in enumerate(cues):
+        if c.layout not in PICTURE_LAYOUTS:
+            continue  # generated layouts (eq, plot, title, tier) follow the talk, not the variety rule
         if i == 0 and c.layout in ("full", "band"):
             c.layout = "card"
         if i >= 2 and cues[i - 1].layout == c.layout == cues[i - 2].layout and c.layout != "full":

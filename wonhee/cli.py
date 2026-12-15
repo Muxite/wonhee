@@ -455,7 +455,9 @@ def _cmd_sponge(a, settings) -> int:
 
 def _cmd_illustrate(a, settings) -> int:
     ok, text = service.illustrate(settings, a.action, a.target, out=a.out, context=a.context, handle=a.handle,
-                                  preview=a.preview, music=a.music, progress=_progress)
+                                  preview=a.preview, music=a.music, look=a.look,
+                                  tiers=[x.strip() for x in a.tiers.split(",") if x.strip()] if a.tiers else None,
+                                  cta=a.cta, progress=_progress)
     print(text)
     return 0 if ok else 1
 
@@ -698,6 +700,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--handle", default="", help="draft: end card handle, e.g. @muk")
     s.add_argument("--music", help="draft: a music bed, ducked under the voice")
     s.add_argument("--preview", action="store_true", help="render at half size, fast")
+    s.add_argument("--look", choices=["default", "explainer"], default="default",
+                   help="explainer: pictures above the head, equations, yellow keyword titles, bold sans captions")
+    s.add_argument("--tiers", help="comma-separated tier board rows, top first (adds a tier board that fills in)")
+    s.add_argument("--cta", default="", help='end line, e.g. \'Comment "MATH"\' (quoted part in yellow)')
     s.set_defaults(fn=_cmd_illustrate)
     s = sub.add_parser("collect", help="collect pictures for an edit: free image search, ranked, with provenance; "
                        "--shot URL screenshots a page")
