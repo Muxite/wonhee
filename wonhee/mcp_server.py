@@ -471,6 +471,36 @@ def postgame_ingest(slug: str, posted: str, images: list[str], taken: str | None
 
 @mcp.tool()
 @_guard
+def card_check(paths: list[str]) -> str:
+    """Run the audience-block contract's hard gates on content card JSON files (docs/audience/README.md § 7):
+    one fear, a real cure for pressure_cure, checked and sourced claims, Muk's signoff before approval, our own
+    pixels/caption/edit, the move graded on its own signal, a complete serial block, the 1-in-3 pressure_cure cap and
+    serial continuity. Gates reject, they don't warn; the report ends with the two gates only Muk can judge."""
+    text, ok = service.card_check([str(_in_path(p)) for p in paths])
+    return ("PASS\n" if ok else "REJECTED\n") + text
+
+
+@mcp.tool()
+@_guard
+def card_schema() -> str:
+    """The content card's JSON Schema 2020-12 (audience block, serial, credibility, originality, fresh evidence)."""
+    return service.card_schema()
+
+
+@mcp.tool()
+@_guard
+def card_score(path: str, card_id: str | None = None, posted_at: str = "", reach: int | None = None,
+               sends: int | None = None, saves: int | None = None, follows: int | None = None,
+               keyword_comments: int | None = None, profile_visits: int | None = None, notes: str = "",
+               dry_run: bool = False) -> str:
+    """Write a card's prediction-ledger row. Before posting (no actuals) it records the prediction; after posting it
+    scores the target signal only (prediction_error = actual - predicted). Unknown numbers stay null."""
+    return service.card_score(get_settings(), str(_in_path(path)), card_id, posted_at, reach, sends, saves, follows,
+                              keyword_comments, profile_visits, notes, dry_run)
+
+
+@mcp.tool()
+@_guard
 def postgame_schema() -> str:
     """The JSON shape postgame_add takes, as an example snapshot."""
     return service.postgame_schema()

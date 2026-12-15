@@ -1,0 +1,25 @@
+{
+ "card_id": "example-serial-ep1",
+ "status": "approved",
+ "format": "reel",
+ "audience_block": {
+  "segment": "P2_24_waterloo_coop",
+  "moment": "start of winter co-op term",
+  "fear": "falling behind on AI",
+  "move": "personal_serial",
+  "cure": "watching a real specialized agent get built, with the real numbers",
+  "target_signal": "follows_per_1k_reach",
+  "predicted_outcome": {"metric": "follows_per_1k_reach", "value": 3.0, "window_hours": 72}
+ },
+ "serial": {
+  "episode_number": 1,
+  "season_question": "does the specialized agent beat the baseline, and by how much",
+  "loop_opened": "the baseline score is on screen; the agent's isn't yet",
+  "loop_closed": "why it runs on a local model: the measured cost per run",
+  "explanation": "voiceover"
+ },
+ "credibility": {"claims": ["cost per run measured on jifan"], "claims_checked": true,
+                 "numeric_claims_have_sources": true, "human_signoff": true},
+ "originality": {"own_pixels": true, "own_caption": true, "own_edit": true, "borrowed": "day-in-the-life structure"},
+ "fresh_evidence": {"format_examples_last_14d": 9, "format_status": "alive"}
+}

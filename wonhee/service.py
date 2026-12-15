@@ -1646,6 +1646,45 @@ def postgame_ingest(conn, settings, images: list[str], slug: str, posted: str, t
     return f"read {len(paths)} screenshots (run {run_id}); reading kept in {keep}\n{out}\n{postgame.TRAIT_PROMPT}"
 
 
+def card_check(paths: list[str]) -> tuple[str, bool]:
+    """Run the audience-block contract's gates on content card files (docs/audience/README.md § 7)."""
+    from wonhee import audience_card
+    return audience_card.check(paths)
+
+
+def card_schema() -> str:
+    """The content card's JSON Schema 2020-12."""
+    import json
+    from wonhee import audience_card
+    return json.dumps(audience_card.json_schema(), indent=1)
+
+
+def card_score(settings, path: str, card_id: str | None = None, posted_at: str = "", reach: int | None = None,
+               sends: int | None = None, saves: int | None = None, follows: int | None = None,
+               keyword_comments: int | None = None, profile_visits: int | None = None, notes: str = "",
+               dry_run: bool = False) -> str:
+    """Write the card's prediction-ledger row (data/audience/ledger.csv): before posting it records the prediction,
+    after it scores the target signal only. Refuses a card that fails its gates."""
+    import json
+    from pathlib import Path
+    from wonhee import audience_card as ac
+    cards = ac.load(Path(path))
+    if card_id:
+        cards = [c for c in cards if c.get("card_id") == card_id]
+    if len(cards) != 1:
+        raise ValueError(f"{path}: need exactly one card, found {len(cards)} (pass card_id)")
+    if why := ac.gates(cards[0]):
+        raise ValueError("card fails its gates: " + "; ".join(why))
+    row = ac.ledger_row(ac.ContentCard.model_validate(cards[0]), posted_at, reach, sends, saves, follows,
+                        keyword_comments, profile_visits, notes)
+    ledger = settings.home / "audience" / "ledger.csv"
+    if not dry_run:
+        ac.append_ledger(ledger, row)
+    unit = ac.SIGNAL_UNITS[row["target_signal"]]
+    head = "would write" if dry_run else f"wrote {ledger}"
+    return f"{head}\n{json.dumps(row)}\ntarget unit: {unit}"
+
+
 def postgame_schema() -> str:
     import json
     from wonhee import postgame

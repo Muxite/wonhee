@@ -19,3 +19,5 @@ docs/production/projects/2026-11-10-pretending-swe-story.md
 # private audience model, fear map and research (method in docs/audience/README.md stays public)
 docs/audience/*
 !docs/audience/README.md
+!docs/audience/content-card.schema.json
+!docs/audience/examples/

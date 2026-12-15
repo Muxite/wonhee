@@ -1,0 +1,18 @@
+{
+ "card_id": "example-pressure-cure-001",
+ "status": "draft",
+ "format": "carousel",
+ "audience_block": {
+  "segment": "P1_20yo_cs_south_asia",
+  "moment": "interview season",
+  "fear": "falling behind on AI",
+  "move": "pressure_cure",
+  "cure": "keyword doc: the actual local-inference stack and measurements, genuinely the best version of that list",
+  "target_signal": "follows_per_1k_reach",
+  "predicted_outcome": {"metric": "follows_per_1k_reach", "value": 0.5, "window_hours": 72}
+ },
+ "persona_panel": {"P1": 8, "P2": 6, "P3": 5, "P4": 6},
+ "credibility": {"claims": [], "claims_checked": false, "numeric_claims_have_sources": false, "human_signoff": false},
+ "originality": {"own_pixels": true, "own_caption": true, "own_edit": true, "borrowed": "roadmap carousel structure"},
+ "fresh_evidence": {"format_examples_last_14d": 5, "format_status": "alive"}
+}

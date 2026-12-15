@@ -272,6 +272,23 @@ def _cmd_postgame(a, settings) -> int:
     return 0
 
 
+def _cmd_card(a, settings) -> int:
+    try:
+        if a.cc == "schema":
+            print(service.card_schema())
+        elif a.cc == "check":
+            text, ok = service.card_check(a.files)
+            print(text)
+            return 0 if ok else 1
+        else:
+            print(service.card_score(settings, a.file, a.card_id, a.posted_at or "", a.reach, a.sends, a.saves,
+                                     a.follows, a.keyword_comments, a.profile_visits, a.notes or "", a.dry_run))
+    except (ValueError, FileNotFoundError) as e:
+        print(f"card: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _cmd_ideate(a, settings) -> int:
     text, _ = service.ideate(_open(settings), settings, build_deps(settings), n=a.n, focus=a.focus, engine=a.engine,
                              content_ids=a.ids or None, since=a.since, relation=a.relation, progress=_progress)
@@ -751,6 +768,18 @@ def _parser() -> argparse.ArgumentParser:
     pi.add_argument("--clip-seconds", type=float, help="override the clip length read off the retention graph")
     pi.add_argument("--dry-run", action="store_true"); pi.add_argument("--force", action="store_true")
     pg.add_parser("schema"); s.set_defaults(fn=_cmd_postgame)
+    s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "
+                                    "`score` writes the prediction-ledger row, `schema` prints the JSON Schema")
+    cc = s.add_subparsers(dest="cc", required=True)
+    cp = cc.add_parser("check"); cp.add_argument("files", nargs="+", help="card JSON files (one card, a list, or "
+                                                                          "{\"cards\": [...]})")
+    cs = cc.add_parser("score", help="append the card's row to data/audience/ledger.csv (no actuals = the prediction)")
+    cs.add_argument("file"); cs.add_argument("--card-id")
+    cs.add_argument("--posted-at", metavar="YYYY-MM-DD[ HH:MM]")
+    for k in ("reach", "sends", "saves", "follows", "keyword-comments", "profile-visits"):
+        cs.add_argument(f"--{k}", type=int)
+    cs.add_argument("--notes"); cs.add_argument("--dry-run", action="store_true")
+    cc.add_parser("schema"); s.set_defaults(fn=_cmd_card)
     s = sub.add_parser("ideate", help="ideas for posts and the b-roll to film, from saved posts + your brief "
                                       "(data/brief/*.md), each tagged with where it came from")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="inspiration posts (default: all stored)")

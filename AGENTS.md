@@ -158,7 +158,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 | work as the Paperclip `wonhee operator` agent (automax) | [docs/OPERATOR.md](docs/OPERATOR.md) |
 | work on a reel, post, carousel or photo set (the Wonhee content task family) | [docs/families/content.md](docs/families/content.md) |
 | pick the next thing to build | `docs/VISION.md` › Where it's going, then `docs/DESIGN.md` (rows `approved, not built`) and `docs/production/workers.md` › Build next |
-| know who watches, what they fear, what reads a post first, or simulate the viewer | [docs/audience/README.md](docs/audience/README.md) (+ private `AUDIENCE.md` on jifan) |
+| know who watches, what they fear, what reads a post first, or write and check a content card (`wonhee card check`) | [docs/audience/README.md](docs/audience/README.md) (+ private `AUDIENCE.md` on jifan) |
 | judge an idea or say why a reel worked or did not (traits, five jobs, stacks, the plane theory) | [docs/taste/TRAITS.md](docs/taste/TRAITS.md), [docs/taste/PLANE.md](docs/taste/PLANE.md) |
 | decide whether the code or the design is wrong | `docs/PROCESS.md` §2 |
 | profile something | `docs/profiling/GUIDE.md`; experiments in `profiling/sweeps/x/` (run order: `profiling/sweeps/x/round2.sh`) |

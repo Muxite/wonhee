@@ -39,12 +39,12 @@ the rubric for the role, simulate each reader, fit every one.
 Muk, 2026-12-15: "lets not try to simulate the viewers too much yet. that might not be too reliable and wasnt needed so
 far (ai viewing is a bit of a weakness rihg now). i will be doing the review." So:
 
-- **No persona panel, no AI audience verdict.** Agents never report a model's guess about viewers (a swipe time, "would
+- **No persona panel, no AI audience verdict.** The card schema keeps an optional `persona_panel` field; it stays off. Agents never report a model's guess about viewers (a swipe time, "would
   send it to a friend", a score out of 10) as if it were a measurement. The dayinlife Gemini viewer did exactly that.
 - **Muk is the audience review.** The brief's `audience` block (§7) tells him who it is for; he judges the fit.
 - **Measured checks stay**: the originality rule check, the half-second hook and the golden compare (`breakdown
   --golden`) are measurements, not simulations.
-- **Predict, then measure.** The card's `predicted:` line goes into the post folder before posting; the PGA scores it
+- **Predict, then measure.** The card's `predicted_outcome` goes into the ledger before posting (§7); the PGA scores it
   against real insights. That is how the system learns the audience: from real numbers, not imagined viewers.
 
 ## 5. Humor goes stale; models are behind
@@ -70,28 +70,59 @@ Models learned the internet months ago. A joke format a model "knows" is probabl
 | can't feel a hook | passes a slow open | measured hook (`breakdown --golden`), the 0.5 s rule; Muk reviews |
 | no ground truth on why a post worked | stories invented after the fact | prediction before posting, PGA after, label guesses `guess:` |
 
-## 7. The `audience` block (every idea card, sponge card, brief and PGA)
+## 7. The content card (Muk's audience-block contract, 2026-12-15)
 
-```yaml
-audience:
-  who: male 18-24 CS students, India + US      # segment from AUDIENCE.md §1
-  fear: falling behind on AI                   # AUDIENCE.md §2 list, or none
-  move: relief | satire | personal serial | pressure+cure | insult-challenge | none
-  cure: what closes the loop (a real artifact or recognition), or none
-  serial: episode N, season question, loop opened/closed   # or none
-  hook_mechanism: borrowed schema + payoff debt  # TRAITS names
-  humor_format: plane-rescue inversion, seen 2026-12-10   # dated (§5)
-  signal: sends | saves | comments | watch/loop | follows  # the one it is built to win
-  readers: [originality ok, hook on screen <0.5 s]
-  predicted: views 20-50K band, sends 1.5% of reach, follows 0.02%   # guess, checked in the PGA
-```
+Every content card is a JSON file that carries its psychology explicitly, so the network can be audited, scored, and
+stopped from drifting into pure insult farming. Schema: [content-card.schema.json](content-card.schema.json) (JSON
+Schema 2020-12, generated from `wonhee/audience_card.py`); examples in [examples/](examples/).
+
+**Core mechanism.** Relief closes the loop: it wins sends, and about 0.14 follows per 1K reach. A personal serial
+leaves a season loop open: it's the proven follow lever, at about 3.4 follows per 1K and a 5.8% profile-visit rate in
+the one clean measurement. Pressure + cure is untested. It's an optional second engine, judged against 3.4, not
+0.14. **Never grade one move by another move's metric.**
+
+| field | what |
+|---|---|
+| `audience_block` (required) | `segment` (P1_20yo_cs_south_asia, P2_24_waterloo_coop, P3_29_backend_dev, P4_22_woman_cs), `moment`, exactly one `fear` (AUDIENCE.md), `move` (relief, personal_serial, pressure_cure, satire, insult_challenge), a real `cure`, `target_signal`, and `predicted_outcome` {metric = the target signal, value, window_hours} |
+| `serial` | required for personal_serial: `episode_number`, `season_question`, `loop_opened`, `loop_closed`, `explanation` (voiceover, on_camera, on_screen_text) |
+| `credibility` (required) | `claims`, `claims_checked`, `numeric_claims_have_sources`, `human_signoff`: Muk's roughly 5-minute fact-check. It's not overhead; it is the product |
+| `originality` (required) | `own_pixels`, `own_caption`, `own_edit`, plus `borrowed`. An idea or structure may be borrowed; pixels may not |
+| `fresh_evidence` | `format_examples_last_14d`, `format_status` (alive, cooling, dead, unknown) (§5) |
+| `persona_panel` | **optional and off** (§4). A card may carry the scores, but nothing requires them and no gate reads them |
+
+Units: `sends_per_reach` and `profile_visit_rate` are % of reach, `follows_per_1k_reach` is follows per 1,000 reach,
+and `saves` and `keyword_comments` are counts. Each move is graded on its own signal: relief on sends; serial on
+follows or profile visits; pressure + cure on follows; satire on saves; insult-challenge on comments.
+
+**Hard gates** (`wonhee card check FILE...`, MCP `card_check`; they reject, they don't warn, exit 1):
+1. No audience block, or more than one fear.
+2. pressure_cure with an empty or fake cure (insult farming).
+3. Claims not checked, a number without a source or Muk's own measurement, or no `human_signoff`. A draft fails
+   here until Muk signs off. No invented credentials, results, income or statistics.
+4. `own_pixels`, `own_caption` and `own_edit` not all true. Aggregated carousels get their reach cut.
+5. *(Muk's review)* Pressure aimed at a person's worth instead of the situation is insult_challenge. Price it
+   honestly: comments go up, follows go down.
+6. The pressure_cure share of approved or posted pieces is above about 1 in 3: hold.
+7. *(operating rule)* Automated replies stay transactional: deliver the doc, confirm, stop. No simulated community.
+8. personal_serial without a complete serial block, or a season whose episodes skip or repeat a number.
+
+The checker also rejects a prediction on a metric other than the target signal, and a move graded on another move's
+signal. It notes (without rejecting) a pressure + cure card that predicts below 3.4, and a cooling or dead format.
+
+**Prediction ledger** (`wonhee card score FILE [--reach --sends --saves --follows --keyword-comments
+--profile-visits]`, MCP `card_score`). It writes one row per card to `data/audience/ledger.csv`, which is private.
+Write it with no actuals before posting, and again with actuals once the PGA has them. `prediction_error` = actual
+- predicted on the target signal only, so no other metric can claim a win after the fact. Calibrate on about 20 of our
+own posts first. Stop signal: if comment volume is the only number growing, the ledger has been captured by
+insult-challenge (`captured_by_insult`).
 
 ## 8. Who does it (cheap first)
 
 - **Scout (cheap: Flash, intern):** fresh trend evidence, 1 fps, dated sightings into the sponge cards.
-- **wonhee-ideas (Sonnet):** fills the `audience` block on every card, picks the move, the fear and the cure.
+- **wonhee-ideas (Sonnet):** fills the card (§7) for every idea, picks the move, the fear and the cure, and runs
+  `wonhee card check` before handing it on.
 - **wonhee-lead:** copies the block into the brief.
-- **Muk:** reviews audience fit and taste.
+- **Muk:** reviews audience fit and taste; his `human_signoff` passes gate 3.
 - **PGA (after posting):** fills real follows, sends, saves, profile visits and demographics; scores the prediction;
   updates AUDIENCE.md.
 

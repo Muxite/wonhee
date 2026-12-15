@@ -1,0 +1,386 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/Muxite/wonhee/docs/audience/content-card.schema.json",
+ "$defs": {
+  "AudienceBlock": {
+   "additionalProperties": false,
+   "properties": {
+    "segment": {
+     "enum": [
+      "P1_20yo_cs_south_asia",
+      "P2_24_waterloo_coop",
+      "P3_29_backend_dev",
+      "P4_22_woman_cs"
+     ],
+     "title": "Segment",
+     "type": "string"
+    },
+    "moment": {
+     "description": "when it lands, e.g. interview season, post-layoff headline",
+     "minLength": 1,
+     "title": "Moment",
+     "type": "string"
+    },
+    "fear": {
+     "description": "exactly one fear from the fear map in AUDIENCE.md",
+     "minLength": 1,
+     "title": "Fear",
+     "type": "string"
+    },
+    "move": {
+     "enum": [
+      "relief",
+      "personal_serial",
+      "pressure_cure",
+      "satire",
+      "insult_challenge"
+     ],
+     "title": "Move",
+     "type": "string"
+    },
+    "cure": {
+     "description": "the real artifact or recognition that closes (or deliberately leaves open) the loop; never invented",
+     "title": "Cure",
+     "type": "string"
+    },
+    "target_signal": {
+     "enum": [
+      "sends_per_reach",
+      "saves",
+      "follows_per_1k_reach",
+      "profile_visit_rate",
+      "keyword_comments"
+     ],
+     "title": "Target Signal",
+     "type": "string"
+    },
+    "predicted_outcome": {
+     "$ref": "#/$defs/Prediction"
+    }
+   },
+   "required": [
+    "segment",
+    "moment",
+    "fear",
+    "move",
+    "cure",
+    "target_signal",
+    "predicted_outcome"
+   ],
+   "title": "AudienceBlock",
+   "type": "object"
+  },
+  "Credibility": {
+   "additionalProperties": false,
+   "properties": {
+    "claims": {
+     "description": "every factual or numeric claim the piece makes",
+     "items": {
+      "type": "string"
+     },
+     "title": "Claims",
+     "type": "array"
+    },
+    "claims_checked": {
+     "title": "Claims Checked",
+     "type": "boolean"
+    },
+    "numeric_claims_have_sources": {
+     "description": "each number traces to a source or Muk's own measurement",
+     "title": "Numeric Claims Have Sources",
+     "type": "boolean"
+    },
+    "human_signoff": {
+     "description": "Muk's review (~5 minutes of fact-check). Not overhead; it is the product",
+     "title": "Human Signoff",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "claims_checked",
+    "numeric_claims_have_sources",
+    "human_signoff"
+   ],
+   "title": "Credibility",
+   "type": "object"
+  },
+  "FreshEvidence": {
+   "additionalProperties": false,
+   "properties": {
+    "format_examples_last_14d": {
+     "minimum": 0,
+     "title": "Format Examples Last 14D",
+     "type": "integer"
+    },
+    "format_status": {
+     "enum": [
+      "alive",
+      "cooling",
+      "dead",
+      "unknown"
+     ],
+     "title": "Format Status",
+     "type": "string"
+    }
+   },
+   "required": [
+    "format_examples_last_14d",
+    "format_status"
+   ],
+   "title": "FreshEvidence",
+   "type": "object"
+  },
+  "Originality": {
+   "additionalProperties": false,
+   "properties": {
+    "own_pixels": {
+     "title": "Own Pixels",
+     "type": "boolean"
+    },
+    "own_caption": {
+     "title": "Own Caption",
+     "type": "boolean"
+    },
+    "own_edit": {
+     "title": "Own Edit",
+     "type": "boolean"
+    },
+    "borrowed": {
+     "default": "",
+     "description": "idea or structure borrowed, if any; pixels never are",
+     "title": "Borrowed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "own_pixels",
+    "own_caption",
+    "own_edit"
+   ],
+   "title": "Originality",
+   "type": "object"
+  },
+  "PersonaScores": {
+   "additionalProperties": false,
+   "description": "Optional and off: carried if someone scored it, read by no gate.",
+   "properties": {
+    "P1": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "P1"
+    },
+    "P2": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "P2"
+    },
+    "P3": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "P3"
+    },
+    "P4": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "P4"
+    }
+   },
+   "title": "PersonaScores",
+   "type": "object"
+  },
+  "Prediction": {
+   "additionalProperties": false,
+   "description": "Written before posting, scored after; the units are SIGNAL_UNITS[metric].",
+   "properties": {
+    "metric": {
+     "description": "the target signal's name, e.g. follows_per_1k_reach",
+     "title": "Metric",
+     "type": "string"
+    },
+    "value": {
+     "description": "the predicted value, in the signal's unit (rates in %, follows per 1,000 reach)",
+     "title": "Value",
+     "type": "number"
+    },
+    "window_hours": {
+     "description": "when it is scored, hours after posting (e.g. 72)",
+     "exclusiveMinimum": 0,
+     "title": "Window Hours",
+     "type": "number"
+    }
+   },
+   "required": [
+    "metric",
+    "value",
+    "window_hours"
+   ],
+   "title": "Prediction",
+   "type": "object"
+  },
+  "Serial": {
+   "additionalProperties": false,
+   "description": "Required when move = personal_serial.",
+   "properties": {
+    "episode_number": {
+     "minimum": 1,
+     "title": "Episode Number",
+     "type": "integer"
+    },
+    "season_question": {
+     "description": "e.g. \"does the specialized agent beat the baseline, and by how much\"",
+     "minLength": 1,
+     "title": "Season Question",
+     "type": "string"
+    },
+    "loop_opened": {
+     "description": "what this episode leaves unresolved",
+     "minLength": 1,
+     "title": "Loop Opened",
+     "type": "string"
+    },
+    "loop_closed": {
+     "description": "the small loop resolved here: today's decision or number",
+     "minLength": 1,
+     "title": "Loop Closed",
+     "type": "string"
+    },
+    "explanation": {
+     "enum": [
+      "voiceover",
+      "on_camera",
+      "on_screen_text"
+     ],
+     "title": "Explanation",
+     "type": "string"
+    }
+   },
+   "required": [
+    "episode_number",
+    "season_question",
+    "loop_opened",
+    "loop_closed",
+    "explanation"
+   ],
+   "title": "Serial",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "properties": {
+  "card_id": {
+   "minLength": 1,
+   "title": "Card Id",
+   "type": "string"
+  },
+  "status": {
+   "default": "draft",
+   "enum": [
+    "draft",
+    "panel_scored",
+    "approved",
+    "posted",
+    "scored",
+    "rejected"
+   ],
+   "title": "Status",
+   "type": "string"
+  },
+  "format": {
+   "default": "reel",
+   "enum": [
+    "reel",
+    "carousel",
+    "photo",
+    "story"
+   ],
+   "title": "Format",
+   "type": "string"
+  },
+  "audience_block": {
+   "$ref": "#/$defs/AudienceBlock"
+  },
+  "serial": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Serial"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
+  },
+  "persona_panel": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/PersonaScores"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
+  },
+  "credibility": {
+   "$ref": "#/$defs/Credibility"
+  },
+  "originality": {
+   "$ref": "#/$defs/Originality"
+  },
+  "fresh_evidence": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/FreshEvidence"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
+  }
+ },
+ "required": [
+  "card_id",
+  "audience_block",
+  "credibility",
+  "originality"
+ ],
+ "title": "ContentCard",
+ "type": "object"
+}
