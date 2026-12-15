@@ -102,9 +102,13 @@ def _cleanup(kernel, root: Path) -> None:
 
 def _make_provider(settings: Settings, api_key: str):
     from nanobot.providers.openai_compat_provider import OpenAICompatProvider
-    return OpenAICompatProvider(api_key=api_key, api_base=settings.llm_base_url.rstrip("/"),
-                                default_model=settings.llm_model, provider_name="openrouter",
-                                extra_body=EXTRA_BODY)
+    p = OpenAICompatProvider(api_key=api_key, api_base=settings.llm_base_url.rstrip("/"),
+                             default_model=settings.llm_model, provider_name="openrouter",
+                             extra_body=EXTRA_BODY)
+    # the provider's own HTTP timeout otherwise caps long replies (a 16k-token LEARNED.md rewrite) whatever
+    # llm_timeout_s says, and its retries just repeat the cut-off call
+    p.request_timeout_s = float(settings.llm_timeout_s)
+    return p
 
 
 def _kernel(settings: Settings):
