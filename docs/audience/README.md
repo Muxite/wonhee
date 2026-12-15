@@ -104,6 +104,7 @@ Survey 2026-12-15. Before building anything audience-shaped, extend one of these
 | history miner (Muk's words → LEARNED.md) | `wonhee history mine / distill` | ran once (12-06); weekly timer not installed | install `deploy/systemd/wonhee-taste.timer` |
 | postgame reader (insights screenshots → PGA) | `wonhee postgame ingest`, `postgame_read` | alive, last 2026-12-06; 12+ PGAs overdue | AUDIENCE.md §1 roll-up; prediction scoring |
 | grab + metric snapshots | `wonhee grab --mine`, `metric_snapshot` | alive, scraper numbers can be stale | 3 h / day 1 / day 7 checkpoints (eujin poller) |
+| Gemini viewer persona | `data/projects/2026-12-03-dayinlife/work/viewer.py` (gitignored one-off) | used on dayinlife v7/v8: wrong persona (Canada/US), flat 6/10, swipe time shown to Muk as fact | the §4 panel: personas from AUDIENCE.md, fixed fields, labelled prediction |
 | word_pops (keyword photo pops) | `nodes/wordpops` | built 12-14, never ran | talking-head pressure+cure format (AUDIENCE.md §2) |
 
 Missing (no home yet): a cross-post audience roll-up, a prediction ledger with calibration, comment-text mining, a
