@@ -445,6 +445,28 @@ def _cmd_board(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_sponge(a, settings) -> int:
+    ok, text = service.sponge(settings, a.action, a.sources, ids=a.id, tag=a.tag, deep=a.deep, note=a.note,
+                              max_usd=a.max_usd, engine=a.engine, notes=a.notes, words=not a.no_words,
+                              limit=a.limit, redo=a.redo, progress=_progress)
+    print(text)
+    return 0 if ok else 1
+
+
+def _cmd_illustrate(a, settings) -> int:
+    ok, text = service.illustrate(settings, a.action, a.target, out=a.out, context=a.context, handle=a.handle,
+                                  preview=a.preview, music=a.music, progress=_progress)
+    print(text)
+    return 0 if ok else 1
+
+
+def _cmd_collect(a, settings) -> int:
+    ok, text = service.collect(settings, a.queries, out=a.out, n=a.n, kind=a.kind, shot=a.shot, rank=not a.no_rank,
+                               dark=a.dark)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_publish(a, settings) -> int:
     if not a.yes:
         print(f"This uploads to muksite's public image storage as projects/{a.slug}/{a.name}. Add --yes to go ahead.")
@@ -651,6 +673,42 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--post", action="store_true", help="also write a 4:5 feed version of each card (-post.png)")
     s.add_argument("--out", metavar="DIR", help="default: out/ beside the spec")
     s.set_defaults(fn=_cmd_wrapped)
+    s = sub.add_parser("sponge", help="soak up inspo (reel links, screenshots, Drive folders): 1 fps sheets, a cheap "
+                       "card per item (idea, aesthetic, edit, remake, audience, gaps), a capability backlog")
+    s.add_argument("action", choices=["add", "run", "show", "rollup", "check"])
+    s.add_argument("sources", nargs="*", help="add: files, folders or reel URLs; check: SOURCE OURS (transformed enough?)")
+    s.add_argument("--id", action="append", help="run/show: only these item ids (repeat)")
+    s.add_argument("--tag", default="")
+    s.add_argument("--deep", action="store_true", help="add: give these the full two-pass study (5+ fps)")
+    s.add_argument("--note", default="", help="add: what Muk said about it")
+    s.add_argument("--max-usd", type=float, default=1.0, help="run: spend cap for this run (max 5)")
+    s.add_argument("--engine", choices=["auto", "flash", "intern"], default="auto",
+                   help="run: intern = free, text-only from prior notes; auto picks intern where notes exist")
+    s.add_argument("--notes", action="append", help="run: folders with hand-written index .md files to cite")
+    s.add_argument("--no-words", action="store_true", help="run: skip the transcript")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--redo", action="store_true", help="run: re-card done items; rollup: re-cluster gaps (intern)")
+    s.set_defaults(fn=_cmd_sponge)
+    s = sub.add_parser("illustrate", help="a talking clip -> a picture for every named thing (collected), one-word "
+                       "captions, varied layouts (card/stack/band/full/split/pip/credit)")
+    s.add_argument("action", choices=["draft", "fill", "render", "run"])
+    s.add_argument("target", help="the talking clip (draft/run) or its plan.json (fill/render/run)")
+    s.add_argument("--out", metavar="DIR", help="work folder; default <clip>-illustrate/ beside the clip")
+    s.add_argument("--context", default="", help="draft: what the video is for")
+    s.add_argument("--handle", default="", help="draft: end card handle, e.g. @muk")
+    s.add_argument("--music", help="draft: a music bed, ducked under the voice")
+    s.add_argument("--preview", action="store_true", help="render at half size, fast")
+    s.set_defaults(fn=_cmd_illustrate)
+    s = sub.add_parser("collect", help="collect pictures for an edit: free image search, ranked, with provenance; "
+                       "--shot URL screenshots a page")
+    s.add_argument("queries", nargs="*", help="one search per argument, e.g. 'NeXT cube logo'")
+    s.add_argument("-n", type=int, default=4, help="pictures to keep per query")
+    s.add_argument("--kind", choices=["photo", "logo", "screenshot"], default="photo")
+    s.add_argument("--shot", action="append", metavar="URL", help="screenshot this page (repeat)")
+    s.add_argument("--dark", action="store_true", help="--shot in dark mode")
+    s.add_argument("--no-rank", action="store_true", help="skip the SigLIP ranking (no GPU/CPU model load)")
+    s.add_argument("--out", metavar="DIR", help="default: data/collect/")
+    s.set_defaults(fn=_cmd_collect)
     s = sub.add_parser("board", help="board carousel slides: title in the middle, tilted cards with captions around it")
     s.add_argument("spec", nargs="?", metavar="DECK.json", help="a deck; see --example")
     s.add_argument("--example", metavar="elegant|chaos|y2k|techpunk", help="print a starter deck and exit")

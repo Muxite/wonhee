@@ -2517,3 +2517,153 @@ def _gpu_release(token: str | None) -> None:
     import subprocess
     if token:
         subprocess.run(["/home/muk/projects/gpu-lock", "release", f"--token={token}"], capture_output=True)
+
+
+def sponge(settings, action: str, sources: list[str] | None = None, *, ids: list[str] | None = None,
+           tag: str = "", deep: bool = False, note: str = "", max_usd: float = 1.0, engine: str = "auto",
+           notes: list[str] | None = None, words: bool = True, limit: int | None = None, redo: bool = False,
+           progress=None) -> tuple[bool, str]:
+    """The sponge (wonhee/sponge.py): add inspo (files, folders, reel URLs), run (1 fps sheets + a cheap card per
+    item: idea, aesthetic, edit, remake, audience, gaps), show (status table or one card), rollup (BACKLOG.md of
+    capability gaps + data/brief/sponge.md for ideate). Deep items go through the standard `study` first."""
+    from pathlib import Path
+
+    from wonhee import sponge as sp
+
+    home = Path(settings.home)
+    if action == "add":
+        if not sources:
+            return False, "give files, folders or reel URLs"
+        got = sp.add(home, sources, tag=tag, deep=deep, note=note)
+        return True, f"{len(got)} item(s) in {sp.root(home) / 'items'}\n" + "\n".join(
+            f"  {it['id']} {it['kind']} {it['status']}{' deep' if it.get('deep') else ''}" for it in got[:50])
+    if action == "run":
+        tr = None
+        if words:
+            from wonhee.analyze.speech import WhisperTranscriber
+            w = WhisperTranscriber(settings.whisper_model, settings.whisper_device, settings.whisper_compute_type)
+
+            def tr(path):
+                t = w.transcribe(path)
+                return [{"s": x.start_ms, "e": x.end_ms, "w": x.text} for s in t.segments for x in (s.words or [])]
+        rec = sp.run(home, ids=ids, max_usd=min(max_usd, 5.0), engine=engine, transcribe=tr, limit=limit,
+                     redo=redo, notes_dirs=[Path(n) for n in (notes or [])], log=progress or (lambda s: None))
+        roll = sp.rollup(home)
+        return not rec["failed"], (f"carded {rec['carded']}, failed {len(rec['failed'])}, left {rec['left']}, "
+                                   f"US${rec['usd']}\n" + "\n".join(rec["failed"][:20])
+                                   + f"\nbacklog: {roll['backlog']}\nbrief: {roll['brief']}")
+    if action == "rollup":
+        r = sp.rollup(home, cluster=redo)
+        return True, f"{r['cards']} cards, {r['gaps']} distinct gaps, US${r['usd']}\n{r['backlog']}\n{r['brief']}"
+    if action == "show":
+        if ids:
+            out = []
+            for i in ids:
+                f = sp.root(home) / "items" / i / "CARD.md"
+                out.append(f.read_text() if f.exists() else f"{i}: no card yet")
+            return True, "\n\n".join(out)
+        rows = sp.items(home)
+        by = {}
+        for it in rows:
+            by[it["status"]] = by.get(it["status"], 0) + 1
+        lines = [", ".join(f"{k} {v}" for k, v in by.items()) + f" ({len(rows)} items)"]
+        for it in sorted(rows, key=lambda r: -(r.get("worth") or -1))[:60]:
+            lines.append(f"  {it['id']:<40} {it['kind']:<6} {it['status']:<8} w{it.get('worth', '-')} "
+                         f"{(it.get('title') or '')[:60]}")
+        return True, "\n".join(lines)
+    if action == "check":
+        if not sources or len(sources) != 2:
+            return False, "check needs two videos: SOURCE OURS"
+        r = sp.transform_check(Path(sources[0]), Path(sources[1]))
+        v = "PASS" if r["transformed"] else "FAIL: too close to the source (Instagram cuts reach for reposts)"
+        return r["transformed"], f"{v}\nvisual reuse {r['visual_reuse']} (limit {r['limits']['visual']}), " \
+                                 f"frames ours {r['our_frames']} / source {r['source_frames']}"
+    return False, f"unknown action {action!r}: add, run, show, rollup, check"
+
+
+def collect(settings, queries: list[str], *, out: str | None = None, n: int = 4, kind: str = "photo",
+            shot: list[str] | None = None, rank: bool = True, dark: bool = False) -> tuple[bool, str]:
+    """Collect pictures for an edit (wonhee/sources/collect.py): free image search (SearXNG) -> download -> drop
+    small/broken/duplicates -> SigLIP rank, with provenance.json per query. `shot` takes web addresses and saves a
+    screenshot of each page (the 'here is the actual site' insert)."""
+    import re
+    from pathlib import Path
+
+    from wonhee.sources import collect as co
+
+    dest = Path(out) if out else Path(settings.home) / "collect"
+    lines, ok = [], True
+    for q in queries:
+        try:
+            r = co.collect(q, dest, n=n, kind=kind, do_rank=rank)
+            lines.append(f"{q}: {r['kept']}/{r['searched']} kept in {r['folder']} ({r['seconds']} s)")
+            lines += [f"  {p['score']}  {p['path']}  ({p['engine']}, {p['width']}x{p['height']})"
+                      for p in r["pictures"]]
+            ok = ok and r["kept"] > 0
+        except co.CollectError as e:
+            ok = False
+            lines.append(f"{q}: {e}")
+    for u in shot or []:
+        p = dest / "shots" / (re.sub(r"[^a-z0-9]+", "-", u.lower().split("//")[-1]).strip("-")[:60] + ".png")
+        try:
+            co.screenshot(u, p, dark=dark)
+            lines.append(f"{u}: {p}")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            lines.append(f"{u}: {type(e).__name__}: {str(e)[:200]}")
+    return ok, "\n".join(lines)
+
+
+def illustrate(settings, action: str, target: str, *, out: str | None = None, context: str = "", handle: str = "",
+               preview: bool = False, music: str | None = None, progress=None) -> tuple[bool, str]:
+    """Illustrate a talking clip (wonhee/edit/illustrate.py, learned from the reel Muk picked on 2026-12-15): a
+    picture for every named thing, one-word serif captions, card/stack/band/full/split/pip/credit layouts with a
+    variety rule. action: draft (video -> words.json + plan.json; the free intern picks cues), fill (collect
+    pictures for cues without one), render (plan.json -> mp4 + sheet + report), run (all three)."""
+    import json
+    from pathlib import Path
+
+    from wonhee import illustrate_plan as ip
+    from wonhee.edit import illustrate as il
+
+    t = Path(target).expanduser().resolve()
+    work = Path(out).resolve() if out else (t.parent / f"{t.stem}-illustrate" if t.suffix != ".json" else t.parent)
+    work.mkdir(parents=True, exist_ok=True)
+    plan_p = t if t.suffix == ".json" else work / "plan.json"
+    lines: list[str] = []
+    if action in ("draft", "run") and t.suffix != ".json":
+        wp = work / "words.json"
+        if not wp.exists():
+            from wonhee.analyze.speech import WhisperTranscriber
+            tr = WhisperTranscriber(settings.whisper_model, settings.whisper_device, settings.whisper_compute_type)
+            tx = tr.transcribe(t.resolve())
+            wp.write_text(json.dumps([{"s": x.start_ms, "e": x.end_ms, "w": x.text}
+                                      for s in tx.segments for x in (s.words or [])]))
+        words = json.loads(wp.read_text())
+        plan = ip.draft(t.resolve(), words, context=context, handle=handle)
+        plan.words = str(wp.resolve())
+        if music:
+            plan.music = str(Path(music).resolve())
+        plan_p.write_text(plan.model_dump_json(indent=1, exclude_none=True))
+        lines.append(f"plan: {plan_p} ({len(plan.cues)} cues: "
+                     + ", ".join(f"{c.word}->{c.layout}" for c in plan.cues) + ")")
+        if action == "draft":
+            return True, "\n".join(lines)
+    if not plan_p.exists():
+        return False, f"no plan at {plan_p}: run draft first (on the video)"
+    plan = il.Plan(**json.loads(plan_p.read_text())).resolve(plan_p.parent)
+    if action in ("fill", "run"):
+        notes = ip.fill(plan, plan_p.parent / "collect", progress=progress)
+        plan_p.write_text(plan.model_dump_json(indent=1, exclude_none=True))
+        lines += [f"filled: {sum(1 for c in plan.cues if c.image)}/{len(plan.cues)} cues have a picture"] + notes
+        if action == "fill":
+            return not notes, "\n".join(lines)
+    if action in ("render", "run"):
+        mp4 = plan_p.parent / ("illustrated-preview.mp4" if preview else "illustrated.mp4")
+        rep = il.render(plan, mp4, preview=preview, progress=progress)
+        sh = il.sheet(mp4, plan_p.parent / "sheet.jpg")
+        (plan_p.parent / "report.json").write_text(json.dumps(rep, indent=1))
+        lines += [f"video: {mp4}", f"sheet: {sh}", f"cues {rep['cues']}, layouts {rep['layouts']}, speaker hidden "
+                  f"{rep['speaker_hidden_share']:.0%}, missing words {rep['missing']}, no picture {rep['no_image']}"]
+        return not rep["missing"] and not rep["no_image"], "\n".join(lines)
+    return False, f"unknown action {action!r}: draft, fill, render, run"

@@ -395,6 +395,44 @@ def board(spec: str | None = None, example: str | None = None, out: str | None =
 
 @mcp.tool()
 @_guard
+def sponge(action: str, sources: list[str] | None = None, ids: list[str] | None = None, tag: str = "",
+           deep: bool = False, note: str = "", max_usd: float = 1.0, engine: str = "auto",
+           notes: list[str] | None = None, words: bool = True, limit: int | None = None, redo: bool = False) -> str:
+    """The sponge: distill inspo into Wonhee recipes. action: add (sources = files, folders, reel URLs; deep = full
+    two-pass study; note = what Muk said), run (1 fps sheets + a card per item: idea, aesthetic, edit, remake steps,
+    audience block, capability gaps; max_usd caps the run, engine auto|flash|intern), show (ids for full cards),
+    rollup (data/sponge/BACKLOG.md + data/brief/sponge.md for ideate)."""
+    ok, text = service.sponge(get_settings(), action, sources, ids=ids, tag=tag, deep=deep, note=note,
+                              max_usd=max_usd, engine=engine, notes=notes, words=words, limit=limit, redo=redo)
+    return text if ok else "PROBLEMS\n" + text
+
+
+@mcp.tool()
+@_guard
+def illustrate(action: str, target: str, out: str | None = None, context: str = "", handle: str = "",
+               preview: bool = False, music: str | None = None) -> str:
+    """Illustrate a talking clip: a picture for every named thing, one-word captions, varied layouts. action: draft
+    (target = the clip; writes words.json + plan.json, the free intern picks cues), fill (target = plan.json; collect
+    pictures), render (plan.json -> illustrated.mp4 + sheet.jpg + report.json), run (all). Edit plan.json between
+    steps: cues have word, layout (card|stack|band|full|split|pip|credit), query, image, motion, flash, label."""
+    ok, text = service.illustrate(get_settings(), action, target, out=out, context=context, handle=handle,
+                                  preview=preview, music=music)
+    return text if ok else "PROBLEMS\n" + text
+
+
+@mcp.tool()
+@_guard
+def collect(queries: list[str] | None = None, n: int = 4, kind: str = "photo", shot: list[str] | None = None,
+            out: str | None = None, rank: bool = True, dark: bool = False) -> str:
+    """Collect pictures for an edit: one free image search per query (kind photo|logo|screenshot), keeps n good,
+    de-duplicated pictures ranked by SigLIP match, with provenance.json; shot = page URLs to screenshot."""
+    ok, text = service.collect(get_settings(), queries or [], out=out, n=n, kind=kind, shot=shot, rank=rank,
+                               dark=dark)
+    return text if ok else "PROBLEMS\n" + text
+
+
+@mcp.tool()
+@_guard
 def picmerge(series: str = "smiley", levels: int = 11, n: int = 4, seed: int = 0, max_steps: int = 5000,
              tries: int = 20, seconds: float = 7.0, ramp: bool = False, out: str | None = None) -> str:
     """Picmerge: a bot plays 2048 with pictures (series "smiley" or a folder of ordered images) to the top level and the
