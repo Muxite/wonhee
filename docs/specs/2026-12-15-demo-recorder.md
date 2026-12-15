@@ -32,17 +32,21 @@ but when using a real local site", with framedrops and slowdowns hidden.
 See the `record.py` docstring. Camera options go under `camera:` in the script or `--camera` JSON on
 `compose`; `reveal: false` and `end_wide: 0` turn the two automatic focuses off.
 
-## Measured (2026-12-15, jifan, fixture site `tests/fixtures/demo_site/`)
+## Measured (2026-12-15, jifan, fixture site `tests/fixtures/demo_site/`, `demo.yaml`)
 
-| | wonhee demo | Real-time screencast (CDP, same flow) |
+| | wonhee demo | Real-time CDP screencast of the same flow |
 |---|---|---|
-| frames the browser delivered for 10.5 s | 631 of 631 | 164 of 630 |
-| stutter share (`demo check`) | 0.038 (ok) | 0.223 (stutter) |
-| 1.5 s slow search API | hidden (0 s on screen, 1.5 s real wait between frames) | shown as 1.5 s of "Searching…" |
-| render time for 10.5 s at 60 fps, 2x capture | ~85 s record + ~60 s compose | real time |
+| frames delivered for ~10 s at 60 fps | every frame (590 of 590) | 164 of 630 slots (the rest repeat the last frame) |
+| 1.5 s slow search API | not on screen (waited out between frames; `take.stalls`) | 1.5 s of "Searching…" |
+| `demo check` | ok: 0 freezes, 0 jumps | no cursor in a screencast, so its glides cannot be compared |
+| cost | ~80-115 s to record + ~60 s to compose 10 s at 2x capture | real time |
+
+`demo check` itself is tested on synthetic pans with a planted freeze, a planted jump and a 1-in-3 frame cadence
+(`tests/test_demo.py`); eased starts and stops are not counted as holds.
 
 ## Who built what
 
 The four motion modules were given to the local intern (Qwen on Strata via Hermes) as work packages with
 held-out tests; see automax `services/intern/results/2026-12-15-packages.md` for times, transcripts and outcomes,
-and the module docstrings for which version shipped.
+and the module docstrings for which version shipped. All four shipped modules are the interns' (ease accepted in
+round 3, camera and keystrokes in round 1, cursor in round 1 plus one amendment round for M12).
