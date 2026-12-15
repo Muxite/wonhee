@@ -1,0 +1,122 @@
+"""fruitface engine: smoothing matches the reference filter, object tracking recovers a known motion, masks and
+placements land where the params say. No MediaPipe needed (face tracks are synthetic)."""
+import random
+
+import cv2
+import numpy as np
+import pytest
+
+from wonhee.edit import fruitface as ff
+from tests import oneeuro_ref
+
+
+def test_one_euro_matches_reference():
+    random.seed(0)
+    xs = [random.gauss(0, 1) + i * 0.05 for i in range(200)]
+    ref = oneeuro_ref.smooth_series(xs, 30, min_cutoff=0.7, beta=0.3)
+    got = ff.one_euro(np.array(xs), 30, min_cutoff=0.7, beta=0.3)
+    assert np.allclose(got, ref, atol=1e-9)
+
+
+def test_one_euro_gap_matches_reference():
+    xs = [0.0, 1.0, None, None, 3.0, 2.5, 2.0]
+    ref = oneeuro_ref.smooth_series(xs, 10, beta=0.1)
+    valid = np.array([x is not None for x in xs])
+    got = ff.one_euro(np.array([x or 0.0 for x in xs]), 10, beta=0.1, valid=valid)
+    assert np.allclose(got[valid], [r for r in ref if r is not None], atol=1e-9)
+
+
+def test_zero_phase_has_no_lag():
+    t = np.arange(120) / 30
+    x = np.sin(2 * np.pi * 0.5 * t)
+    fwd = ff.one_euro(x, 30, min_cutoff=0.5)
+    zp = ff.zero_phase(x, 30, min_cutoff=0.5)
+    lag = lambda y: np.argmax(np.correlate(y - y.mean(), x - x.mean(), "full")) - (len(x) - 1)
+    assert lag(fwd) > 0 and abs(lag(zp)) <= 1
+
+
+def _textured(h=360, w=240, seed=1):
+    rng = np.random.default_rng(seed)
+    im = (rng.random((h // 6, w // 6, 3)) * 255).astype(np.uint8)
+    return cv2.resize(im, (w, h), interpolation=cv2.INTER_CUBIC)
+
+
+def test_object_track_recovers_shift():
+    base = _textured()
+    objs = []
+    for t in range(20):
+        M = np.float32([[1, 0, t * 1.5], [0, 1, t * 0.5]])
+        objs.append(cv2.warpAffine(base, M, (240, 360), borderMode=cv2.BORDER_REFLECT))
+    box = (60, 80, 180, 280)
+    mask = np.zeros((360, 240), np.float32)
+    mask[80:280, 60:180] = 1
+    ot = ff.object_track(objs, 0, box, 30, mask_ref=mask, work=1.0)
+    c = cv2.perspectiveTransform(np.float32([[[120, 180]]]), ot.H[19])[0, 0]
+    assert np.allclose(c, [120 + 28.5, 180 + 9.5], atol=1.5)
+    assert ot.method.count("hold") == 0
+    assert ot.jump.max() < 3
+
+
+def test_placements_put_eyes_on_anchors():
+    canon = np.zeros((478, 2))
+    for idx, cx in ((ff.EYE_R, 100.0), (ff.EYE_L, 200.0)):
+        canon[idx] = [cx, 150.0]
+    canon[ff.LIPS] = [150.0, 260.0]
+    p = ff.Params(eye_y=0.40, eye_gap=0.40, mouth_y=0.66, dx=0.0, dy=0.0)
+    box = (0, 0, 500, 500)
+    P = ff.placements(canon, box, p)
+    er = P["eye_r"] @ [100, 150, 1]
+    el = P["eye_l"] @ [200, 150, 1]
+    mo = P["mouth"] @ [150, 260, 1]
+    assert np.allclose(er[:2], [250 - 100, 200], atol=1e-6)
+    assert np.allclose(el[:2], [250 + 100, 200], atol=1e-6)
+    assert np.allclose(mo[:2], [250, 330], atol=1e-6)
+
+
+def test_ellipse_mask_is_soft_and_inside():
+    m = ff._ellipse_mask((200, 200), np.eye(3), (100, 100), (40, 20), 0.25)
+    assert m[100, 100] > 0.95
+    assert m[100, 150] < 0.05 and m[140, 100] < 0.05
+    assert 0.05 < m[100, 135] < 0.95  # a soft edge, not a cut
+
+
+def test_face_to_canonical_removes_head_drift():
+    rng = np.random.default_rng(0)
+    base = rng.random((478, 2)) * 400
+    T = 10
+    pts = np.array([base + [t * 3.0, -t * 2.0] for t in range(T)])
+    ft = ff.FaceTrack(pts, np.ones(T, bool), np.zeros(T), np.zeros(T), 30.0, (400, 400))
+    S, err, canon = ff.face_to_canonical(ft)
+    for t in (0, 5, 9):
+        q = cv2.transform(pts[t, ff.RIGID][None].astype(np.float32), S[t, :2])[0]
+        assert np.abs(q - canon[ff.RIGID]).max() < 2.5
+
+
+@pytest.mark.parametrize("ok", [False])
+def test_face_to_canonical_needs_a_face(ok):
+    ft = ff.FaceTrack(np.full((3, 478, 2), np.nan), np.zeros(3, bool), np.zeros(3), np.zeros(3), 30.0, (10, 10))
+    with pytest.raises(ValueError):
+        ff.face_to_canonical(ft)
+
+
+def test_sequence_pingpong():
+    assert ff._sequence(5, 3, False) == [0, 1, 2]
+    assert ff._sequence(3, 5, False) is None
+    assert ff._sequence(3, 7, True) == [0, 1, 2, 1, 0, 1, 2]
+
+
+def test_jpeg_frames_view():
+    fr = ff.JpegFrames(iter([np.full((8, 8, 3), v, np.uint8) for v in (10, 200)]))
+    v = fr.view([1, 0, 1])
+    assert len(v) == 3 and abs(int(v[0][0, 0, 0]) - 200) <= 2 and abs(int(v[1][0, 0, 0]) - 10) <= 2
+
+
+def test_wrap_maps_squeeze_toward_edges():
+    p = ff.Params(wrap="cylinder", wrap_r=0.5)
+    mx, my = ff._wrap_maps((0, 0, 200, 100), p, (100, 200))
+    assert abs(mx[50, 100] - 100) < 1e-3 and np.allclose(my[:, 0], np.arange(100))
+    # near the edge one screen pixel spans more of the flat surface than at the centre
+    assert (mx[50, 195] - mx[50, 194]) > 2 * (mx[50, 101] - mx[50, 100])
+    assert ff._wrap_maps((0, 0, 200, 100), ff.Params(wrap="flat"), (100, 200)) is None
+    with pytest.raises(ValueError):
+        ff._wrap_maps((0, 0, 200, 100), ff.Params(wrap="cone"), (100, 200))
