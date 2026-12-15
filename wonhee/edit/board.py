@@ -1373,10 +1373,12 @@ def _title_fx(tl: Image.Image, th: Theme, px: int, c: Ctx) -> Image.Image:
         a = np.asarray(out).copy()
         rows = np.where(np.asarray(alpha).max(1) > 0)[0]
         if len(rows):
-            for _ in range(7):  # slice displacement
+            # slice displacement, kept thin and short: the first renders (AUT-291 v1) shifted slices by up to px/5,
+            # which made two-line titles unreadable on a phone
+            for _ in range(4):
                 y0 = int(rng.integers(rows.min(), rows.max()))
-                hgt = int(rng.integers(max(2, px // 30), max(3, px // 9)))
-                shift = int(rng.integers(-px // 5, px // 5))
+                hgt = int(rng.integers(max(2, px // 40), max(3, px // 16)))
+                shift = int(rng.choice([-1, 1]) * rng.integers(max(2, px // 40), max(3, px // 14)))
                 a[y0:y0 + hgt] = np.roll(a[y0:y0 + hgt], shift, axis=1)
         return Image.fromarray(a)
     return tl
