@@ -100,3 +100,16 @@ def test_matplotlib_declared_dependency():
     deps = tomllib.loads(Path(__file__).parents[1].joinpath("pyproject.toml").read_text())["project"]["dependencies"]
     assert any(d.lower().startswith("matplotlib") for d in deps)
     assert Path(bd._mono_path(False)).exists() and Path(bd._mono_path(True)).exists()
+
+
+def test_prompt_caret_follows_last_wrapped_line():
+    """The caret sits after the last glyph of the last line, not at the widest line's edge."""
+    deck = _deck(style="elegant")
+    c = bd.Ctx(deck.resolved_theme(), 1080, 1)
+    t = bd.Tile(kind="prompt", text="ok so i cant reverse a linked list")
+    im = np.asarray(bd._prompt(t, c, 340).convert("L")).astype(int)
+    h = im.shape[0]
+    rows = np.where((im[: int(h * 0.6), 20:] > 200).any(1))[0]  # text rows (skip the left pad)
+    last = rows[rows >= rows.max() - (rows.max() - rows.min()) // 3]  # the last line's band
+    cols = np.where((im[last.min(): last.max() + 1] > 200).any(0))[0]
+    assert cols.max() < 340 * 0.5  # "list" is short; a caret at the widest line's edge would sit near 300

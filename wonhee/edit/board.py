@@ -714,7 +714,9 @@ def _prompt(t: Tile, c: Ctx, w: int) -> Image.Image:
         y += chip_h + pad // 2
     ink = c.col["ink"] if light else (236, 236, 236)
     box = draw_rich(d, lines, f, pad, y, {**c.col, "ink": ink}, pitch=1.25, align="left", left=pad)
-    # caret after the last glyph
+    # caret after the last glyph of the LAST line (box[2] is the widest line, wrong for wrapped text)
+    last_end = pad + (f.getlength("".join(wd for wd, _ in lines[-1])) if lines else 0)
+    box = (box[0], box[1], last_end, box[3])
     d.rectangle((box[2] + px * 0.12, box[3] - px * 1.15, box[2] + px * 0.2, box[3] - px * 0.05), fill=ink)
     by = h - pad - btn
     edge = tuple(min(255, v + 30) for v in body) if not light else rgb(th.card_line)
