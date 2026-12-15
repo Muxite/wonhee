@@ -46,9 +46,10 @@ The prompt lists the 203 art effect names, so a look the art library already mak
 ## The backlog
 
 `data/sponge/BACKLOG.md` (not in git) counts devices, mechanisms and signals across all cards, lists every gap, the
-remake candidates (worth 3), and the capability themes. On 2026-12-15, after the first 80 cards, the top themes were
-text overlay layouts (16 cards), grain and print textures (12), object masks (12), procedural scenes (10), glow and
-halation (9), sky masks (9), panorama reframes (8) and poster templates (8). Check a theme against `wonhee node
+remake candidates (worth 3), and the capability themes. On 2026-12-15, after 181 cards (US$1.45 in all, about half the cards free on the intern), the top themes were
+text overlay presets (51 cards), video composite layouts (18; tracks, boxes and layers in `illustrate` cover much of
+it now), glow and bloom (18), sky and weather masks (15), subject masks (14), motion effects (14), procedural
+textures (13) and lighting grades (11). The inspo leans on awe (82 cards) and earns saves (124). Check a theme against `wonhee node
 usage`, TOOLS.md and the art catalog before building it: some are already half there.
 
 ## Transformed enough
