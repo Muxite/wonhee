@@ -474,6 +474,9 @@ def board_fx(im: Image.Image, name: str, seed: int) -> Image.Image:
         r, g, b = im.split()
         k = max(2, im.width // 120)
         return Image.merge("RGB", (ImageChops.offset(r, k, 0), g, ImageChops.offset(b, -k, 0)))
+    if name == "pixelate":  # chunky mosaic: hides burned-in text (a teaser that must not spoil)
+        k = max(6, im.width // 14)
+        return im.resize((max(2, im.width // k), max(2, im.height // k)), Image.BOX).resize(im.size, Image.NEAREST)
     if name == "dither":
         return im.convert("L").convert("1").convert("RGB")
     if name == "halftone":
@@ -489,7 +492,7 @@ def board_fx(im: Image.Image, name: str, seed: int) -> Image.Image:
                     cx, cy = i * cell + cell / 2, j * cell + cell / 2
                     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=0)
         return out.convert("RGB")
-    raise ValueError(f"unknown board fx '{name}' (jpeg, rgb, dither, halftone)")
+    raise ValueError(f"unknown board fx '{name}' (jpeg, rgb, pixelate, dither, halftone)")
 
 
 def rounded_mask(size: tuple[int, int], r: float) -> Image.Image:

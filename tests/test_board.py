@@ -139,3 +139,11 @@ def test_caption_on_next_rows_tile_fails(tmp_path):
              {"kind": "image", "src": "shader:fbm", "aspect": 1.0, "rotate": 0, "at": [0.3, 0.38], "w": 0.3}]
     rep = bd.render_deck(_deck(slides=[{"title": "", "tiles": tiles}]), tmp_path)
     assert "CAPTION_ON_TILE" in [i[1] for i in rep["slides"][0]["issues"]] and rep["fails"] >= 1
+
+
+def test_pixelate_fx_is_blocky():
+    rng = np.random.default_rng(0)
+    im = Image.fromarray(rng.integers(0, 255, (140, 140, 3), dtype=np.uint8))
+    out = bd.board_fx(im, "pixelate", 0)
+    assert out.size == im.size
+    assert len(np.unique(np.asarray(out).reshape(-1, 3), axis=0)) <= 196  # a 14x14 mosaic
