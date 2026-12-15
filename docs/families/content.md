@@ -23,7 +23,7 @@ golden in [GOLDEN.md](../taste/GOLDEN.md). For an idea, a brief or a "why did it
 | Who Muk is on camera, niches, voice | `data/brief/*.md` | read before ideas or captions |
 | Footage, stills, renders | `data/projects/<date>-<slug>/`, `data/media/` | point at clips by path; never copy a clip twice |
 | Reel styles | `uv run wonhee reel styles` (legend, explainer, scrapbook, series, list, lecture) | start from a style before writing a new renderer |
-| Looks, cards, layouts | `wonhee/art/`, `wonhee/edit/`, `wonhee wrapped`, `wonhee slop`, `wonhee picmerge`, `wonhee recolor` (palette regrade + palette-pull reel, the "Huedini" format: [recolor.md](../production/recolor.md)) | a look used twice becomes a `--set look=<preset>` or a node |
+| Looks, cards, layouts | `wonhee/art/`, `wonhee/edit/`, `wonhee wrapped`, `wonhee board` (board/collage carousels in four looks: [playbook](../playbooks/board.md)), `wonhee slop`, `wonhee picmerge`, `wonhee recolor` (palette regrade + palette-pull reel, the "Huedini" format: [recolor.md](../production/recolor.md)) | a look used twice becomes a `--set look=<preset>` or a node |
 | Nodes and chains | `uv run wonhee node list`, `docs/TOOLS.md` | prefer a node over a one-off script |
 | Drive | `scripts/drive_safe.py` | footage read-only; the maker never pushes drafts, the lead pushes the version that passed review |
 | Trend / beat-cut reels | `uv run wonhee cut beats spec.json` ([footage.md › Beat cuts](../production/footage.md#beat-cuts-trend-reels)) | one continuous music bed, dips, inserts, per-shot fx, an `events.jpg` for review |

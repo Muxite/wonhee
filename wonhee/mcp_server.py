@@ -384,6 +384,17 @@ def wrapped(spec: str | None = None, example: str | None = None, video: bool = F
 
 @mcp.tool()
 @_guard
+def board(spec: str | None = None, example: str | None = None, out: str | None = None, style: str | None = None) -> str:
+    """Board carousel slides (title in the middle, tilted cards with captions; looks: elegant, chaos, y2k, techpunk).
+    spec: path to a JSON deck; example: a look's name returns a starter deck. style: re-render the deck in another look.
+    Writes one PNG per slide, sheet.png and check.json (the measured review) into out (default: out/ beside the deck)
+    and returns the paths plus each slide's check. Read docs/playbooks/board.md before writing a deck."""
+    ok, text = service.board(get_settings(), spec, example=example, out=out, style=style)
+    return text if ok else "CHECK FAILED (fix the deck and re-render)\n" + text
+
+
+@mcp.tool()
+@_guard
 def picmerge(series: str = "smiley", levels: int = 11, n: int = 4, seed: int = 0, max_steps: int = 5000,
              tries: int = 20, seconds: float = 7.0, ramp: bool = False, out: str | None = None) -> str:
     """Picmerge: a bot plays 2048 with pictures (series "smiley" or a folder of ordered images) to the top level and the

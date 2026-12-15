@@ -1749,6 +1749,49 @@ def wrapped(settings, spec: str | None = None, *, example: str | None = None, vi
     return True, "\n".join(lines)
 
 
+
+def board(settings, spec: str | None = None, *, example: str | None = None, out: str | None = None,
+          style: str | None = None) -> tuple[bool, str]:
+    """Board carousel slides from a JSON deck (docs/specs/2026-12-15-board-carousel.md). Writes <stem>-<n>.png per
+    slide, sheet.png and check.json into `out` (default: out/ beside the deck). `example` (elegant, chaos, y2k,
+    techpunk) returns a starter deck. `style` overrides the deck's style (re-render one deck in another look).
+    Fails (False) when the measured check finds a failing slide; the PNGs are still written."""
+    import json
+
+    from pydantic import ValidationError
+
+    from wonhee.edit import board as bd
+
+    if example:
+        ex = Path(bd.__file__).with_name("board_examples") / f"{example}.json"
+        if not ex.exists():
+            known = sorted(p.stem for p in ex.parent.glob("*.json"))
+            return False, f"no example '{example}'; known: {', '.join(known)}"
+        return True, ex.read_text(encoding="utf-8")
+    if not spec:
+        return False, "give a deck file (or --example elegant|chaos|y2k|techpunk for a starter)"
+    src = Path(spec)
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    if style:
+        raw["style"] = style
+    try:
+        deck = bd.Deck(**raw)
+    except ValidationError as e:
+        return False, f"bad deck: {e}"
+    deck.resolve(src.parent)
+    missing = [p for p in deck.image_paths() if not Path(p).exists()]
+    if missing:
+        return False, f"image not found: {', '.join(missing)}"
+    dst = Path(out) if out else src.parent / "out"
+    report = bd.render_deck(deck, dst, src.stem if not style else f"{src.stem}-{style}")
+    (dst / "check.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    lines = [s["png"] for s in report["slides"]] + [report["sheet"], str(dst / "check.json")]
+    for i, s in enumerate(report["slides"], 1):
+        cov = "-" if s["coverage"] is None else f"{s['coverage']:.0%}"
+        lines.append(f"slide {i}: ink {cov}, {s['fails']} fail(s)" + "".join(f"\n  {lv} {code}: {msg}"
+                                                                          for lv, code, msg in s["issues"]))
+    return report["fails"] == 0, "\n".join(lines)
+
 def history(conn, settings, action: str, grep: str | None = None, limit: int = 40, max_usd: float = 1.0,
             dry_run: bool = False, paperclip: bool = True) -> str:
     """Muk's past words to Wonhee: `show` (pull up raw turns, regex filter), `mine` (cheap digests of new turns),

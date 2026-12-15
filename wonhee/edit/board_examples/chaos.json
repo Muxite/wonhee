@@ -1,0 +1,126 @@
+{
+ "style": "chaos",
+ "handle": "@frictionlessmuk",
+ "slides": [
+  {
+   "title": "Board\n*maxing*",
+   "kicker": "how to make it look like a mess on purpose",
+   "title_w": 0.42,
+   "tiles": [
+    {
+     "kind": "image",
+     "at": [
+      0.25,
+      0.15
+     ],
+     "w": 0.32,
+     "aspect": 0.8,
+     "src": "art:print-riso-dots?palette=red-on-cream",
+     "caption": "Tape the cards down",
+     "rotate": -7
+    },
+    {
+     "kind": "image",
+     "at": [
+      0.76,
+      0.13
+     ],
+     "w": 0.27,
+     "aspect": 1.0,
+     "src": "art:print-newsprint?palette=ink-on-paper",
+     "frame": "polaroid",
+     "label": "proof 03",
+     "caption": "Polaroids for proof",
+     "rotate": 6
+    },
+    {
+     "kind": "chart",
+     "at": [
+      0.2,
+      0.83
+     ],
+     "w": 0.34,
+     "chart": {
+      "type": "bar",
+      "title": "chaos per slide",
+      "y": [
+       3,
+       5,
+       8,
+       13,
+       21
+      ],
+      "color": "#ff3b1f"
+     },
+     "caption": "Charts in *one* red",
+     "rotate": 4
+    },
+    {
+     "kind": "code",
+     "at": [
+      0.77,
+      0.82
+     ],
+     "w": 0.34,
+     "frame": "sticker",
+     "lines": [
+      "$ wonhee board deck.json",
+      "slide 1: ink 18%, 0 fail(s)"
+     ],
+     "caption": "Checked, every slide",
+     "rotate": -5
+    }
+   ],
+   "decor": [
+    {
+     "kind": "scribble",
+     "at": [
+      0.5,
+      0.5
+     ],
+     "w": 0.56,
+     "h": 0.2,
+     "z": 1,
+     "colour": "#1f4dff"
+    },
+    {
+     "kind": "arrow",
+     "at": [
+      0.3,
+      0.4
+     ],
+     "to": [
+      0.36,
+      0.47
+     ],
+     "colour": "#1f4dff"
+    },
+    {
+     "kind": "stamp",
+     "at": [
+      0.8,
+      0.7
+     ],
+     "w": 0.26,
+     "h": 0.07,
+     "rotate": -8,
+     "text": "APPROVED"
+    },
+    {
+     "kind": "tape",
+     "at": [
+      0.47,
+      0.82
+     ],
+     "w": 0.18,
+     "rotate": 30,
+     "z": 1
+    }
+   ],
+   "title_at": [
+    0.5,
+    0.53
+   ]
+  }
+ ]
+}

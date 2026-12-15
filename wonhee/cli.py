@@ -422,6 +422,12 @@ def _cmd_wrapped(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_board(a, settings) -> int:
+    ok, text = service.board(settings, a.spec, example=a.example, out=a.out, style=a.style)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_publish(a, settings) -> int:
     if not a.yes:
         print(f"This uploads to muksite's public image storage as projects/{a.slug}/{a.name}. Add --yes to go ahead.")
@@ -628,6 +634,12 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--post", action="store_true", help="also write a 4:5 feed version of each card (-post.png)")
     s.add_argument("--out", metavar="DIR", help="default: out/ beside the spec")
     s.set_defaults(fn=_cmd_wrapped)
+    s = sub.add_parser("board", help="board carousel slides: title in the middle, tilted cards with captions around it")
+    s.add_argument("spec", nargs="?", metavar="DECK.json", help="a deck; see --example")
+    s.add_argument("--example", metavar="elegant|chaos|y2k|techpunk", help="print a starter deck and exit")
+    s.add_argument("--style", choices=["elegant", "chaos", "y2k", "techpunk"], help="re-render the deck in this look")
+    s.add_argument("--out", metavar="DIR", help="default: out/ beside the deck")
+    s.set_defaults(fn=_cmd_board)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")

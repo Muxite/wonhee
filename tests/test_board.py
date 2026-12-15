@@ -1,0 +1,84 @@
+"""Board carousels (docs/specs/2026-12-15-board-carousel.md): every look renders, the measured check catches the
+layout faults it promises to, and the copy markup works."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from wonhee import service
+from wonhee.edit import board as bd
+
+EXAMPLES = Path(bd.__file__).with_name("board_examples")
+
+
+def _deck(**kw) -> bd.Deck:
+    return bd.Deck(**{"handle": "@x", "slides": [{"title": "Test\nslide"}], **kw})
+
+
+def test_rich_markup():
+    assert bd.parse_rich("a *b* c ~d~") == [("a ", "ink"), ("b", "accent"), (" c ", "ink"), ("d", "accent2")]
+
+
+@pytest.mark.parametrize("look", ["elegant", "chaos", "y2k", "techpunk"])
+def test_examples_render_clean(look, tmp_path):
+    deck = bd.Deck(**json.loads((EXAMPLES / f"{look}.json").read_text()))
+    rep = bd.render_deck(deck, tmp_path, look)
+    assert rep["fails"] == 0, rep["slides"][0]["issues"]
+    im = Image.open(rep["slides"][0]["png"])
+    assert im.size == (1080, 1440)
+    assert np.asarray(im).std() > 20  # not a blank slide
+    assert (tmp_path / "sheet.png").exists()
+
+
+def test_check_flags_caption_on_title(tmp_path):
+    d = _deck(slides=[{"title": "Big\ntitle", "tiles": [{"kind": "text", "text": "x", "at": [0.5, 0.42], "w": 0.2,
+                                                         "caption": "this caption sits on the title"}]}])
+    rep = bd.render_deck(d, tmp_path)
+    codes = [i[1] for i in rep["slides"][0]["issues"]]
+    assert "CAPTION_ON_TITLE" in codes and rep["fails"] >= 1
+
+
+def test_tile_near_edge_is_nudged_not_cut(tmp_path):
+    d = _deck(slides=[{"title": "T", "tiles": [{"kind": "chart", "at": [0.5, 0.97], "w": 0.3, "caption": "low card",
+                                                "chart": {"type": "bar", "y": [1, 2, 3]}}]}])
+    rep = bd.render_deck(d, tmp_path)
+    s = rep["slides"][0]
+    assert s["layout"]["nudged"][0]["dy"] < 0
+    assert not [i for i in s["issues"] if i[1] == "CAPTION_OUTSIDE"]
+
+
+def test_style_override_and_theme(tmp_path):
+    d = _deck(style="techpunk", theme={"accent": "#ff00ff", "bg_art": None})
+    th = d.resolved_theme()
+    assert th.accent == "#ff00ff" and th.frame == "hud" and th.bg_art is None
+
+
+def test_overlapping_captions_fail(tmp_path):
+    tiles = [{"kind": "image", "src": "shader:fbm", "aspect": 0.3, "rotate": 0, "at": [0.3, 0.3], "w": 0.12,
+              "caption": "first caption here"},
+             {"kind": "image", "src": "shader:fbm", "aspect": 0.3, "rotate": 0, "at": [0.44, 0.3], "w": 0.12,
+              "caption": "second caption here"}]
+    rep = bd.render_deck(_deck(slides=[{"title": "", "tiles": tiles}]), tmp_path)
+    assert "CAPTION_ON_CAPTION" in [i[1] for i in rep["slides"][0]["issues"]]
+
+
+def test_service_example_and_render(settings, tmp_path):
+    ok, text = service.board(settings, example="elegant")
+    assert ok and json.loads(text)["style"] == "elegant"
+    ok, text = service.board(settings, example="nope")
+    assert not ok and "known" in text
+    deck = tmp_path / "deck.json"
+    deck.write_text(json.dumps({"slides": [{"title": "Hi", "tiles": [
+        {"kind": "files", "items": ["a.mp4", "b.mp4"], "caption": "files"}]}]}))
+    ok, text = service.board(settings, str(deck), style="chaos")
+    assert ok, text
+    assert (tmp_path / "out" / "check.json").exists() and (tmp_path / "out" / "deck-chaos-1.png").exists()
+
+
+def test_missing_image_is_reported(settings, tmp_path):
+    deck = tmp_path / "deck.json"
+    deck.write_text(json.dumps({"slides": [{"tiles": [{"kind": "image", "src": "nope.jpg"}]}]}))
+    ok, text = service.board(settings, str(deck))
+    assert not ok and "nope.jpg" in text
