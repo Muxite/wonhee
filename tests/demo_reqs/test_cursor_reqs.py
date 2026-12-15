@@ -147,3 +147,16 @@ def test_M11_bounds():
             for i in range(301):
                 x, y = m.at(m.duration * i / 300)
                 assert -1e-9 <= x <= W + 1e-9 and -1e-9 <= y <= H + 1e-9
+
+
+def test_M12_arc_not_hook():
+    for s, e in CASES:
+        for seed in SEEDS:
+            for ov in (True, False):
+                d, _, along, dev = geom(plan_move(s, e, seed=seed, overshoot=ov))
+                if d < 200:
+                    continue
+                pre = [(a, abs(v)) for a, v in zip(along, dev) if a <= d]
+                a_max, v_max = max(pre, key=lambda p: p[1])
+                assert 0.3 * d <= a_max <= 0.7 * d, (s, e, seed, ov, a_max / d)
+                assert all(v <= 0.4 * v_max + 1e-9 for a, v in pre if a > 0.9 * d), (s, e, seed, ov)
