@@ -395,6 +395,18 @@ def board(spec: str | None = None, example: str | None = None, out: str | None =
 
 @mcp.tool()
 @_guard
+def corpus(action: str, format: str | None = None, niche: str | None = None) -> str:
+    """The niche corpus. action: status (agent-hours, queue depth, posts, spend), prior (format's median plays with
+    n, outlier ratio and fresh_evidence for a content card; give format), rank (rebuild medians, priors, cards and
+    the scatter page). Pulls and the work lanes run on timers, not from here."""
+    if action not in ("status", "prior", "rank", "page"):
+        return "action must be status, prior, rank or page"
+    ok, text = service.corpus(get_settings(), action, niche=niche, fmt=format)
+    return text
+
+
+@mcp.tool()
+@_guard
 def sponge(action: str, sources: list[str] | None = None, ids: list[str] | None = None, tag: str = "",
            deep: bool = False, note: str = "", max_usd: float = 1.0, engine: str = "auto",
            notes: list[str] | None = None, words: bool = True, limit: int | None = None, redo: bool = False) -> str:

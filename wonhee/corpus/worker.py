@@ -1,0 +1,97 @@
+"""The two lanes, each a long-lived loop, so the CPU (prep) and the intern (extract) work at the same time.
+
+Every claimed row's wall time is written back to `work.seconds`: that column is the agent-hours counter. When a
+lane's queue is empty it does filler (re-extract low-confidence anatomies from older schema versions) before it
+sleeps, so the intern never idles while there is something useful to redo. The extract lane stands aside during
+the intern's nightly exam and kaizen window so their numbers stay clean."""
+from __future__ import annotations
+
+import os
+import socket
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from wonhee.corpus import extract as ex
+from wonhee.corpus import prep as pp
+from wonhee.corpus import store
+from wonhee.corpus.schema import SCHEMA_V
+
+QUIET = os.environ.get("WONHEE_CORPUS_QUIET", "03:20-06:45")   # America/Toronto; intern exam 03:30, kaizen 05:15
+TZ = ZoneInfo("America/Toronto")
+
+
+def quiet_now(spec: str = QUIET, now: datetime | None = None) -> bool:
+    if not spec:
+        return False
+    a, b = spec.split("-")
+    t = (now or datetime.now(TZ)).strftime("%H:%M")
+    return a <= t < b if a < b else (t >= a or t < b)
+
+
+def filler(c, kind: str) -> int:
+    """Useful work when the queue is dry: prepped posts with no anatomy, then old-schema / low-confidence redo."""
+    if kind == "extract":
+        n = 0
+        for r in c.execute("SELECT p.code FROM prep p LEFT JOIN anatomy a ON a.code=p.code "
+                           "LEFT JOIN work w ON w.kind='extract' AND w.code=p.code "
+                           "WHERE a.code IS NULL AND (w.state IS NULL OR w.state='done') LIMIT 50").fetchall():
+            n += store.enqueue(c, "extract", r[0], priority=6, redo=True)
+        if n:
+            return n
+        for r in c.execute("SELECT code FROM anatomy WHERE schema_v < ? OR json LIKE '%\"confidence\":\"low\"%' "
+                           "ORDER BY created LIMIT 10", (SCHEMA_V,)).fetchall():
+            n += store.enqueue(c, "extract", r[0], priority=9, redo=True)
+        return n
+    if kind == "prep":
+        n = 0
+        for r in c.execute("SELECT p.code FROM post p LEFT JOIN prep x ON x.code=p.code LEFT JOIN work w "
+                           "ON w.kind='prep' AND w.code=p.code WHERE x.code IS NULL AND w.code IS NULL LIMIT 50"):
+            n += store.enqueue(c, "prep", r[0])
+        return n
+    return 0
+
+
+def step(home: Path, c, kind: str, worker: str, log=print) -> bool:
+    """Run one queued item. Returns False when there was nothing to claim."""
+    row = store.claim(c, kind, worker)
+    if row is None:
+        return False
+    t0 = time.time()
+    try:
+        if kind == "prep":
+            note = pp.prep(home, c, row["code"])
+            store.enqueue(c, "extract", row["code"])
+        else:
+            note = ex.extract(home, c, row["code"])
+        store.finish(c, row["id"], time.time() - t0, True, note)
+        log(f"corpus {kind} {row['code']}: {note} ({time.time() - t0:.0f} s)")
+    except Exception as e:  # noqa: BLE001 - the row records it; the lane keeps going
+        store.finish(c, row["id"], time.time() - t0, False, f"{type(e).__name__}: {e}")
+        log(f"corpus {kind} {row['code']}: FAILED {type(e).__name__}: {str(e)[:200]}")
+    return True
+
+
+def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = None, idle_s: int = 300,
+        log=print) -> int:
+    c = store.connect(home)
+    store.requeue_stale(c)
+    worker = f"{socket.gethostname()}:{os.getpid()}"
+    done = 0
+    while limit is None or done < limit:
+        if kind == "extract" and quiet_now():
+            if not forever:
+                log("corpus extract: quiet window (intern exam/kaizen), stopping")
+                break
+            time.sleep(300)
+            continue
+        if step(home, c, kind, worker, log):
+            done += 1
+            continue
+        if filler(c, kind):
+            continue
+        if not forever:
+            break
+        time.sleep(idle_s)
+    return done

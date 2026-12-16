@@ -1,0 +1,20 @@
+[Unit]
+Description=Wonhee corpus prep (CPU lane: download, 1 fps OCR, CPU whisper)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/muk/projects/wonhee
+ExecStart=/home/muk/projects/wonhee/.venv/bin/python -m wonhee.cli corpus work --lane prep --forever
+Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+# the unit is the cap (MemoryMax below); don't re-exec into a second scope
+Environment=WONHEE_CAPPED=1
+Nice=10
+CPUQuota=800%
+MemoryMax=3G
+MemorySwapMax=0
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=default.target

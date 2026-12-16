@@ -2670,3 +2670,45 @@ def illustrate(settings, action: str, target: str, *, out: str | None = None, co
                   f"{rep['speaker_hidden_share']:.0%}, missing words {rep['missing']}, no picture {rep['no_image']}"]
         return not rep["missing"] and not rep["no_image"], "\n".join(lines)
     return False, f"unknown action {action!r}: draft, fill, render, run"
+
+
+def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None = None, force: bool = False,
+           lane: str = "extract", forever: bool = False, limit: int | None = None, out: str | None = None,
+           export: str | None = None, progress=None) -> tuple[bool, str]:
+    """The niche corpus (wonhee/corpus): pull (Apify, on a timer), work (prep = CPU lane, extract = intern lane),
+    rank (format medians with n, promote new formats, priors.json, top-decile cards, the page), status (the
+    counter), prior FORMAT (base rate + fresh_evidence for a content card), page (rebuild the scatter only)."""
+    import json as _json
+    from pathlib import Path
+
+    from wonhee.corpus import page, pull, rank, store, worker
+
+    home = Path(settings.home)
+    log = progress or (lambda s: None)
+    if action == "pull":
+        return True, _json.dumps(pull.pull(home, niche, force=force, log=log), indent=1)
+    if action == "work":
+        n = worker.run(home, lane, forever=forever, limit=limit, log=log)
+        return True, f"{lane}: {n} item(s)"
+    c = store.connect(home)
+    if action == "rank":
+        promoted = rank.promote(c)
+        pri = rank.priors(home, c)
+        cards = rank.cards(home, c, export=Path(export).expanduser() if export else None)
+        pages = [page.build(home, n) for n in [None, *pri["niches"]]]
+        lines = [f"promoted: {', '.join(promoted) or 'none'}; cards: {len(cards)}; pages: {pages[0]}"]
+        for n, fm in pri["niches"].items():
+            lines.append(f"\n{n}")
+            for f in list(fm.values())[:15]:
+                lines.append(f"  {f['format']:<22} n={f['n']:<4} median={f['median_plays']} "
+                             f"x{f['median_outlier']} {f['status'] if f['ranked'] else 'not ranked'}")
+        return True, "\n".join(lines)
+    if action == "page":
+        return True, str(page.build(home, niche, Path(out) if out else None))
+    if action == "status":
+        return True, _json.dumps(store.counter(c), indent=1)
+    if action == "prior":
+        if not fmt:
+            return False, "give a format name"
+        return True, _json.dumps(rank.prior_for(home, fmt, niche), indent=1)
+    return False, f"unknown action {action}"

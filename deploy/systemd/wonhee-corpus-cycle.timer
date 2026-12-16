@@ -1,0 +1,10 @@
+[Unit]
+Description=Wonhee corpus cycle every 2 h (pulls only run when a niche is due: every_hours in niches.yaml)
+
+[Timer]
+OnCalendar=*-*-* 00/2:10:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

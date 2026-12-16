@@ -1,0 +1,19 @@
+[Unit]
+Description=Wonhee corpus extract (intern lane: one schema call per post (local intern, free))
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/muk/projects/wonhee
+ExecStart=/home/muk/projects/wonhee/.venv/bin/python -m wonhee.cli corpus work --lane extract --forever
+Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+# the unit is the cap (MemoryMax below); don't re-exec into a second scope
+Environment=WONHEE_CAPPED=1
+Nice=5
+MemoryMax=1G
+MemorySwapMax=0
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=default.target

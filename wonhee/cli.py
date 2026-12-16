@@ -453,6 +453,13 @@ def _cmd_sponge(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_corpus(a, settings) -> int:
+    ok, text = service.corpus(settings, a.action, niche=a.niche, fmt=a.format, force=a.force, lane=a.lane,
+                              forever=a.forever, limit=a.limit, out=a.out, export=a.export, progress=_progress)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_illustrate(a, settings) -> int:
     ok, text = service.illustrate(settings, a.action, a.target, out=a.out, context=a.context, handle=a.handle,
                                   preview=a.preview, music=a.music, look=a.look,
@@ -691,6 +698,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int)
     s.add_argument("--redo", action="store_true", help="run: re-card done items; rollup: re-cluster gaps (intern)")
     s.set_defaults(fn=_cmd_sponge)
+    s = sub.add_parser("corpus", help="standing niche corpus: Apify pulls, one fixed schema per post (local intern), "
+                       "format medians with n, scatter page, ledger priors, agent-hours counter")
+    s.add_argument("action", choices=["pull", "work", "rank", "page", "status", "prior"])
+    s.add_argument("format", nargs="?", help="prior: the format name")
+    s.add_argument("--niche")
+    s.add_argument("--force", action="store_true", help="pull: ignore every_hours")
+    s.add_argument("--lane", choices=["prep", "extract"], default="extract", help="work: which lane")
+    s.add_argument("--forever", action="store_true", help="work: keep going, sleep when idle")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--out", help="page: output file")
+    s.add_argument("--export", help="rank: also copy top-decile cards to this folder")
+    s.set_defaults(fn=_cmd_corpus)
     s = sub.add_parser("illustrate", help="a talking clip -> a picture for every named thing (collected), one-word "
                        "captions, varied layouts (card/stack/band/full/split/pip/credit)")
     s.add_argument("action", choices=["draft", "fill", "render", "run"])
