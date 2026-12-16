@@ -180,8 +180,27 @@ def test_voice_filter_raises_pitch_keeps_timing_and_peak(tmp_path):
     assert np.abs(z).max() <= 0.90                              # held under -1 dBFS
 
 
+@pytest.mark.skipif(not _ffmpeg_has("rubberband"), reason="ffmpeg built without librubberband")
+def test_voice_filter_lufs_lifts_a_quiet_voice(tmp_path):
+    import subprocess
+    src, dst = tmp_path / "q.wav", tmp_path / "l.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=180:d=3:sample_rate=48000",
+                    "-af", "volume=-36dB", str(src)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", ff.voice_filter(10, lufs=-16), str(dst)],
+                   check=True)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(dst), "-af", "ebur128=peak=true", "-f",
+                        "null", "-"], capture_output=True, text=True).stderr
+    i = float(r.rsplit("I:", 1)[1].split("LUFS")[0])
+    peak = float(r.rsplit("Peak:", 1)[1].split("dBFS")[0])
+    assert -19 < i < -13 and peak <= -0.9
+
+
 def test_voice_filter_args():
     assert ff.voice_filter(0) is None
+    lo = ff.voice_filter(0, lufs=-16)
+    assert "loudnorm=I=-16" in lo and "rubberband" not in lo
+    with pytest.raises(ValueError):
+        ff.voice_filter(9, lufs=0)
     assert "formant=shifted" in ff.voice_filter(9, "shifted")
     with pytest.raises(ValueError):
         ff.voice_filter(9, "helium")

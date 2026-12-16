@@ -340,6 +340,8 @@ def _fruit_params(a) -> dict | None:
         pr["voice_pitch"] = a.voice_pitch
     if a.voice_formant is not None:
         pr["voice_formant"] = a.voice_formant
+    if a.voice_lufs is not None:
+        pr["voice_lufs"] = a.voice_lufs
     return pr or None
 
 
@@ -1021,6 +1023,7 @@ def _parser() -> argparse.ArgumentParser:
                    help="raise the voice, timing kept (lips stay in sync); +9..+12 is the talking-fruit voice")
     s.add_argument("--voice-formant", choices=["preserved", "shifted"],
                    help="preserved (default): high but mouth-like; shifted: sped-up chipmunk timbre")
+    s.add_argument("--voice-lufs", type=float, metavar="LUFS", help="bring the voice to this loudness, e.g. -16")
     s.add_argument("--name", default="fruitface"); s.add_argument("--out", help="output folder")
     s.set_defaults(fn=_cmd_fruitface)
     s = sub.add_parser("depth", help="depth map of a photo (Depth Anything V2); --blur for fake shallow focus")

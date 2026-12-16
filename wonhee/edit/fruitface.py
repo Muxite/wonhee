@@ -445,6 +445,7 @@ class Params:
     voice_formant: str = "preserved"  # preserved: a high voice that still sounds like a mouth (rubberband keeps the
                                   # formants); shifted: the classic sped-up chipmunk timbre. Timing is kept, so
                                   # the lips stay in sync either way
+    voice_lufs: float | None = None  # bring the voice to this loudness (e.g. -16); None leaves the level alone
     shutter: float = 0.0          # motion blur on the features, as a fraction of each frame's object motion: a
                                   # whipped camera blurs the case but left the face sharp and pasted on (v3 c5,
                                   # frame 59). 0.5 = a 180-degree shutter
@@ -474,18 +475,24 @@ def _wrap_maps(box, p: "Params", shape) -> tuple[np.ndarray, np.ndarray] | None:
     return (cx + (xs - cx) * k).astype(np.float32), (cy + (ys - cy) * k).astype(np.float32)
 
 
-def voice_filter(semitones: float, formant: str = "preserved") -> str | None:
-    """ffmpeg audio filter that raises a voice by `semitones` without changing its timing (rubberband), then holds
-    the peak under -1 dBFS: a pitched-up voice gains level in the band phone speakers reproduce best, and AAC
-    overshoots a 0 dBFS peak. None when there is nothing to do."""
+def voice_filter(semitones: float, formant: str = "preserved", lufs: float | None = None) -> str | None:
+    """ffmpeg audio filter that raises a voice by `semitones` without changing its timing (rubberband), optionally
+    brings it to `lufs` integrated loudness (the phone face clips came in at -33 to -36 LUFS; reels sit near -14),
+    then holds the peak under -1 dBFS (AAC overshoots a 0 dBFS peak). None when there is nothing to do."""
     if formant not in ("preserved", "shifted"):
         raise ValueError(f"voice_formant must be preserved or shifted, not {formant!r}")
-    if not semitones:
-        return None
     if not -24 <= semitones <= 24:
         raise ValueError(f"voice_pitch {semitones} is outside -24..24 semitones")
-    return (f"rubberband=pitch={2 ** (semitones / 12):.6f}:formant={formant}:pitchq=quality:transients=crisp,"
-            "alimiter=limit=0.891:level=false")
+    if lufs is not None and not -40 <= lufs <= -5:
+        raise ValueError(f"voice_lufs {lufs} is outside -40..-5")
+    parts = []
+    if semitones:
+        parts.append(f"rubberband=pitch={2 ** (semitones / 12):.6f}:formant={formant}:pitchq=quality:transients=crisp")
+    if lufs is not None:
+        parts += [f"loudnorm=I={lufs}:TP=-1.5:LRA=11", "aresample=48000"]
+    if not parts:
+        return None
+    return ",".join(parts + ["alimiter=limit=0.891:level=false"])
 
 
 def motion_kernel(vx: float, vy: float) -> np.ndarray | None:
@@ -601,7 +608,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
     reference frame: `ref_t` seconds into the object window, at the window's own playback (so with obj_speed 0.5 the
     frame at ref_t is the source frame at obj_start + ref_t * 0.5)."""
     p = p or Params()
-    afilter = voice_filter(p.voice_pitch, p.voice_formant)  # before the slow part: a bad value fails at once
+    afilter = voice_filter(p.voice_pitch, p.voice_formant, p.voice_lufs)  # before the slow part: a bad value fails at once
     out_dir.mkdir(parents=True, exist_ok=True)
     fw, fh, ffps, _ = probe(face_src)
     ow, oh, _, _ = probe(obj_src)
