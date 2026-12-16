@@ -143,8 +143,11 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     stacks that fit, from `at` for `dur` s into dst; `stack` = comma-separated preset names forces them), fx (target =
     a clip: run `stack`, a preset name or a JSON list of vfx steps, into dst; in an edit put it on a shot as "vfx"),
     beats (target = a beats spec.json: trend / beat-cut reel on one continuous music bed, dips with the caption swapped
-    on the peak, letterboxed inserts; writes preview, blank, events.jpg, plan.json), listen (target = a reel: with
-    ref = the bed's source (from ref_in s), fails on a splice or loop in the bed; lists speech).
+    on the peak, letterboxed inserts; writes preview, blank, events.jpg, plan.json; "beat": "auto" measures the bed,
+    plan.json lists every boundary's distance from the beat), listen (target = a reel: with
+    ref = the bed's source (from ref_in s), fails on a splice or loop in the bed; lists speech), grid (target = a song
+    or reel: measured beat grid from `at` for `dur` s, BPM, kick/snare/hat hits, sections, impact kicks; src = a
+    rendered reel whose bed starts at `at`: each cut's distance from the beat in frames).
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,

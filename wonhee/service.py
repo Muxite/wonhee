@@ -2188,6 +2188,10 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
       "vfx" instead; render applies it.
     - beats TARGET=spec.json: a trend / beat-cut reel on one continuous music bed (wonhee/edit/beats.py): preview,
       blank, events.jpg (frames around every cut and dip) and plan.json into `out` (default <spec dir>/outputs/<version>).
+    - grid TARGET=a song or reel: its beat grid measured from `at` for `dur` s (BPM by a least-squares line through
+      the attacks, 0.5x/2x checked, kick/snare/hat hits, energy sections, the few kicks that may carry a full-frame
+      impact) into `out` (default <target>.beatgrid.json). With `src` = a rendered reel whose bed starts at `at`:
+      every cut against the grid, in frames (off the beat past 3).
     - listen TARGET=a reel: is its bed one take of `ref` (from `ref_in` s)? Fails on a splice or a loop; lists speech.
     - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
       SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
@@ -2254,10 +2258,43 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             r = beats.render(t, Path(out).expanduser() if out else None)
         except (beats.BeatsError, vfx.VfxError, json.JSONDecodeError) as e:
             return False, str(e)
-        return True, (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
-                      f"({len(r['shots']) - 1} boundaries)\n{r['seconds']} s, {r['frames']} frames at "
-                      f"{r['fps']} fps; plan.json beside them\n"
-                      "next: wonhee cut listen <blank> --ref <the bed's source>")
+        msg = (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
+               f"({len(r['shots']) - 1} boundaries)\n{r['seconds']} s, {r['frames']} frames at "
+               f"{r['fps']} fps; plan.json beside them\n")
+        if r.get("grid"):
+            g, off = r["grid"], [c for c in r["on_beat"] if not c["on_beat"]]
+            msg += (f"bed: {g['bpm']:.2f} BPM, beat {g['period']:.4f} s, first beat {g['first_beat']:.3f} s after "
+                    f"audio.in, grid match {g['match']:.0%}\n")
+            msg += "".join(f"WARN {w}\n" for w in g["warnings"])
+            msg += (f"{len(off)} of {len(r['on_beat'])} boundaries off the beat (> 3 frames): "
+                    + ", ".join(f"{c['cut']:.2f} s ({c['grid_err_frames']:+.1f} f)" for c in off) + "\n"
+                    if off else f"all {len(r['on_beat'])} boundaries within 3 frames of a beat or half beat\n")
+        return True, msg + "next: wonhee cut listen <blank> --ref <the bed's source>"
+    if action == "grid":
+        from wonhee.analyze import beatgrid
+        if not t.is_file():
+            return False, f"no such file: {t}"
+        try:
+            g = beatgrid.measure(t, at, dur)
+        except ValueError as e:
+            return False, str(e)
+        data = g.to_dict()
+        msg = beatgrid.summary(g)
+        if src:
+            from wonhee.analyze.breakdown import _cuts
+            shots = _cuts(Path(src).expanduser())
+            from wonhee.media import probe
+            fps_ = probe(Path(src).expanduser()).fps or 30.0
+            rows = beatgrid.cut_errors(g, [s for s, _ in shots[1:]], fps_)
+            data["cuts"] = rows
+            off = [r for r in rows if not r["on_beat"]]
+            msg += (f"\n{src}: {len(rows)} cuts, {len(off)} off the beat (> 3 frames at {fps_:g} fps)"
+                    + "".join(f"\n  {r['cut']:.2f} s: {r['grid_err_frames']:+.1f} f from beat {r['beat']:g}"
+                              + (f", {r['hit_err_frames']:+.1f} f from a {r['hit_kind']}" if "hit_kind" in r else "")
+                              for r in rows))
+        dst_p = Path(out).expanduser() if out else t.with_suffix(t.suffix + ".beatgrid.json")
+        dst_p.write_text(json.dumps(data, indent=1) + "\n")
+        return True, msg + f"\nwrote {dst_p}"
     if action == "listen":
         from wonhee.analyze import listen as ear
         if not t.is_file():

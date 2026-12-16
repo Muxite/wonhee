@@ -204,6 +204,14 @@ What it gives you, and why (measured on the trend refs, [insta-2026-12-13.md](..
   Instagram anyway; the bed is for timing and the preview.
 - **Cuts on the beat that don't drift.** Shots are given in `beats` (or seconds); frames are rounded once from the
   cumulative time.
+- **A measured beat, not a typed one.** `"beat": "auto"` measures the bed from `audio.in` (`wonhee cut grid song.m4a
+  --at IN` prints the same on its own: BPM, first beat, kick/snare/hat hits, energy sections, and the 1-3 strongest
+  kicks, the only places for a full-frame impact). Every render writes `on_beat` in plan.json: each boundary's
+  distance from the nearest beat or half beat and from the nearest real hit, in frames; the command lists the ones
+  past 3 frames. A weak grid (sparse trend sounds, tempo changes) says so: then time cuts to the hits. Check a reel
+  made elsewhere with `wonhee cut grid song --at IN --src reel.mp4` (cuts from the shot detector: dips and fades are
+  missed). Method from video-shotcraft (least-squares grid, 0.5x/2x check, render-back check). On the wakeup ref
+  it reads 65.35 BPM (hand grid: 65.0) and puts the second-strongest kick at beat 5, 4.64 s: the drop.
 - **Dips with the caption swapped on the peak.** `"out": "white"` or `"black"`. Give `"dip": [up, hold, down]`: those
   are the exact visible frame counts the ledger measures. The old `[up, down]` form measures (up-1) / 1 / (down-1),
   so v8/v9's `[3, 3]` came out 2 / 1 / 2, a third of the refs. Measured at 30 fps (`wonhee study`, 2026-12-13): the

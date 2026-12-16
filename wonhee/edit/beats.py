@@ -8,7 +8,7 @@ white or black with the caption swapped on the peak, letterboxed inserts, a hard
 
 A spec is JSON (paths relative to the spec file, or to its `root`, itself relative to the spec file):
 
-    {"size": [1080, 1920], "fps": 30, "beat": 0.9231,
+    {"size": [1080, 1920], "fps": 30, "beat": 0.9231,                # or "auto": measured from the bed
      "audio": {"src": "trend.m4a", "in": 0.0, "loudnorm": -9, "fade_out": 0.3},
      "length": 10.85,                                  # optional: trims the reel (and the bed) to this
      "caption": {"font": "Figtree-VF.ttf", "size": 72, "y": 0.20, "border": 4},
@@ -41,6 +41,11 @@ Every PIL caption box is moved out of the Instagram UI (top strip, the right-han
 block; docs/production/watchouts.md) and reported in plan.json; `captions_ui/` gets one frame per caption with the
 zones drawn on it. Top-level `"blank": {"captions": true, "audio": false}` makes the blank carry the captions and no
 audio track at all (default: no captions, with audio).
+
+`"beat": "auto"` measures the bed's beat grid from `audio.in` (wonhee.analyze.beatgrid) and uses its period. Either
+way, when the spec has audio, plan.json gets `grid` (BPM, period, first beat, fit quality, warnings, the few strongest
+kicks that may carry a full-frame impact) and `on_beat`: every boundary against the nearest beat or half beat and the
+nearest real hit, in frames; past 3 frames it is off the beat (video-shotcraft's render-back check).
 
 Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none unless `blank.captions`), events.jpg (the frames around every cut and dip,
 so a reviewer sees 1-6 frame events that a one-frame-a-second watch skips), and plan.json (frame of every boundary)."""
@@ -90,7 +95,39 @@ def load(path: Path) -> dict:
             raise BeatsError(f"shot {k}: no such clip {_path(spec, s['src'])}")
     if spec.get("audio") and not _path(spec, spec["audio"]["src"]).is_file():
         raise BeatsError(f"no such audio {_path(spec, spec['audio']['src'])}")
+    b = spec.get("beat")
+    if b is not None and b != "auto" and not (isinstance(b, (int, float)) and b > 0):
+        raise BeatsError('beat must be seconds per beat or "auto"')
+    if b == "auto" and not spec.get("audio"):
+        raise BeatsError('beat "auto" measures the audio bed: give audio')
     return spec
+
+
+def measure_grid(spec: dict):
+    """The bed's beat grid from `audio.in` (times in the reel's clock); with beat "auto" its period becomes the
+    spec's beat. None without audio."""
+    from wonhee.analyze import beatgrid
+    a = spec.get("audio")
+    if not a:
+        return None
+    try:
+        grid = beatgrid.measure(_path(spec, a["src"]), float(a.get("in", 0)), spec.get("length"))
+    except ValueError as e:
+        if spec.get("beat") == "auto":
+            raise BeatsError(f"beat auto: {e}") from e
+        return None
+    if spec.get("beat") == "auto":
+        spec["beat"] = grid.grid.period
+    return grid
+
+
+def grid_report(grid, spans: list[tuple[int, int]], fps: float) -> dict:
+    from wonhee.analyze import beatgrid
+    g = grid.grid
+    return {"grid": {"bpm": g.bpm, "period": g.period, "first_beat": g.t0, "match": g.match,
+                     "mean_abs_ms": g.mean_abs_ms, "why": grid.why, "warnings": grid.warnings,
+                     "slams": [h.t for h in grid.slams]},
+            "on_beat": beatgrid.cut_errors(grid, [f0 / fps for f0, _ in spans[1:]], fps)}
 
 
 def _path(spec: dict, p: str) -> Path:
@@ -102,6 +139,8 @@ def plan(spec: dict) -> list[tuple[int, int]]:
     """(first frame, frame count) per shot. Edges are rounded once from cumulative seconds, so rounding never
     drifts against the music."""
     fps = spec.get("fps", 30)
+    if spec.get("beat") == "auto":
+        raise BeatsError('beat "auto" is resolved by measure_grid(spec) before plan')
     edges, t = [0.0], 0.0
     for s in spec["shots"]:
         t += s["dur"] if "dur" in s else s["beats"] * spec["beat"]
@@ -393,6 +432,7 @@ def events_sheet(thumbs: list[np.ndarray], marks: list[int], fps: float, dst: Pa
 def render(spec_path: Path, out: Path | None = None, name: str | None = None) -> dict:
     spec = load(spec_path)
     fps, (W, H) = spec.get("fps", 30), spec.get("size", (1080, 1920))
+    grid = measure_grid(spec)
     spans = plan(spec)
     if any(n <= 0 for _, n in spans):
         raise BeatsError("a shot ends up with no frames (check length and durations)")
@@ -461,5 +501,7 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
                        "caption": s.get("caption"), "out": s.get("out", "cut"),
                        **({"caption_box": lay[2]} if lay else {})} for s, (f0, n), lay in
                       zip(spec["shots"], spans, layers)]}
+    if grid is not None:
+        info.update(grid_report(grid, spans, fps))
     (out / "plan.json").write_text(json.dumps(info, indent=2) + "\n")
     return info
