@@ -214,3 +214,13 @@ def test_blank_can_carry_captions_and_no_audio_track(spec, tmp_path):
     bl, _ = vfx.decode(Path(r["blank"]), 0, None, 320, 30)
     assert np.abs(pre[5].astype(int) - bl[5].astype(int)).mean() < 3  # same captioned picture in both
     assert (tmp_path / "out" / "captions_ui").is_dir()
+
+
+def test_fit_blur_keeps_the_whole_picture_over_a_blurred_fill():
+    import numpy as np
+    wide = np.zeros((100, 200, 3), np.uint8)
+    wide[:, :10] = (0, 0, 255)  # a red left edge that a cover crop would lose
+    out = beats._fit(wide, {"fit": "blur"}, 108, 192)
+    assert out.shape == (192, 108, 3)
+    assert out[96, 2, 2] > 200 and out[96, 2, 0] < 50  # the picture's own left edge is there, sharp
+    assert out[5, 54].max() < 120  # the fill above it is the darkened blur

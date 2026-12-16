@@ -85,8 +85,8 @@ def load(path: Path) -> dict:
             raise BeatsError(f"shot {k}: beats needs the spec's beat (seconds per beat)")
         if s.get("out", "cut") not in ("cut", "white", "black"):
             raise BeatsError(f"shot {k}: out must be cut, white or black")
-        if s.get("fit", "cover") not in ("cover", "width"):
-            raise BeatsError(f"shot {k}: fit must be cover or width")
+        if s.get("fit", "cover") not in ("cover", "width", "blur"):
+            raise BeatsError(f"shot {k}: fit must be cover, width or blur")
         cp = s.get("caption_pos")
         if cp is not None and not (len(cp) == 2 and all(0 <= v <= 1 for v in cp)):
             raise BeatsError(f"shot {k}: caption_pos must be [fx, fy] between 0 and 1")
@@ -165,6 +165,14 @@ def _fit(f: np.ndarray, s: dict, W: int, H: int) -> np.ndarray:
         a, b = max(0, y0), min(H, y0 + g.shape[0])
         out[a:b] = g[a - y0:b - y0]
         return out
+    if s.get("fit") == "blur":  # the whole picture at full width over a darkened blurred cover of itself
+        bg = _fit(f, {"focus": s.get("focus", (0.5, 0.5))}, W, H)
+        bg = (cv2.GaussianBlur(bg, (0, 0), W / 30) * float(s.get("bg", 0.45))).astype(np.uint8)
+        g = cv2.resize(f, (W, max(1, round(h * W / w))), interpolation=cv2.INTER_AREA)
+        y0 = round(H * s.get("box_y", 0.5) - g.shape[0] / 2)
+        a, b = max(0, y0), min(H, y0 + g.shape[0])
+        bg[a:b] = g[a - y0:b - y0]
+        return bg
     sc = max(W / w, H / h)
     g = cv2.resize(f, (round(w * sc), round(h * sc)), interpolation=cv2.INTER_AREA)
     fx, fy = s.get("focus", (0.5, 0.5))
