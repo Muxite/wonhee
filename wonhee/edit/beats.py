@@ -45,7 +45,8 @@ audio track at all (default: no captions, with audio).
 `"beat": "auto"` measures the bed's beat grid from `audio.in` (wonhee.analyze.beatgrid) and uses its period. Either
 way, when the spec has audio, plan.json gets `grid` (BPM, period, first beat, fit quality, warnings, the few strongest
 kicks that may carry a full-frame impact) and `on_beat`: every boundary against the nearest beat or half beat and the
-nearest real hit, in frames; past 3 frames it is off the beat (video-shotcraft's render-back check).
+nearest real hit, in frames; past 3 frames it is off the beat (video-shotcraft's render-back check). plan.json also
+gets `legible`: every caption's contrast against the pixels behind it (wonhee.analyze.legible), with the fix.
 
 Outputs: <name>_preview.mp4 (captions), <name>_blank.mp4 (none unless `blank.captions`), events.jpg (the frames around every cut and dip,
 so a reviewer sees 1-6 frame events that a one-frame-a-second watch skips), and plan.json (frame of every boundary)."""
@@ -60,6 +61,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from wonhee.analyze import legible
 from wonhee.edit import fx, vfx
 from wonhee.edit.montage import dipchain
 from wonhee.edit.montage.transitions import Dip
@@ -469,6 +471,9 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
     layers = [caption_layer(spec, s) if pil else None for s in spec["shots"]]
     ui_dir = out / "captions_ui"
     thumbs, gi = [], 0
+    # caption contrast (analyze/legible.py): the composited frame against the same frame without captions, 4 per s
+    every, legible_rows = max(1, round(fps / 4)), []
+    cap_rgb = legible.parse_color(spec.get("caption", {}).get("color", "white"))
     tw, th = 135, round(135 * H / W)
     for k, (seg, (_, n)) in enumerate(zip(segs, spans)):
         frames, _ = vfx.decode(seg, 0.0, None, max(W, H), fps)
@@ -488,6 +493,9 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
                     ui_dir.mkdir(parents=True, exist_ok=True)
                     cv2.imwrite(str(ui_dir / f"{k:02d}_{spec['shots'][k]['caption'].split(chr(10))[0][:20]}.jpg"),
                                 draw_ui_zones(g), [cv2.IMWRITE_JPEG_QUALITY, 90])
+                if (gi % every == 0 or a[gi] > 0.5) and (r := legible.measure_frame(g, f, gi / fps, color=cap_rgb,
+                                                                     cover=lay[1] > 0.5)) is not None:
+                    legible_rows.append(r)
                 bg = np.ascontiguousarray(g).tobytes()
                 encs[0].stdin.write(bg)
                 encs[1].stdin.write(bg if bs.get("captions") else b)
@@ -511,5 +519,11 @@ def render(spec_path: Path, out: Path | None = None, name: str | None = None) ->
                       zip(spec["shots"], spans, layers)]}
     if grid is not None:
         info.update(grid_report(grid, spans, fps))
+    if pil:
+        info["legible"] = legible.report(legible_rows)
+    elif not bs.get("captions") and any(s.get("caption") for s in spec["shots"]):
+        # drawtext: the blank is the clean twin; sample 4 a second plus every frame deep in a dip
+        info["legible"] = legible.check_video(preview, blank, color=cap_rgb,
+                                              times=[(i + 0.5) / fps for i in np.nonzero(a > 0.5)[0]])
     (out / "plan.json").write_text(json.dumps(info, indent=2) + "\n")
     return info

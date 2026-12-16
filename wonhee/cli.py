@@ -773,9 +773,9 @@ def _parser() -> argparse.ArgumentParser:
                        "an edit.json, pre-cut private screens, render captioned cards, add key clicks "
                        "(docs/production/footage.md)")
     s.add_argument("action", choices=["scan", "pace", "match", "screens", "render", "audio", "needs", "steady",
-                                          "looks", "fx", "beats", "listen", "grid"])
+                                          "looks", "fx", "beats", "listen", "grid", "legible"])
     s.add_argument("target", help="the footage folder (scan), a clip (steady, looks, fx), a reel (listen), a beats "
-                   "spec (beats), a song or reel (grid) or the edit.json (everything else)")
+                   "spec (beats), a song or reel (grid), a captioned video (legible) or the edit.json (everything else)")
     s.add_argument("--footage", help="raw clips folder (default <project>/broll)")
     s.add_argument("--work", help="work folder: pre/, luts/, render cache (default the edit's folder)")
     s.add_argument("-o", "--out", help="outputs folder (default <project>/outputs/<version>); scan: the cache json")
@@ -792,7 +792,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--stack", help="looks: comma-separated preset names; fx: a preset or a JSON list of vfx steps")
     s.add_argument("--at", type=float, default=0.0, help="looks / fx: start time in the clip (s); grid: where the bed starts in the song")
     s.add_argument("--dur", type=float, help="looks / fx / grid: seconds to process (looks default 3, fx and grid the rest)")
-    s.add_argument("--ref", help="listen: the source the music bed was cut from")
+    s.add_argument("--ref", help="listen: the source the music bed was cut from; legible: the render without captions")
     s.add_argument("--ref-in", type=float, default=0.0, help="listen: where in --ref the bed starts (s)")
     s.set_defaults(fn=_cmd_cut)
     s = sub.add_parser("dayx", help="'day X of making Y': multi-device recordings (voice, iPad, face cam, laptop) in "

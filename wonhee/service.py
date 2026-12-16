@@ -2196,6 +2196,9 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
       the attacks, 0.5x/2x checked, kick/snare/hat hits, energy sections, the few kicks that may carry a full-frame
       impact) into `out` (default <target>.beatgrid.json). With `src` = a rendered reel whose bed starts at `at`:
       every cut against the grid, in frames (off the beat past 3).
+    - legible TARGET=a captioned video, `ref` = the same render without captions: WCAG contrast of every caption
+      against what is really behind it, 4 samples a second (wonhee/analyze/legible.py); fails under 3:1, warns under
+      4.5:1, and names the fix (stroke or backing colour). `beats` runs it on every render and puts it in plan.json.
     - listen TARGET=a reel: is its bed one take of `ref` (from `ref_in` s)? Fails on a splice or a loop; lists speech.
     - needs TARGET=edit.json: the edit's `needs` (components a beat wants) against the footage (search=True runs the
       SigLIP shot search: hold the GPU lock), and the rest as shot requests for Muk and questions for the Muse.
@@ -2273,7 +2276,21 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             msg += (f"{len(off)} of {len(r['on_beat'])} boundaries off the beat (> 3 frames): "
                     + ", ".join(f"{c['cut']:.2f} s ({c['grid_err_frames']:+.1f} f)" for c in off) + "\n"
                     if off else f"all {len(r['on_beat'])} boundaries within 3 frames of a beat or half beat\n")
+        if r.get("legible"):
+            from wonhee.analyze import legible
+            msg += ("FAIL " if r["legible"]["verdict"] == "fail" else "") + legible.summary(r["legible"]) + "\n"
         return True, msg + "next: wonhee cut listen <blank> --ref <the bed's source>"
+    if action == "legible":
+        from wonhee.analyze import legible
+        if not t.is_file() or not ref or not Path(ref).expanduser().is_file():
+            return False, "legible needs TARGET = the captioned video and --ref = the same render without captions"
+        try:
+            res = legible.check_video(t, Path(ref).expanduser())
+        except ValueError as e:
+            return False, str(e)
+        if out:
+            Path(out).expanduser().write_text(json.dumps(res, indent=1) + "\n")
+        return res["verdict"] != "fail", legible.summary(res) + (f"\nwrote {out}" if out else "")
     if action == "grid":
         from wonhee.analyze import beatgrid
         if not t.is_file():
