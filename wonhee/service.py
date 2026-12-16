@@ -646,6 +646,7 @@ def depth(settings, src: Path, *, blur: float = 0.0, focus: float | None = None,
         lpath = out / f"{src.stem}.lens.jpg"
         cv2.imwrite(str(lpath), dp.lens_blur(im, d, focus=focus, strength=blur), [cv2.IMWRITE_JPEG_QUALITY, 95])
         lines.append(f"lens blur: {lpath}")
+    return "\n".join(lines)
 
 
 def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False,
