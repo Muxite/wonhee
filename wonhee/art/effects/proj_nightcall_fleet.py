@@ -39,6 +39,8 @@ def _warm_ramp(hue, n=512):
                 "drag": (0.035, "linear drag per tick"),
                 "thrust": (0.16, "max thrust (px/tick^2 at 1500 wide)"),
                 "fire": (0.016, "weapon-vector probability per ship per tick when in range"),
+                "thick": (0.0, "gaussian px (at 1500 wide) the trails are widened by: bold, few-ship compact variant"),
+                "boost": (1.0, "gain on trail brightness"),
                 "warp_scale": (1.0, "scale of the warp fraction taken from ctx.data (3 levels x checkpoints)")})
 def fleet(ctx):
     """Real game physics in miniature: each ship is a particle with thrust,
@@ -109,6 +111,12 @@ def fleet(ctx):
                 p0 = pos[i]; p1 = pos[i] + dv[i]
                 lc.splat_segments(ow, p0[None], p1[None], np.array([2.4 * (1 - dm[i] / (330 * sc)) + 0.5]), step=1.0)
     # cyan trails via palette ramp, orange vectors via warm ramp (sparing)
+    th_px = float(ctx.p("thick")) * sc
+    if th_px > 0:
+        cy = cv2.GaussianBlur(cy, (0, 0), th_px) * (th_px * 2.5)
+        ow = cv2.GaussianBlur(ow, (0, 0), th_px * 0.8) * (th_px * 1.6)
+        ring = cv2.dilate(ring, np.ones((3, 3), np.uint8), iterations=int(th_px))
+    cy = cy * float(ctx.p("boost"))
     base = lc.develop(ctx, cy + 0.35 * ring, exposure=1.5, glow=0.9, glow_sigmas=(1.5, 5, 16), base=lc.ground(ctx))
     ocol = lc.develop(ctx, ow, exposure=0.9, glow=0.6, glow_sigmas=(1.2, 4, 10), grain=0, ramp=_warm_ramp(48))
     m = (1 - np.exp(-0.9 * ow))[..., None] ** 0.8
