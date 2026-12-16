@@ -36,7 +36,8 @@ def _standin(rng):
 @effect("proj-trainnet-review", family="dots", tags=["dots", "voronoi", "rings", "data", "all-over", "project"],
         params={"pitch": (0.0105, "dot pitch, fraction of width"), "ring": (1.0, "ring size multiplier"),
                 "gap": (3.0, "gap between cells, px at 1500 wide"),
-                "glyph": ("ring", "ring | box (detection boxes)"), "lattice": ("hex", "hex | square"), "shape": ("round", "round | square")})
+                "glyph": ("ring", "ring | box (detection boxes)"), "lattice": ("hex", "hex | square"), "shape": ("round", "round | square"),
+                "stroke": (1.0, "glyph stroke multiplier")})
 def proj_trainnet_review(ctx):
     W, H = ctx.size
     rng = ctx.rng
@@ -86,10 +87,10 @@ def proj_trainnet_review(ctx):
     nnd = tree.query(X, k=2)[0][:, 1]
     for i in range(n):
         x, y = X[i] * SS
-        r = min(0.40 * nnd[i], 0.30 * R[i], 64 * sc) * float(ctx.p("ring")) * SS
+        r = min(0.40 * nnd[i], 0.30 * R[i], 64 * sc * max(1.0, float(ctx.p("ring")))) * float(ctx.p("ring")) * SS
         r = max(r, 17 * sc * SS)
         s = st[i]
-        lw = max(2, int(4.0 * sc * SS))
+        lw = max(2, int(4.0 * sc * SS * float(ctx.p("stroke"))))
         def ring(cx, cy, rr, col, w=lw):
             g.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=col, width=w)
         def disc(cx, cy, rr, col):
