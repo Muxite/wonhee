@@ -55,6 +55,7 @@ fractions of it).
 | `edge_erode` | 0.02 | keep features this far inside the object outline |
 | `obj_speed`, `pingpong` | 1.0, true | object window speed; play it forward and back if the face clip is longer |
 | `track_smooth` | 0.8 | One Euro min cutoff (Hz) on the object corners; 3.0 follows handheld shake better |
+| `voice_pitch`, `voice_formant` | 0, preserved | raise the voice by N semitones with its timing kept (rubberband), peak held under -1 dBFS; +10 is the talking-fruit voice. `preserved` keeps it mouth-like, `shifted` is the sped-up chipmunk. CLI `--voice-pitch 10 --voice-formant shifted` |
 | `shutter` | 0 | motion blur on the features along the object's own motion (0.5 = 180-degree shutter): use it when the camera moves fast, or the face stays sharp on a blurred object |
 | `dx`, `dy` | 0 | nudge the whole face, fraction of box |
 

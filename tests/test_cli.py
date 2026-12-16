@@ -299,7 +299,7 @@ def test_mcp_server_tools_and_call(settings):
                 "dst", "clicks_db", "tz", "search", "strength", "stack", "at", "dur", "ref", "ref_in"},
         "node_usage": {"since", "project"},
         "fruitface": {"face", "object", "box", "ref", "obj_start", "obj_dur", "obj_speed", "face_start", "dur",
-                      "params", "out", "name"},
+                      "params", "out", "name", "voice_pitch", "voice_formant"},
         "stagecraft_show": {"job_id", "project_id"}, "stagecraft_review": {"job_id", "source_file"}, "stagecraft_retry": {"job_id", "project_id"},
     })
     assert props == expected

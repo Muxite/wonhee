@@ -767,16 +767,20 @@ def _make(format, spec, out, final, plan, conn, _json):
 @_guard
 def fruitface(face: str, object: str, box: list[float], ref: float, obj_start: float = 0.0,
               obj_dur: float | None = None, obj_speed: float = 1.0, face_start: float = 0.0, dur: float | None = None,
-              params: dict | None = None, out: str | None = None, name: str = "fruitface") -> str:
+              params: dict | None = None, out: str | None = None, name: str = "fruitface",
+              voice_pitch: float = 0.0, voice_formant: str = "preserved") -> str:
     """Put a person's real eyes and mouth on an object (talking fruit / mug) on the CPU. face: a mostly-still face
     clip; object: the object clip (handheld is fine); box: x1,y1,x2,y2 around the object on the reference frame at
     1080-wide pixels; ref: that frame's time (s) in the object clip. obj_start/obj_dur pick the stretch where the
     object is in shot (ping-pongs if the face clip is longer), obj_speed 0.5 plays it at half speed. params: overrides
     of fruitface.Params (eye_y, eye_gap, mouth_y, eye_gain, mouth_gain, feather, tint, texture, dx, dy, ...).
+    voice_pitch: semitones to raise the voice with its timing kept (+9..+12 = the talking-fruit voice);
+    voice_formant: preserved (high but mouth-like) or shifted (sped-up chipmunk timbre).
     Writes <name>.mp4, <name>_sbs.mp4, <name>_ledger.csv (one row per frame) and <name>_report.json."""
     settings = get_settings()
+    params = {**(params or {}), **({"voice_pitch": voice_pitch, "voice_formant": voice_formant} if voice_pitch else {})}
     return service.fruitface(settings, _in_path(face), _in_path(object), box=box, ref=ref, obj_start=obj_start,
-                             obj_dur=obj_dur, obj_speed=obj_speed, face_start=face_start, dur=dur, params=params,
+                             obj_dur=obj_dur, obj_speed=obj_speed, face_start=face_start, dur=dur, params=params or None,
                              out=_out_path(out) if out else None, name=name)
 
 

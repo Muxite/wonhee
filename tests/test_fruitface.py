@@ -149,3 +149,41 @@ def test_motion_kernel_streak():
     assert (k[4] > 0).sum() == 9 and k.sum(axis=1)[4] == pytest.approx(1.0)
     kd = ff.motion_kernel(0.0, -6.0)
     assert (kd[:, 3] > 0).sum() == 7
+
+
+def _ffmpeg_has(filt: str) -> bool:
+    import subprocess
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True)
+    return f" {filt} " in r.stdout
+
+
+@pytest.mark.skipif(not _ffmpeg_has("rubberband"), reason="ffmpeg built without librubberband")
+def test_voice_filter_raises_pitch_keeps_timing_and_peak(tmp_path):
+    import subprocess
+    import wave
+    sr = 48000
+    t = np.arange(int(1.5 * sr)) / sr
+    y = np.where(t >= 0.5, 0.98 * np.sin(2 * np.pi * 220 * t), 0.0)  # silence, then a loud 220 Hz note at 0.5 s
+    src, dst = tmp_path / "in.wav", tmp_path / "out.wav"
+    with wave.open(str(src), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((y * 32767).astype(np.int16).tobytes())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", ff.voice_filter(12), str(dst)], check=True)
+    with wave.open(str(dst)) as w:
+        z = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32767
+    assert abs(len(z) - len(y)) < sr * 0.02                     # same length: timing kept
+    onset = np.argmax(np.abs(z) > 0.1) / sr
+    assert abs(onset - 0.5) < 0.03                              # the note still starts at 0.5 s (lip sync)
+    seg = z[int(0.8 * sr):int(1.3 * sr)]
+    f = np.fft.rfftfreq(len(seg), 1 / sr)[np.argmax(np.abs(np.fft.rfft(seg * np.hanning(len(seg)))))]
+    assert abs(f - 440) < 13      # +12 semitones = one octave up (rubberband lands a pure sine ~1.4% flat: 434 Hz)
+    assert np.abs(z).max() <= 0.90                              # held under -1 dBFS
+
+
+def test_voice_filter_args():
+    assert ff.voice_filter(0) is None
+    assert "formant=shifted" in ff.voice_filter(9, "shifted")
+    with pytest.raises(ValueError):
+        ff.voice_filter(9, "helium")
+    with pytest.raises(ValueError):
+        ff.voice_filter(40)

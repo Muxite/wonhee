@@ -134,12 +134,13 @@ class Encoder:
     """H.264 yuv420p mp4 through an ffmpeg pipe, phone friendly; audio muxed from `audio` if given."""
 
     def __init__(self, dst: Path, w: int, h: int, fps: float, audio: Path | None = None, crf: int = 20,
-                 audio_start: float = 0.0):
+                 audio_start: float = 0.0, afilter: str | None = None):
         cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
                "-r", f"{fps}", "-i", "-"]
         if audio:
             cmd += [*(["-ss", f"{audio_start:.3f}"] if audio_start else []), "-i", str(audio), "-map", "0:v",
-                    "-map", "1:a?", "-c:a", "aac", "-b:a", "128k", "-shortest"]
+                    "-map", "1:a?", *(["-af", afilter] if afilter else []), "-c:a", "aac", "-b:a", "128k",
+                    "-shortest"]
         cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart", str(dst)]
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -440,6 +441,10 @@ class Params:
     obj_speed: float = 1.0        # object window playback speed (0.5 = half-speed slow motion)
     pingpong: bool = True         # play the object window forward and back if the face clip is longer
     track_smooth: float = 0.8     # One Euro min cutoff (Hz) on the object's corners: lower = calmer, more slip
+    voice_pitch: float = 0.0      # semitones to raise the face clip's voice (the talking-fruit voice: +9 to +12)
+    voice_formant: str = "preserved"  # preserved: a high voice that still sounds like a mouth (rubberband keeps the
+                                  # formants); shifted: the classic sped-up chipmunk timbre. Timing is kept, so
+                                  # the lips stay in sync either way
     shutter: float = 0.0          # motion blur on the features, as a fraction of each frame's object motion: a
                                   # whipped camera blurs the case but left the face sharp and pasted on (v3 c5,
                                   # frame 59). 0.5 = a 180-degree shutter
@@ -467,6 +472,20 @@ def _wrap_maps(box, p: "Params", shape) -> tuple[np.ndarray, np.ndarray] | None:
     u = np.clip(d / R, 0, 0.999)
     k = np.where(d > 1e-6, R * np.arcsin(u) / np.maximum(d, 1e-6), 1.0)
     return (cx + (xs - cx) * k).astype(np.float32), (cy + (ys - cy) * k).astype(np.float32)
+
+
+def voice_filter(semitones: float, formant: str = "preserved") -> str | None:
+    """ffmpeg audio filter that raises a voice by `semitones` without changing its timing (rubberband), then holds
+    the peak under -1 dBFS: a pitched-up voice gains level in the band phone speakers reproduce best, and AAC
+    overshoots a 0 dBFS peak. None when there is nothing to do."""
+    if formant not in ("preserved", "shifted"):
+        raise ValueError(f"voice_formant must be preserved or shifted, not {formant!r}")
+    if not semitones:
+        return None
+    if not -24 <= semitones <= 24:
+        raise ValueError(f"voice_pitch {semitones} is outside -24..24 semitones")
+    return (f"rubberband=pitch={2 ** (semitones / 12):.6f}:formant={formant}:pitchq=quality:transients=crisp,"
+            "alimiter=limit=0.891:level=false")
 
 
 def motion_kernel(vx: float, vy: float) -> np.ndarray | None:
@@ -582,6 +601,7 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
     reference frame: `ref_t` seconds into the object window, at the window's own playback (so with obj_speed 0.5 the
     frame at ref_t is the source frame at obj_start + ref_t * 0.5)."""
     p = p or Params()
+    afilter = voice_filter(p.voice_pitch, p.voice_formant)  # before the slow part: a bad value fails at once
     out_dir.mkdir(parents=True, exist_ok=True)
     fw, fh, ffps, _ = probe(face_src)
     ow, oh, _, _ = probe(obj_src)
@@ -713,11 +733,12 @@ def render(face_src: Path, obj_src: Path, out_dir: Path, *, model: Path, box: tu
         skin[k] = _lab_stats(lab, skinw)[0]
 
     progress("render")
-    enc = Encoder(out_dir / f"{name}.mp4", W, Hh, fps, audio=face_src, audio_start=face_start)
+    enc = Encoder(out_dir / f"{name}.mp4", W, Hh, fps, audio=face_src, audio_start=face_start, afilter=afilter)
     sbs = None
     if side_by_side:
         sw = int(round(fw * Hh / fh / 2) * 2)
-        sbs = Encoder(out_dir / f"{name}_sbs.mp4", sw + W, Hh, fps, audio=face_src, audio_start=face_start)
+        sbs = Encoder(out_dir / f"{name}_sbs.mp4", sw + W, Hh, fps, audio=face_src, audio_start=face_start,
+                      afilter=afilter)
     # each feature's centre through the track, for the shutter: zero-phase velocity (t-1 -> t+1) / 2
     blur_v = {}
     if p.shutter > 0:

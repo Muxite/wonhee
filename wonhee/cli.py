@@ -334,10 +334,19 @@ def _cmd_track(a, settings) -> int:
     return 0
 
 
+def _fruit_params(a) -> dict | None:
+    pr = json.loads(a.params) if a.params else {}
+    if a.voice_pitch is not None:
+        pr["voice_pitch"] = a.voice_pitch
+    if a.voice_formant is not None:
+        pr["voice_formant"] = a.voice_formant
+    return pr or None
+
+
 def _cmd_fruitface(a, settings) -> int:
     print(service.fruitface(settings, Path(a.face), Path(a.object), box=[float(v) for v in a.box.split(",")],
                             ref=a.ref, obj_start=a.obj_start, obj_dur=a.obj_dur, obj_speed=a.obj_speed,
-                            face_start=a.face_start, dur=a.dur, params=json.loads(a.params) if a.params else None,
+                            face_start=a.face_start, dur=a.dur, params=_fruit_params(a),
                             out=Path(a.out) if a.out else None, name=a.name, progress=_progress))
     return 0
 
@@ -1008,6 +1017,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--obj-speed", type=float, default=1.0, help="object playback speed, 0.5 = half-speed slow motion")
     s.add_argument("--face-start", type=float, default=0.0); s.add_argument("--dur", type=float)
     s.add_argument("--params", help='JSON overrides of fruitface.Params, e.g. \'{"eye_y": 0.36, "mouth_gain": 2}\'')
+    s.add_argument("--voice-pitch", type=float, metavar="SEMITONES",
+                   help="raise the voice, timing kept (lips stay in sync); +9..+12 is the talking-fruit voice")
+    s.add_argument("--voice-formant", choices=["preserved", "shifted"],
+                   help="preserved (default): high but mouth-like; shifted: sped-up chipmunk timbre")
     s.add_argument("--name", default="fruitface"); s.add_argument("--out", help="output folder")
     s.set_defaults(fn=_cmd_fruitface)
     s = sub.add_parser("depth", help="depth map of a photo (Depth Anything V2); --blur for fake shallow focus")
