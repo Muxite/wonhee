@@ -405,6 +405,43 @@ def video_time(tl: "Tl", s: float, secs: float, start: float = 0.0, tail_v: floa
     return (s - start) * main_v / (tail_start - start) if s < tail_start else main_v + (s - tail_start) * tail_v / TAIL_S
 
 
+def lint(spec: dict) -> list[str]:
+    """Where the finished diagram misleads a reader, measured on the same anchors and routes `frame` draws. Two of
+    diagram-design's connector rules (github.com/cathrynlavery/diagram-design, primitives-core.md; read 2026-12-16):
+    a connector must not pass behind a table that is not one of its ends (connectors sit under the tables, so it
+    reads as ending there), and connectors must not share an end point (their crow's feet stack into one mark).
+    Measurement only: the routing is unchanged, so released reels re-render the same. On the 2026-11-26 ER specs,
+    up to 18 of 62 connectors ran behind another table."""
+    ents = {e["id"]: e for e in spec.get("entities", [])}
+    box = lambda e: (e["x"], e["y"], tw(e), th(e))   # noqa: E731
+    behind, ends = [], {}
+    for k, ed in enumerate(spec.get("edges", [])):
+        if ed["a"] not in ents or ed["b"] not in ents:
+            continue
+        ba, bb = box(ents[ed["a"]]), box(ents[ed["b"]])
+        pa, pb = anchors(ba, bb)
+        path = route(pa, pb, pa[1] != ba[1] + ba[3] / 2)
+        for o in ents.values():
+            if o["id"] in (ed["a"], ed["b"]):
+                continue
+            x, y, w, h = box(o)
+            if any(min(p[0], q[0]) < x + w - 2 and max(p[0], q[0]) > x + 2 and min(p[1], q[1]) < y + h - 2
+                   and max(p[1], q[1]) > y + 2 for p, q in zip(path, path[1:])):
+                behind.append(f"{ed['a']}-{ed['b']} behind {o['id']}")
+                break
+        for p in (pa, pb):
+            ends.setdefault((round(p[0]), round(p[1])), []).append(k)
+    out = []
+    if behind:
+        out.append(f"{len(behind)} connector(s) run behind a table that is not their end: " + "; ".join(behind[:6])
+                   + (" ..." if len(behind) > 6 else "") + ". Move a table so the line clears it.")
+    shared = [v for v in ends.values() if len(v) > 1]
+    if shared:
+        out.append(f"{sum(len(v) for v in shared)} connector ends share {len(shared)} point(s): their crow's feet "
+                   f"stack. Give the busy tables more room or fewer edges on one side.")
+    return out
+
+
 def still(spec: dict, at: float, out: str) -> float:
     """One frame at fraction `at` of the sim. Returns sim seconds."""
     tl = timeline(spec)
@@ -422,4 +459,5 @@ def render(spec: dict, out: str, secs: float = 14.0, start: float = 0.0, tail_v:
     for k in range(n):
         ff.stdin.write(frame(tl, sim_time(tl, k / FPS, secs, start, tail_v)).tobytes())
     ff.stdin.close(); ff.wait()
-    return f"sim {tl.total:.0f}s -> {secs:.0f}s (x{tl.total / secs:.1f}), {W}x{H}: {out}"
+    warn = "".join(f"\nWARN {w}" for w in lint(spec))
+    return f"sim {tl.total:.0f}s -> {secs:.0f}s (x{tl.total / secs:.1f}), {W}x{H}: {out}{warn}"

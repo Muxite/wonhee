@@ -2122,7 +2122,8 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
     drawio = scene(sp)   # the spec's scene module (drawio, agents, ...)
     if action == "still":
         total = drawio.still(sp, at, out)
-        return f"sim {total:.0f}s; frame at {at:.2f} -> {out}"
+        warn = "".join(f"\nWARN {w}" for w in drawio.lint(sp)) if hasattr(drawio, "lint") else ""
+        return f"sim {total:.0f}s; frame at {at:.2f} -> {out}{warn}"
     if action == "reel":
         from wonhee.edit.worksim.stack import stack
         d = Path(out).expanduser(); d.mkdir(parents=True, exist_ok=True)

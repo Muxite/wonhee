@@ -312,3 +312,15 @@ def test_tmux_yolo_shell_prompt_and_prompts_left_drain_to_zero():
     tl = tmux.timeline(sp)
     assert tl.inputs[0][4] == "$ " and tl.inputs[0][3].startswith("claude --dangerously")
     assert tl.prompts_left(0.0) == sp["prompts_left"]["total"] and tl.prompts_left(tl.total) == 0
+
+
+def test_drawio_lint_finds_hidden_and_stacked_connectors():
+    from wonhee.edit.worksim import drawio
+    ent = lambda i, x, y: {"id": i, "title": i, "x": x, "y": y, "fields": [["id", "int", "PK"]]}  # noqa: E731
+    clean = {"entities": [ent("a", 0, 0), ent("b", 600, 0)], "edges": [{"a": "a", "b": "b"}]}
+    assert drawio.lint(clean) == []
+    # c sits on the straight line from a to b; a second edge a-b shares both end points
+    bad = {"entities": [ent("a", 0, 0), ent("c", 300, 0), ent("b", 700, 0)],
+           "edges": [{"a": "a", "b": "b"}, {"a": "a", "b": "b"}]}
+    w = drawio.lint(bad)
+    assert any("behind c" in x for x in w) and any("share" in x for x in w)

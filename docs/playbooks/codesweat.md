@@ -126,6 +126,10 @@ progress bars": the "I'm working through" part is the format, and it was dropped
 2. **Stills answer still questions only** (seconds, free): `uv run wonhee worksim still spec.json /tmp/s.png --at
    0.5` and `--at 0.98` show whether the app looks real, glyphs render and the end state is coherent. They cannot show
    the format's point (typing rhythm, cursor, camera, the build order, the hook), so never sign anything off from them.
+   For a `drawio` scene, `still` and `render` also print `WARN` lines from `drawio.lint`. One warns when a connector
+   runs behind a table that is not its end: connectors are drawn under the tables, so it reads as ending there.
+   The other warns when connector ends share a point, because their crow's feet stack into one mark. Move tables
+   until the warnings clear, or keep them deliberately for the sprawl. Both rules come from diagram-design.
 3. **Render and watch** (~1-2 min CPU; this is the first real check, not a luxury):
    `uv run wonhee worksim render spec.json top.mp4 --seconds 14 --tail 1.8 --keys keys.wav`
    (spec `"layout": "split", "height": 900` for the stacked reel; `"zoom": 1.4` for Chen shapes.)
