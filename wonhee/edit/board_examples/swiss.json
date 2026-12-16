@@ -1,0 +1,111 @@
+{
+ "style": "swiss",
+ "handle": "@frictionlessmuk",
+ "slides": [
+  {
+   "title": "Board\nmaxing",
+   "tiles": [
+    {
+     "kind": "files",
+     "at": [
+      0.21,
+      0.12
+     ],
+     "w": 0.32,
+     "items": [
+      "take-01.mp4",
+      "take-02.mp4",
+      "take-03.mp4"
+     ],
+     "caption": "Drop the raw clips in"
+    },
+    {
+     "kind": "code",
+     "at": [
+      0.52,
+      0.12
+     ],
+     "w": 0.3,
+     "rotate": -1.5,
+     "lines": [
+      "<Title text=\"Board\" />",
+      "<Chart data={views} />",
+      "<Captions />"
+     ],
+     "caption": "Write the deck as JSON"
+    },
+    {
+     "kind": "chart",
+     "at": [
+      0.83,
+      0.15
+     ],
+     "w": 0.28,
+     "chart": {
+      "type": "bar",
+      "title": "slides per deck",
+      "y": [
+       4,
+       5,
+       4,
+       6,
+       8,
+       4,
+       7
+      ],
+      "color": "#f0c824"
+     },
+     "caption": "Numbers come from the spec"
+    },
+    {
+     "kind": "image",
+     "at": [
+      0.17,
+      0.5
+     ],
+     "w": 0.2,
+     "aspect": 1.6,
+     "src": "art:physics-grayscott?palette=ember",
+     "badges": [
+      {
+       "text": "A",
+       "pos": "tl"
+      }
+     ],
+     "caption": "Any picture, any grade"
+    },
+    {
+     "kind": "stat",
+     "at": [
+      0.84,
+      0.5
+     ],
+     "w": 0.2,
+     "text": "1.05",
+     "suffix": "×",
+     "caption": "Measured, not guessed"
+    },
+    {
+     "kind": "prompt",
+     "at": [
+      0.21,
+      0.85
+     ],
+     "w": 0.33,
+     "text": "move the chart up a bit",
+     "caption": "Leave a note, re-render"
+    },
+    {
+     "kind": "pill",
+     "at": [
+      0.79,
+      0.86
+     ],
+     "w": 0.33,
+     "text": "Get the deck",
+     "caption": "One accent per slide"
+    }
+   ]
+  }
+ ]
+}

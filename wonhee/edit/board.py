@@ -119,6 +119,15 @@ STYLES: dict[str, dict[str, Any]] = {
         "shadow": 0.0, "frame": "hud", "scanlines": 0.25, "grain": 0.05, "chart_cmap": "viridis",
         "handle_role": "mono", "image_fx": "feature-edge-glitch",
     },
+    # International Typographic Style: white ground, black bold grotesk set tight, one red, a flat grid, no tilt,
+    # no shadow, no rounded corners. Pictures stay square-cut and ungraded.
+    "swiss": {
+        "bg": "#f4f3ef", "ink": "#111111", "muted": "#555555", "accent": "#e30613", "accent2": "#111111",
+        "card": "#ffffff", "card_line": "#111111", "title_role": "grotesk", "title_case": "lower",
+        "title_line_height": 0.86, "title_tracking": -0.045, "kicker_role": "grotesk", "caption_role": "grotesk",
+        "caption_tracking": -0.02, "caption_size": 0.03, "tilt": 0.0, "radius": 0.0, "shadow": 0.0,
+        "frame": "plain", "chart_cmap": "Greys", "chart_font": "ui", "handle_role": "ui_medium",
+    },
 }
 
 
@@ -230,7 +239,7 @@ class Slide(BaseModel):
 
 class Deck(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    style: Literal["elegant", "chaos", "y2k", "techpunk"] = "elegant"
+    style: Literal["elegant", "chaos", "y2k", "techpunk", "swiss"] = "elegant"
     size: str = "3:4"
     theme: dict[str, Any] = {}
     handle: str = ""

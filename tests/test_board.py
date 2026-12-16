@@ -21,7 +21,7 @@ def test_rich_markup():
     assert bd.parse_rich("a *b* c ~d~") == [("a ", "ink"), ("b", "accent"), (" c ", "ink"), ("d", "accent2")]
 
 
-@pytest.mark.parametrize("look", ["elegant", "chaos", "y2k", "techpunk"])
+@pytest.mark.parametrize("look", ["elegant", "chaos", "y2k", "techpunk", "swiss"])
 def test_examples_render_clean(look, tmp_path):
     deck = bd.Deck(**json.loads((EXAMPLES / f"{look}.json").read_text()))
     rep = bd.render_deck(deck, tmp_path, look)

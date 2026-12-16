@@ -385,7 +385,7 @@ def wrapped(spec: str | None = None, example: str | None = None, video: bool = F
 @mcp.tool()
 @_guard
 def board(spec: str | None = None, example: str | None = None, out: str | None = None, style: str | None = None) -> str:
-    """Board carousel slides (title in the middle, tilted cards with captions; looks: elegant, chaos, y2k, techpunk).
+    """Board carousel slides (title in the middle, tilted cards with captions; looks: elegant, chaos, y2k, techpunk, swiss).
     spec: path to a JSON deck; example: a look's name returns a starter deck. style: re-render the deck in another look.
     Writes one PNG per slide, sheet.png and check.json (the measured review) into out (default: out/ beside the deck)
     and returns the paths plus each slide's check. Read docs/playbooks/board.md before writing a deck."""
