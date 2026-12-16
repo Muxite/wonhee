@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/readme/covers.jpg" width="900" alt="Three things wonhee makes, side by side. worksim: a work-screen POV reel, a fake terminal of AI agents deleting and force-pushing, captioned the art of becoming dangerously self inebriated. illustrate: a talking clip in the glyph look with the one-word caption for 14 and a picture card landing on the named thing. art: three seeded effects, a Gray-Scott reaction pattern, a neon circuit and an aerial city.">
+<img src="docs/assets/readme/covers.jpg" width="900" alt="Three carousel covers rendered by wonhee board, each in a different look. Chaos: a scrapbook of polaroids and tape around 27 CLIPS, 1 REEL ringed in blue marker. Techpunk: green terminal panels and highlighter tags, -8.7 LUFS, 2/2 CHECK, THEN IT GETS JUDGED, 0 fail. Y2K: pastel pop-up windows, a log-scale views chart, a pixelated mystery photo and chrome lettering reading my top 8.">
 
 # wonhee
 
@@ -14,7 +14,7 @@
 
 ---
 
-Everything on this page was made by wonhee: a work-screen reel, an illustrated talk and generated art above, the slide below, the clip further down. No stock
+Everything on this page was made by wonhee: three carousel covers in three looks above, the slide below, the clip further down. No stock
 assets, no image generator, **no generated video**. wonhee edits what you actually shot, and makes it look like a
 studio cut it.
 
