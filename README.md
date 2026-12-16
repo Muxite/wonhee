@@ -32,7 +32,7 @@ studio cut it.
   `STEP ONE` titles, a tier board that fills in as you rank things, a `Comment "WORD"` close.
 - **Grades and styles.** Steal a palette from anything you stare at, 203 seeded art effects, film looks, text
   behind the subject, subject masks, depth, a face on any object.
-- **Makes every format.** Reels, carousels in four looks, story cards, work-screen POV reels, product demos with a
+- **Makes every format.** Reels, carousels and covers in five looks, story cards, work-screen POV reels, product demos with a
   perfect cursor, data stills.
 - **Checks its own work.** Layout collisions, safe zones, audio levels, frame-by-frame compares against a
   reference cut, so nothing ships broken.
