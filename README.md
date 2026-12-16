@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/readme/covers.jpg" width="100%" alt="Ten vertical covers side by side, all made by wonhee: a work-screen POV reel with a memory profiler over the face, a day-in-the-life terminal shot, a graded food close-up, a talking marker with a face, the recolor palette tool, a night street vlog with captions, an equation floating over a face, a curve slide drawing on, a glyph-camera face and a glitched GitHub page.">
+<img src="docs/assets/readme/covers.jpg" width="900" alt="Five 9:16 wonhee covers side by side, each rendered by wonhee board in a different look: swiss, techpunk, y2k, chaos and elegant. Each has the title wonhee, the line shoot it, cut it, ship it, two seeded art tiles, a terminal and a 58 nodes stat.">
 
 # wonhee
 
@@ -14,12 +14,12 @@
 
 ---
 
-Everything on this page was made by wonhee: the covers above, the slide below, the clip further down. No stock
+Everything on this page was made by wonhee: five covers in five looks above, the slide below, the clip further down. No stock
 assets, no image generator, **no generated video**. wonhee edits what you actually shot, and makes it look like a
 studio cut it.
 
 <table><tr>
-<td width="42%"><img src="docs/assets/readme/hero.jpg" alt="A techpunk board slide rendered by wonhee: the title WONHEE in a HUD frame, a seeded art effect, a glyph-camera face, a terminal running wonhee illustrate and wonhee cut, and a 58 nodes stat."></td>
+<td width="42%"><img src="docs/assets/readme/hero.jpg" alt="A swiss-style board slide rendered by wonhee: black grotesk title wonhee on off-white, shoot it // cut it // ship it, two seeded art tiles, a terminal running wonhee illustrate and wonhee cut, and 58 nodes in red."></td>
 <td>
 
 ### What it does
@@ -97,7 +97,7 @@ every project, every day.
 | **Ideas** | `sponge` (posts into cards and a build backlog), `ideate` (ideas that cite what they build on), `scout` (trend search to shot list), `larp` (any mundane task as a pro moment), `history` (what you said before), `study` and `breakdown` (frame-exact reads of a reference edit) |
 | **Cut real footage** | `cut` (day-in-the-life reels: pace, exposure match, captions, key clicks), `dayx` (multi-device "day X of making Y", clap-synced, retakes dropped), `illustrate`, `dip_chain`, `word_pops` |
 | **Make it look like something** | 203 seeded [art effects](docs/ART.md), `recolor` (palette pull + regrade), `filter` / `vibe` / `look`, `text_behind`, `track` (subject masks), `fruitface` (a face on any object), `depth` |
-| **Formats** | `board` (carousels in four looks), `wrapped` (story cards), `worksim` (work-screen POV reels), `demo` (real sites, perfect cursor), `slop` (repo card sets), `picmerge`, `photobash`, `viz` |
+| **Formats** | `board` (carousels and covers in five looks, swiss included), `wrapped` (story cards), `worksim` (work-screen POV reels), `demo` (real sites, perfect cursor), `slop` (repo card sets), `picmerge`, `photobash`, `viz` |
 | **Check** | `breakdown --golden` (pass/warn/fail against a reference), `board` layout checks, `audio --check`, `card check` (who it's for, what it earns) |
 | **Ship and learn** | `export`, `publish muksite`, `postgame` (insights screenshots into numbers and a post-game analysis per post) |
 
