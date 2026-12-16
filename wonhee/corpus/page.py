@@ -41,9 +41,12 @@ table.fmt th:first-child,table.fmt td:first-child{text-align:left}.dim{color:var
 
 JS = r"""
 const D = JSON.parse(document.getElementById('data').textContent);
-const W = 860, H = 520, M = {l: 58, r: 12, t: 10, b: 36};
+const W = 860, H = 520, M = {l: 58, r: 12, t: 28, b: 36};
 const svg = document.getElementById('svg'), tip = document.getElementById('tip');
-const pts = D.posts.filter(p => p.plays != null && p.posted_at);
+const cutoff = Date.now() - D.window_days * 864e5;
+const all = D.posts.filter(p => p.plays != null && p.posted_at);
+const pts = all.filter(p => Date.parse(p.posted_at) >= cutoff);
+document.getElementById('off').textContent = all.length - pts.length ? `${all.length - pts.length} posts older than ${D.window_days} days are off the chart (still in the table).` : '';
 const ts = pts.map(p => Date.parse(p.posted_at)), ys = pts.map(p => Math.max(1, p.plays));
 const x0 = Math.min(...ts), x1 = Math.max(...ts), ly0 = Math.floor(Math.log10(Math.min(...ys))),
       ly1 = Math.ceil(Math.log10(Math.max(...ys)));
@@ -52,7 +55,7 @@ const Y = v => H - M.b - (Math.log10(Math.max(1, v)) - ly0) / Math.max(1, ly1 - 
 const NS = 'http://www.w3.org/2000/svg';
 function el(n, a, p) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]);
   (p || svg).appendChild(e); return e; }
-const fmtN = v => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'K' : v;
+const fmtN = v => v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'K' : v;
 let hi = null, sel = null;
 function colour(f) {
   if (hi) return f === hi ? 'var(--s1)' : 'var(--other)';
@@ -70,7 +73,7 @@ function draw() {
   const order = pts.slice().sort((a, b) => (colour(a.format) === 'var(--other)') - (colour(b.format) === 'var(--other)')).reverse();
   for (const p of order) {
     const c = el('circle', {class: 'dot' + (p === sel ? ' sel' : ''), cx: X(Date.parse(p.posted_at)), cy: Y(p.plays),
-      r: p.mature ? 5 : 3.5, fill: colour(p.format), 'fill-opacity': p.mature ? 0.9 : 0.45});
+      'data-code': p.code, r: p.mature ? 5 : 3.5, fill: colour(p.format), 'fill-opacity': p.mature ? 0.9 : 0.45});
     c.onmousemove = e => { tip.style.display = 'block'; tip.style.left = e.clientX + 12 + 'px';
       tip.style.top = e.clientY + 12 + 'px'; tip.innerHTML = `<b>@${p.owner}</b> · ${p.format || 'not extracted'}<br>`
       + `${p.plays.toLocaleString()} plays · ${p.posted_at.slice(0, 10)}${p.outlier != null ? ` · ${p.outlier}× creator median` : ''}`
@@ -84,7 +87,7 @@ function show(p) {
   const a = p.anatomy, box = document.getElementById('card');
   if (!a) { box.innerHTML = `<h3>@${esc(p.owner)}</h3><a href="${esc(p.url)}">${esc(p.url)}</a><p class=dim>Not extracted yet (in the queue).</p>`; return; }
   box.innerHTML = `<h3>@${esc(p.owner)} · ${esc(a.format)}</h3><div class=dim>${p.plays.toLocaleString()} plays · `
-    + `${p.posted_at.slice(0, 10)} · ${p.duration_s ?? '?'} s · <a href="${esc(p.url)}" target=_blank>open</a></div>`
+    + `${p.posted_at.slice(0, 10)} · ${p.duration_s != null ? Math.round(p.duration_s) : '?'} s · <a href="${esc(p.url)}" target=_blank>open</a></div>`
     + `<p><b>Hook</b> <span class=dim>(${esc(a.hook_type)}, ${esc(a.hook_source)})</span><br>“${esc(a.hook_text)}”</p>`
     + `<p><b>Lever</b> ${esc(a.lever || '–')}${a.lever_2 && a.lever_2 !== 'none' ? ' + ' + esc(a.lever_2) : ''}${a.fear ? ' · fear: ' + esc(a.fear) : ''}</p>`
     + `<p><b>Method</b><br>${esc(a.method)}</p><table>${(a.beats || []).map(b => `<tr><td class=dim>${b.t_s}s</td>`
@@ -106,6 +109,9 @@ legend(); draw();
 """
 
 
+WINDOW_DAYS = 120  # hashtag pulls return some old hits; they would squash the recent cloud into one column
+
+
 def build(home: Path, niche: str | None = None, out: Path | None = None) -> Path:
     c = store.connect(home)
     rs = rank.rows(c, niche)
@@ -116,7 +122,7 @@ def build(home: Path, niche: str | None = None, out: Path | None = None) -> Path
               "plays": r["plays"], "format": r["format"], "mature": r["mature"], "outlier": r["outlier"],
               "duration_s": r["duration_s"], "anatomy": json.loads(r["anatomy"]) if r["anatomy"] else None}
              for r in rs]
-    data = {"posts": posts, "formats": fm, "top": top, "counter": cnt}
+    data = {"posts": posts, "formats": fm, "top": top, "counter": cnt, "window_days": WINDOW_DAYS}
     k = cnt["by_kind"]
     title = f"Corpus · {niche or 'all niches'}"
     creators = len({r["owner"] for r in rs})
@@ -161,7 +167,7 @@ def build(home: Path, niche: str | None = None, out: Path | None = None) -> Path
 <div class=ctl>Highlight format <select id=pick><option value="">top 3 by median</option></select></div>
 <div id=legend class=legend></div>
 <div class=row><div id=plot><svg id=svg viewBox="0 0 860 520" width="100%" role=img
-aria-label="scatter of posts: date against plays"></svg></div><div id=card><p class=dim>Click a dot.</p></div></div>
+aria-label="scatter of posts: date against plays"></svg><div id=off class=note></div></div><div id=card><p class=dim>Click a dot.</p></div></div>
 {''.join(tbl)}
 <p class=note>Lanes: {html.escape(lanes)}. Plays are Apify snapshots of public counts. Formats, hooks and beats are
 filled by the local intern from OCR + transcript (no metrics in its prompt). Steal the pipeline, not the formats:
