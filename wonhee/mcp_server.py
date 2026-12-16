@@ -147,7 +147,9 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     plan.json lists every boundary's distance from the beat), listen (target = a reel: with
     ref = the bed's source (from ref_in s), fails on a splice or loop in the bed; lists speech), grid (target = a song
     or reel: measured beat grid from `at` for `dur` s, BPM, kick/snare/hat hits, sections, impact kicks; src = a
-    rendered reel whose bed starts at `at`: each cut's distance from the beat in frames).
+    rendered reel whose bed starts at `at`: each cut's distance from the beat in frames), legible (target = a captioned
+    video, ref = the same render without captions: WCAG contrast of each caption against what is behind it, 4 per s;
+    fails under 3:1 and names the fix; beats runs it on every render).
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,

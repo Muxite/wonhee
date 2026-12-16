@@ -212,6 +212,11 @@ What it gives you, and why (measured on the trend refs, [insta-2026-12-13.md](..
   made elsewhere with `wonhee cut grid song --at IN --src reel.mp4` (cuts from the shot detector: dips and fades are
   missed). Method from video-shotcraft (least-squares grid, 0.5x/2x check, render-back check). On the wakeup ref
   it reads 65.35 BPM (hand grid: 65.0) and puts the second-strongest kick at beat 5, 4.64 s: the drop.
+- **Captions you can read on every frame.** Every render measures each caption against the pixels really behind it
+  (4 samples a second plus every frame deep in a dip) and puts the verdict in plan.json `legible`: under 3:1 is FAIL
+  in the command's output, under 4.5:1 a warning, each with the fix (a stroke or backing of the opposite colour). White
+  letters over a dip to white need a solid stroke: drawtext's default 45 % border reads 3.2:1 there. Check a reel made
+  elsewhere with `wonhee cut legible preview.mp4 --ref blank.mp4` (the same render without captions).
 - **Dips with the caption swapped on the peak.** `"out": "white"` or `"black"`. Give `"dip": [up, hold, down]`: those
   are the exact visible frame counts the ledger measures. The old `[up, down]` form measures (up-1) / 1 / (down-1),
   so v8/v9's `[3, 3]` came out 2 / 1 / 2, a third of the refs. Measured at 30 fps (`wonhee study`, 2026-12-13): the

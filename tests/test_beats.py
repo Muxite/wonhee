@@ -224,3 +224,16 @@ def test_fit_blur_keeps_the_whole_picture_over_a_blurred_fill():
     assert out.shape == (192, 108, 3)
     assert out[96, 2, 2] > 200 and out[96, 2, 0] < 50  # the picture's own left edge is there, sharp
     assert out[5, 54].max() < 120  # the fill above it is the darkened blur
+
+
+def test_render_measures_caption_contrast_on_every_sampled_frame(spec, tmp_path):
+    s = json.loads(spec.read_text())
+    s["caption"] = {"engine": "pil", "font": "Archivo-VF.ttf", "size": 60, "color": "white", "stroke": 0}
+    p = tmp_path / "w.json"
+    p.write_text(json.dumps(s))
+    leg = beats.render(p, tmp_path / "plain")["legible"]
+    assert leg["verdict"] == "fail" and leg["frames_with_caption"] > 3   # white letters over the white dip
+    assert any(abs(f["t"] - 0.5) < 0.1 for f in leg["flagged"]) and "black" in leg["flagged"][0]["fix"]
+    s["caption"]["stroke"] = 6
+    p.write_text(json.dumps(s))
+    assert beats.render(p, tmp_path / "stroked")["legible"]["verdict"] == "pass"

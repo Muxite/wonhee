@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/readme/covers.jpg" width="900" alt="Five 9:16 wonhee covers side by side, each rendered by wonhee board in a different look: swiss, techpunk, y2k, chaos and elegant. Each has the title wonhee, the line shoot it, cut it, ship it, two seeded art tiles, a terminal and a 58 nodes stat.">
+<img src="docs/assets/readme/covers.jpg" width="900" alt="Three things wonhee makes, side by side. worksim: a work-screen POV reel, a fake terminal of AI agents deleting and force-pushing, captioned the art of becoming dangerously self inebriated. illustrate: a talking clip in the glyph look with the one-word caption for 14 and a picture card landing on the named thing. art: three seeded effects, a Gray-Scott reaction pattern, a neon circuit and an aerial city.">
 
 # wonhee
 
@@ -14,7 +14,7 @@
 
 ---
 
-Everything on this page was made by wonhee: five covers in five looks above, the slide below, the clip further down. No stock
+Everything on this page was made by wonhee: a work-screen reel, an illustrated talk and generated art above, the slide below, the clip further down. No stock
 assets, no image generator, **no generated video**. wonhee edits what you actually shot, and makes it look like a
 studio cut it.
 
