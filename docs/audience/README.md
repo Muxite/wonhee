@@ -8,6 +8,19 @@ Full report: claude.ai artifact "Audience intelligence department" (2026-12-15).
 Muk, 2026-12-15: "dont think shallow think deep, but dont let deep thinking prevent action." The deeper we know the
 reader, the bigger the advantage: stack every legal one.
 
+## Terms (Muk, 2026-12-16)
+
+Two different things, never mixed up:
+
+- **Simulated viewer**: an agent that pretends to be a member of the target audience and reacts to a draft ("would I
+  stop, send, follow?"). This is **off**: Muk does the audience review (§4). The card's `persona_panel` is a simulated
+  viewer, and it stays empty.
+- **Computer vision**: code or a model that checks whether we drew things right: text overflowing its box, captions
+  out of the safe zone, a wrong frame, the hook not on screen by 0.5 s, motion against the golden. This is **on** and
+  wanted. `breakdown`, `study` pass 2, `board`'s measured check and the file check are computer vision.
+
+Don't say "AI viewing", "AI review" or "vision check" without saying which one you mean.
+
 ## 1-2. Who watches and what they fear (private)
 
 Our measured audience (age, gender, country, non-follower share per post) and the fear map (relief, satire,
@@ -37,13 +50,13 @@ the rubric for the role, simulate each reader, fit every one.
 ## 4. Muk reviews; we predict and measure (no simulated viewers yet)
 
 Muk, 2026-12-15: "lets not try to simulate the viewers too much yet. that might not be too reliable and wasnt needed so
-far (ai viewing is a bit of a weakness rihg now). i will be doing the review." So:
+far (ai viewing is a bit of a weakness rihg now). i will be doing the review." So, in the terms above:
 
-- **No persona panel, no AI audience verdict.** The card schema keeps an optional `persona_panel` field; it stays off. Agents never report a model's guess about viewers (a swipe time, "would
+- **No simulated viewer.** The card schema keeps an optional `persona_panel` field; it stays off. Agents never report a model's guess about viewers (a swipe time, "would
   send it to a friend", a score out of 10) as if it were a measurement. The dayinlife Gemini viewer did exactly that.
 - **Muk is the audience review.** The brief's `audience` block (§7) tells him who it is for; he judges the fit.
-- **Measured checks stay**: the originality rule check, the half-second hook and the golden compare (`breakdown
-  --golden`) are measurements, not simulations.
+- **Computer vision stays**: the originality rule check, the half-second hook and the golden compare (`breakdown
+  --golden`) measure what we drew; they don't pretend to be a viewer.
 - **Predict, then measure.** The card's `predicted_outcome` goes into the ledger before posting (§7); the PGA scores it
   against real insights. That is how the system learns the audience: from real numbers, not imagined viewers.
 
@@ -62,10 +75,10 @@ Models learned the internet months ago. A joke format a model "knows" is probabl
 
 | limit | what happens | the workaround |
 |---|---|---|
-| vision mislabels pixels and identity (1 in 5 claims) | invented zooms, wrong song names | `wonhee study` pass 2 ledger; never caption a name from a model |
+| computer vision (a vision model) mislabels pixels and identity (1 in 5 claims) | invented zooms, wrong song names | `wonhee study` pass 2 ledger; never caption a name from a model |
 | sparse frame sampling misses 0.2 s events | "no cuts" on a reel full of cards | frame strips or 1 fps minimum; 0.2 s slices for the reference that matters |
 | culture lag | stale formats, boomer phrasing | fresh-evidence rule (§5) |
-| AI viewing is unreliable | flat 6/10 scores, swipe times passed off as data | no simulated viewers; Muk reviews; real insights in the PGA |
+| simulated viewers are unreliable | flat 6/10 scores, swipe times passed off as data | no simulated viewers; Muk reviews; real insights in the PGA |
 | safe, nice, generic | captions with no edge, no insult, no number | write 5 versions, keep the most specific and the most uncomfortable, let Muk cut |
 | can't feel a hook | passes a slow open | measured hook (`breakdown --golden`), the 0.5 s rule; Muk reviews |
 | no ground truth on why a post worked | stories invented after the fact | prediction before posting, PGA after, label guesses `guess:` |
@@ -88,7 +101,7 @@ the one clean measurement. Pressure + cure is untested. It's an optional second 
 | `credibility` (required) | `claims`, `claims_checked`, `numeric_claims_have_sources`, `human_signoff`: Muk's roughly 5-minute fact-check. It's not overhead; it is the product |
 | `originality` (required) | `own_pixels`, `own_caption`, `own_edit`, plus `borrowed`. An idea or structure may be borrowed; pixels may not |
 | `fresh_evidence` | `format_examples_last_14d`, `format_status` (alive, cooling, dead, unknown) (§5) |
-| `persona_panel` | **optional and off** (§4). A card may carry the scores, but nothing requires them and no gate reads them |
+| `persona_panel` | the simulated viewer: **optional and off** (§4). A card may carry the scores, but nothing requires them and no gate reads them |
 
 Units: `sends_per_reach` and `profile_visit_rate` are % of reach, `follows_per_1k_reach` is follows per 1,000 reach,
 and `saves` and `keyword_comments` are counts. Each move is graded on its own signal: relief on sends; serial on
@@ -140,7 +153,7 @@ Survey 2026-12-15. Before building anything audience-shaped, extend one of these
 | history miner (Muk's words → LEARNED.md) | `wonhee history mine / distill` | ran once (12-06); weekly timer not installed | install `deploy/systemd/wonhee-taste.timer` |
 | postgame reader (insights screenshots → PGA) | `wonhee postgame ingest`, `postgame_read` | alive, last 2026-12-06; 12+ PGAs overdue | AUDIENCE.md §1 roll-up; prediction scoring |
 | grab + metric snapshots | `wonhee grab --mine`, `metric_snapshot` | alive, scraper numbers can be stale | 3 h / day 1 / day 7 checkpoints (eujin poller) |
-| Gemini viewer persona | `data/projects/2026-12-03-dayinlife/work/viewer.py` (gitignored one-off) | used on dayinlife v7/v8: wrong persona, flat 6/10, swipe time shown to Muk as fact | parked (§4: Muk reviews); keep it out of hand-offs |
+| Gemini simulated viewer | `data/projects/2026-12-03-dayinlife/work/viewer.py` (gitignored one-off) | used on dayinlife v7/v8: wrong persona, flat 6/10, swipe time shown to Muk as fact | parked (§4: Muk reviews); keep it out of hand-offs |
 | word_pops (keyword photo pops) | `nodes/wordpops` | built 12-14, never ran | talking-head pressure+cure format (AUDIENCE.md §2) |
 
 Missing (no home yet): a cross-post audience roll-up, a prediction ledger with calibration, comment-text mining, a

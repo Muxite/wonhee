@@ -27,6 +27,8 @@ and key issues the better." The full stance is automax `agents/_company/STANCE.m
 - **Think deep, then act.** Read between the lines (who it is for, what they fear, what they will do next), then ship
   the best move and let the result correct you.
 - **Know the viewer.** Every piece names its segment, fear and target signal: [docs/audience/README.md](docs/audience/README.md).
+- **Two terms, never mixed** (Muk, 2026-12-16): a **simulated viewer** is an agent pretending to be an audience member
+  (off: Muk reviews); **computer vision** checks that we drew it right (overflow, safe zones, frames, hook timing; on).
 - **Know your limits.** Models misread pixels, invent names and numbers, lag the culture and drift to safe, generic
   output. Measure, check pixels, pull fresh examples, and route the step to a tool that can see or measure it.
 - **Don't let features die.** Before building, check whether Wonhee already has it (`wonhee node usage`, TOOLS.md,

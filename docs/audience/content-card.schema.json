@@ -162,7 +162,7 @@
   },
   "PersonaScores": {
    "additionalProperties": false,
-   "description": "Optional and off: carried if someone scored it, read by no gate.",
+   "description": "Simulated-viewer scores: optional and off. Carried if someone scored it, read by no gate.",
    "properties": {
     "P1": {
      "anyOf": [

@@ -8,7 +8,8 @@ scores it after posting.
 
 Gates reject, they don't warn: a draft fails gate 3 until its claims are checked and Muk signs off. Two of the contract's eight need a person and are listed, not checked: pressure aimed at
 a viewer's worth (gate 5, Muk's review) and transactional-only auto-replies (gate 7, an operating rule). The persona
-panel is optional and off (Muk, 2026-12-15: AI viewing is weak, he reviews): a card may carry scores, nothing requires
+panel is a simulated viewer (an agent pretending to be an audience member), optional and off (Muk, 2026-12-15:
+he reviews; see docs/audience/README.md § Terms): a card may carry scores, nothing requires
 them and no gate reads them. human_signoff is Muk's review.
 
 Engine only: dicts and files in, text out, no DB. Unknown actuals are None, never 0."""
@@ -81,7 +82,7 @@ class Serial(_M):
 
 
 class PersonaScores(_M):
-    """Optional and off: carried if someone scored it, read by no gate."""
+    """Simulated-viewer scores: optional and off. Carried if someone scored it, read by no gate."""
     P1: float | None = Field(None, ge=0, le=10)
     P2: float | None = Field(None, ge=0, le=10)
     P3: float | None = Field(None, ge=0, le=10)
