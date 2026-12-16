@@ -2009,6 +2009,9 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     md += f"\n\nside-by-side video: {video}"
     md_path.write_text(md + "\n")
     md += f"\nwritten: {md_path}"
+    from wonhee import trials
+    trials.log("wonhee-golden", f"{v.name} vs golden {g.name}", "discard" if bd.verdict(checks) == "fail" else "keep",
+               metric="checks_passed", value=sum(c.status == "pass" for c in checks), n=len(checks), evidence=md_path)
     return bd.verdict(checks) != "fail", md
 
 

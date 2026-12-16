@@ -302,10 +302,26 @@ def commit(snap: Snapshot, *, pga: Path | None = None, registry: Path | None = N
     how = write_pga(pga, section, snap)
     saved = save(snap, snap_dir)
     reg = update_registry(registry or pga_dir / "REGISTRY.md", snap)
+    _trial(snap, snap_dir, pga)
     return (f"{wtxt}{how} the day-{snap.day} snapshot in {pga}\nsaved {saved}\n"
             f"registry row {'updated' if reg else 'not found (add a row that links ' + snap.slug + '.md)'}\n"
             f"previous snapshot: {prev.taken if prev else 'none'}\n"
             "Not written: PGA §3 (why it worked or did not). That needs the post's content and a person's judgement.")
+
+
+def _trial(snap: Snapshot, snap_dir: Path | None, pga: Path) -> None:
+    """The post as one trial of loop `wonhee-postgame`: plays over the median of every other post's latest snapshot.
+    Decision `hold`: the judge reads it at a fixed age, a later snapshot is a new row."""
+    from statistics import median
+
+    from wonhee import trials
+    d = snap_dir or SNAP_DIR
+    others = [h[-1].summary.views for p in d.iterdir() if p.is_dir() and p.name != snap.slug
+              for h in [history(p.name, d)] if h] if d.is_dir() else []
+    base = median(others) if others else None
+    trials.log("wonhee-postgame", f"{snap.slug} day {snap.day}", "hold", metric="plays_vs_own_median",
+               value=round(snap.summary.views / base, 3) if base else None, baseline=base, n=len(others),
+               evidence=pga, note=f"{snap.summary.views} views at day {snap.day}")
 
 
 def add(snapshot_json: str | Path, *, pga: Path | None = None, registry: Path | None = None, snap_dir: Path | None = None,
