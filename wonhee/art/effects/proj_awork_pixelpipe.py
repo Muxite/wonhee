@@ -20,6 +20,8 @@ from .graph_dag import expand_path
         params={"rows": (3, "tiled DAG bands"), "cell": (0.06, "pixel-wave cell / width"), "depth": (2, "quartering levels"),
                 "edge": (3.4, "edge width px at 1500"), "node": (0.30, "node radius / band height share per row slot"),
                 "bg_alpha": (1.0, "pixel field strength"), "accent_hue": (28.0, "coral accent hue (oklch deg)"),
+                "hot_w": (1.5, "coral chain width, multiple of edge"), "node_r": (0.062, "node radius / band height"),
+                "edge_a": (1.0, "non-chain edge width multiplier (0 hides them)"),
                 "wave_deep": (0.55, "tone of the pixel field's densest cells (teal)")})
 def pixelpipe(ctx):
     W, H = ctx.size
@@ -61,21 +63,21 @@ def pixelpipe(ctx):
             for u, v in zip(ch[:-1], ch[1:]):
                 pts = gk.s_curve(px[u], px[v], True, 24, 0.5)
                 if (u, v) in hp:
-                    gk.m_line(hot, pts, ew * 1.5)
-                else:
-                    gk.m_line(cb.mask(pal.canvas), pts, ew + 4 * sc)
-                    gk.m_line(eb.mask(dark), pts, ew)
+                    gk.m_line(hot, pts, ew * float(ctx.p('hot_w')))
+                elif float(ctx.p('edge_a')) > 0:
+                    gk.m_line(cb.mask(pal.canvas), pts, ew * float(ctx.p('edge_a')) + 4 * sc)
+                    gk.m_line(eb.mask(dark), pts, ew * float(ctx.p('edge_a')))
         for i in range(lay.n_real):
             c = px[i]
-            rad = 0.062 * bh
+            rad = float(ctx.p('node_r')) * bh
             if i in chain:
                 hotn.append((c, rad * 1.15))
-            else:
+            elif float(ctx.p('edge_a')) > 0:
                 gk.m_disc(nb.mask(pal.canvas, 1.0, 0), c, rad + 3 * sc)
                 gk.m_disc(nb.mask(dark, 1.0, 1), c, rad)
         a, z = px[chain[0]], px[chain[-1]]
         if prev_end is not None:
-            gk.m_line(hot, gk.s_curve(prev_end, a, False, 30, 0.6), ew * 1.5)
+            gk.m_line(hot, gk.s_curve(prev_end, a, False, 30, 0.6), ew * float(ctx.p('hot_w')))
         prev_end = z
     cb.flush(); eb.flush(); nb.flush()
     cv.paint(hot, coral, 1.0)
