@@ -6,7 +6,7 @@ import wave
 import numpy as np
 import pytest
 
-from tests.test_beats import _track
+from tests.test_beat_map import _track
 from wonhee.analyze.beats import SR
 from wonhee.edit import edl
 
