@@ -646,6 +646,435 @@ def depth(settings, src: Path, *, blur: float = 0.0, focus: float | None = None,
         lpath = out / f"{src.stem}.lens.jpg"
         cv2.imwrite(str(lpath), dp.lens_blur(im, d, focus=focus, strength=blur), [cv2.IMWRITE_JPEG_QUALITY, 95])
         lines.append(f"lens blur: {lpath}")
+
+
+def make(fmt: str, spec: dict | Path | None = None, *, out_dir: Path | None = None, final: bool = False,
+         plan: bool = False, conn=None) -> str:
+    """Build a reel of one kind (wonhee/formats/<fmt>) from a short spec; `fmt` "list" names the kinds, and a format
+    with no spec returns its README (joke shape and keys). `fmt` "timeline" renders a raw timeline spec (edit/edl.py)."""
+    import json
+
+    from wonhee import formats
+
+    if fmt == "list":
+        return "\n".join(formats.describe(n).splitlines()[0].lstrip("# ") for n in formats.names())
+    if spec is None:
+        return formats.describe(fmt)
+    base = None
+    if isinstance(spec, (str, Path)):
+        base = Path(spec).expanduser().parent
+        spec = json.loads(Path(spec).expanduser().read_text(encoding="utf-8"))
+    if conn is not None and "lib:" in json.dumps(spec):   # library parts by name ("lib:bw_man@anchor")
+        spec = resolve_library(conn, spec)
+    out_dir = Path(out_dir) if out_dir else (base or Path.cwd()) / f"{fmt}-out"
+    if fmt == "timeline":   # a raw timeline spec: one-off layouts that are not a reel kind (yet)
+        from wonhee.edit import edl
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / ("timeline.mp4" if final else "timeline.draft.mp4")
+        r = edl.render(spec, out, draft=not final, silent_copy=bool(spec.get("silent_copy")), base=base, plan=plan)
+        if plan:   # a dry run: the resolved times and the command, nothing rendered
+            return json.dumps(r, indent=1, ensure_ascii=False)
+        return f"{out} ({r['duration']:.2f} s)"
+    return formats.run(fmt, spec, out_dir, draft=not final)
+
+
+def clip_add(conn, home: Path, src: Path, *, name: str, kind: str, anchor: str | None = None, audio: str = "keep",
+             tags: str = "", credit: str | None = None, source_url: str | None = None, notes: str = "") -> str:
+    """Put a reel part (meme, sound, reaction, b-roll, own footage) in the library under data/library/<kind>/ with the
+    moment that matters. anchor: "drop" or "cut" (measured with the atlas), a time ("0.12"), or a named time
+    ("snap=9.9"). Timelines then use "lib:<name>" as a src and "lib:<name>@anchor-0.5" as a time."""
+    import json
+    import shutil
+
+    from wonhee.analyze import atlas as at
+    from wonhee.db.repo import library
+    from wonhee.media import sha256_file
+
+    src = Path(src).expanduser()
+    a, _ = at.cached(src, home / "atlas")
+    a_name, a_t = None, None
+    if anchor:
+        a_name, _, val = anchor.partition("=")
+        if val:
+            a_t = float(val)
+        elif anchor == "drop":
+            a_t = (a.get("audio") or {}).get("drop")
+            if a_t is None:
+                raise ValueError(f"{src.name}: no drop measured (no audio, or no drop found); give a time instead")
+        elif anchor == "cut":
+            cs = (a.get("video") or {}).get("cuts") or []
+            if not cs:
+                raise ValueError(f"{src.name}: no cut measured; give a time instead")
+            a_t = cs[0]
+        else:
+            try:
+                a_name, a_t = "anchor", float(anchor)
+            except ValueError:
+                raise ValueError(f"anchor {anchor!r}: use drop, cut, a time, or name=time") from None
+    dest = home / "library" / kind / f"{name}{src.suffix.lower()}"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.resolve() != dest.resolve():
+        shutil.copy2(src, dest)
+    library.put(conn, {"name": name, "kind": kind, "path": str(dest), "sha256": sha256_file(dest),
+                       "duration": a["duration"], "anchor_name": a_name, "anchor_t": a_t, "audio_role": audio,
+                       "tags": tags, "credit": credit, "source_url": source_url, "notes": notes,
+                       "atlas_json": json.dumps(a)})
+    where = f", {a_name} at {a_t:.3f} s" if a_t is not None else ""
+    return f"library: {name} ({kind}, {a['duration']:.2f} s{where}, audio {audio}) -> {dest}"
+
+
+def clip_find(conn, query: str | None = None, *, kind: str | None = None) -> str:
+    """List the library, or search it by words (name, tags, notes, anchor)."""
+    from wonhee.db.repo import library
+
+    rows = [(None, c) for c in library.all_(conn, kind)] if not query else library.search(conn, query, kind)
+    if not rows:
+        return "library: nothing" + (f" matches {query!r}" if query else " yet (wonhee clip add)")
+    out = []
+    for score, c in rows:
+        anc = f" · {c['anchor_name']} {c['anchor_t']:.2f} s" if c["anchor_t"] is not None else ""
+        out.append(f"{c['name']:<18} {c['kind']:<8} {c['duration'] or 0:5.2f} s{anc} · audio {c['audio_role']}"
+                   + (f" · {c['tags']}" if c["tags"] else "") + (f" · credit {c['credit']}" if c["credit"] else "")
+                   + (f"  ({score:.2f})" if score is not None else ""))
+    return "\n".join(out)
+
+
+def resolve_library(conn, spec):
+    """Replace "lib:<name>" with the file's path and "lib:<name>@anchor[+-x]" with the anchor time (in the file's own
+    seconds), anywhere in a spec. Unknown names fail with the name."""
+    import re
+
+    from wonhee.db.repo import library
+
+    pat = re.compile(r"^lib:([\w.-]+)(?:@anchor([+-][0-9.]+)?)?$")
+
+    def walk(x):
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [walk(v) for v in x]
+        if isinstance(x, str) and x.startswith("lib:"):
+            m = pat.match(x)
+            if not m:
+                raise ValueError(f"{x!r}: write lib:<name> or lib:<name>@anchor-0.5")
+            c = library.get(conn, m.group(1))
+            if c is None:
+                raise ValueError(f"{x!r}: no library part named {m.group(1)!r} (wonhee clip list)")
+            if "@anchor" not in x:
+                return c["path"]
+            if c["anchor_t"] is None:
+                raise ValueError(f"{x!r}: {m.group(1)} has no anchor")
+            return round(c["anchor_t"] + float(m.group(2) or 0), 4)
+        return x
+    return walk(spec)
+
+
+def ideas(conn, settings, topic: str, *, n: int = 24, top: int = 5, out_dir: Path | None = None,
+          model: str | None = None, results: Path | None = None) -> str:
+    """The idea matrix: n joke cards for a topic across the four kinds and the formats, written by one model call and
+    ranked by a second against the voice rules and past results; captions that break a voice rule are marked down by
+    code. Writes ideas.json (all) and ideas.md (the best `top`). Costs about $0.05-0.50 with a strong model."""
+    from wonhee import formats
+    from wonhee.config import REPO_ROOT
+    from wonhee.review import ideas as ix
+
+    if model:
+        settings = settings.model_copy(update={"llm_model": model})
+    reg = Path(results) if results else REPO_ROOT / "docs" / "postgame" / "REGISTRY.md"
+    res = reg.read_text(encoding="utf-8") if reg.exists() else None
+    fm = {f: formats.describe(f).splitlines()[0].lstrip("# ") for f in formats.names()}
+    out = Path(out_dir) if out_dir else settings.home / "ideas" / re.sub(r"[^a-z0-9]+", "-", topic.lower())[:40]
+    got, cost = ix.matrix(conn, settings, topic, n=n, formats=fm, results=res)
+    js, md = ix.write(got, out, top, topic, cost)
+    lines = [f"ideas: {len(got)} for {topic!r}, ${cost:.3f} ({settings.llm_model})"
+             + ("" if res else "; no results registry found, ranked without past posts")]
+    for k, x in enumerate(got[:top]):
+        lines.append(f"  {k}. {x['score']:.1f} [{x['kind']}/{x['format']}] {x['caption'][:90]}")
+    return "\n".join(lines + [f"-> {md}", f"-> {js}"])
+
+
+def voice_check(text: str, *, kind: str = "", doc: Path | None = None) -> str:
+    """Check a caption against the voice rules (docs/production/voice.md): the checkable lines, by program. Prints the
+    prose rules too, for whoever writes the next version. kind: the post's kind (trend, subvert, larp ...), so rules
+    scoped to it apply."""
+    from wonhee.review import voice
+
+    rules = voice.load(doc or voice.DOC)
+    fs = voice.lint(text, rules, scopes=tuple(k for k in kind.split(",") if k))
+    if not fs:
+        return f"voice: ok ({len(rules)} checkable rules)"
+    worst = "FAIL" if any(f.level == "fail" for f in fs) else "WARN"
+    return "\n".join([f"voice: {worst}"] + [f"  {f.level.upper()} [{f.rule}] {f.message}" for f in fs])
+
+
+def joke(action: str, folder: Path, fields: dict | None = None) -> str:
+    """The joke card (joke.json in a post folder), written before any build: action "new" writes it (fields fill what
+    is known), "check" says what is missing or off (and runs the caption through the voice rules), "show" prints it
+    for the owner. Build after the owner's OK (set "approved" to the date)."""
+    from wonhee import formats
+    from wonhee.review import joke as jk
+
+    folder = Path(folder).expanduser()
+    if action == "new":
+        if fields and fields.get("idea"):   # "ideas.json:3": start from an idea in a matrix
+            import json
+            src, _, k = str(fields.pop("idea")).rpartition(":")
+            picked = json.loads(Path(src).expanduser().read_text(encoding="utf-8"))["ideas"][int(k)]
+            fields = {**{f: picked.get(f) for f in jk.FIELDS}, **fields}
+        p = jk.new(folder, **(fields or {}))
+        return f"{p}\n" + jk.render(jk.load(p))
+    card = jk.load(folder)
+    if action == "show":
+        return jk.render(card)
+    if action != "check":
+        raise ValueError("action: new, check or show")
+    res = jk.check(card, formats.names())
+    worst = "FAIL" if any(lv == "fail" for lv, _, _ in res) else "WARN" if any(lv == "warn" for lv, _, _ in res) else "OK"
+    return "\n".join([f"joke card: {worst}"] + [f"  {lv.upper()} {k}: {m}" for lv, k, m in res])
+
+
+def check(src: Path, *, out_dir: Path | None = None) -> str:
+    """Automatic checks on a render (format, black / frozen / silent stretches, loudness, loop seam, text inside
+    Instagram's safe zones; reads <stem>.resolved.json and <stem>.slot.json if present). Writes <stem>.check.json.
+    Run it on every draft before it goes to the owner; "fail" means fix before sending."""
+    import json
+
+    from wonhee.review import gates
+
+    src = Path(src).expanduser()
+    gs = gates.run_all(src)
+    out = (Path(out_dir) if out_dir else src.parent) / f"{src.stem}.check.json"
+    out.write_text(json.dumps(gates.to_json(gs), indent=1, ensure_ascii=False), encoding="utf-8")
+    mark = {"pass": "ok  ", "warn": "WARN", "fail": "FAIL"}
+    worst = "fail" if any(g.status == "fail" for g in gs) else "warn" if any(g.status == "warn" for g in gs) else "pass"
+    lines = [f"check {src.name}: {worst.upper()}"] + [f"  {mark[g.status]} {g.name}: {g.detail}" for g in gs]
+    return "\n".join(lines + [f"-> {out}"])
+
+
+def packet(src: Path, *, out_dir: Path | None = None, watch_too: bool = False, intended: str | None = None) -> str:
+    """The review packet for a draft: a contact sheet at the timeline's events (every cut, caption on/off, and the
+    loop seam as a last/first pair), the gates, the viewer's read if there is one (or a new one with watch_too, about
+    $0.001), what was not checked, and a reply template. Writes <stem>.packet.png and <stem>.packet.md. Send both with
+    the draft."""
+    import json
+
+    from wonhee.review import gates
+    from wonhee.review import packet as pk
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gs = gates.run_all(src)
+    (out_dir / f"{src.stem}.check.json").write_text(json.dumps(gates.to_json(gs), indent=1, ensure_ascii=False),
+                                                     encoding="utf-8")
+    worst = "fail" if any(g.status == "fail" for g in gs) else "warn" if any(g.status == "warn" for g in gs) else "pass"
+    verdict = " · ".join(f"{st.upper()}: " + ", ".join(g.name for g in gs if g.status == st)
+                         for st in ("fail", "warn") if any(g.status == st for g in gs)) or "PASS: all checks pass"
+    dur = gates.probe(src)["duration"]
+    evs = pk.events(src, dur)
+    sheet = pk.sheet(src, evs, out_dir / f"{src.stem}.packet.png", f"{src.name}  ·  {dur:.2f} s", verdict)
+
+    wj = out_dir / f"{src.stem}.watch.json"
+    if not wj.exists() and src.with_name(f"{src.stem}.watch.json").exists():
+        wj = src.with_name(f"{src.stem}.watch.json")   # a viewer pass already run next to the draft
+    if watch_too or (intended and not wj.exists()):
+        watch(src, intended=intended, out_dir=out_dir)
+        wj = out_dir / f"{src.stem}.watch.json"
+    view = json.loads(wj.read_text()) if wj.exists() else None
+
+    mb = src.stat().st_size / 1e6
+    md = [f"# Review: {src.name}", "", f"- draft: `{src}` ({mb:.1f} MB"
+          + (f", over {pk.MAX_MB:g} MB: send the 540 px draft" if mb > pk.MAX_MB else "") + ")",
+          f"- contact sheet: `{sheet}` ({len(evs)} frames: " + "; ".join(f"{e.t:.2f} s {e.why}" for e in evs) + ")",
+          "", f"## Checks: {worst.upper()}", ""]
+    md += [f"- {g.status.upper()} {g.name}: {g.detail}" for g in gs]
+    md += ["", "## Viewer", ""]
+    if view:
+        md += [f"- {k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+               for k, v in view["answers"].items()]
+        md.append(f"- ({view['model']}; its timings are pointers, the sheet's are measured)")
+    else:
+        md.append("- not run (`wonhee watch` or `--watch`, about $0.001)")
+    md += ["", "## Not checked", "",
+           "- whether the joke is funny, and whether the caption wording is in your voice",
+           "- sound by ear: mix balance and whether cuts sit on the beat (the beat map measures, nobody listened)",
+           "- how it looks under the real Instagram UI on a phone", "", "## Reply", "", pk.REPLY, ""]
+    out = out_dir / f"{src.stem}.packet.md"
+    out.write_text("\n".join(md), encoding="utf-8")
+    return (f"packet {src.name}: {verdict}\n  {len(evs)} frames at timeline events"
+            + ("" if src.with_name(src.stem + ".resolved.json").exists() else " (no timeline log: one a second)")
+            + f"\n  viewer: {'included' if view else 'not run'}\n-> {sheet}\n-> {out}")
+
+
+def atlas(src: Path, *, cache_dir: Path, models_dir: Path | None = None, out_dir: Path | None = None,
+          force: bool = False) -> str:
+    """What is in a source file, measured once ($0, CPU) and cached by content hash: scene cuts, motion per second,
+    the stillest and busiest stretches, how well the end matches the start, face boxes over time, and with sound the
+    beats, gaps and drop. Writes <stem>.atlas.json. Use its numbers for in/out points instead of guessing."""
+    import json
+
+    from wonhee.analyze import atlas as at
+
+    src = Path(src).expanduser()
+    a, hit = at.cached(src, cache_dir, models_dir, force=force)
+    out = (Path(out_dir) if out_dir else src.parent) / f"{src.stem}.atlas.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(a, indent=1), encoding="utf-8")
+    return "\n".join(at.summary(a) + [f"  not measured: {', '.join(a['not_measured'])}",
+                                      f"-> {out}" + (" (cached)" if hit else "")])
+
+
+def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:
+    """Find where a take loops best: the in-point of a `length` s window whose last frame looks like its first, with
+    the picture still around both ends. Measured on pixels, no model."""
+    from wonhee.analyze.loops import loop_in_take
+
+    lp = loop_in_take(Path(src).expanduser(), length, earliest=earliest, latest=latest)
+    feel = "invisible" if lp.seam < 0.02 else "slight" if lp.seam < 0.04 else "visible"
+    alts = ", ".join(f"{s:.1f} s" for s, _ in lp.others) or "none"
+    return (f"loop {lp.start:.2f}-{lp.end:.2f} s: seam {lp.seam:.3f} ({feel} jump), motion {lp.motion:.3f}\n"
+            f"also good: {alts}\nuse it as a clip's \"in\": {lp.start:.2f} with \"out\": {lp.end:.2f}")
+
+
+def watch(src: Path, *, intended: str | None = None, context: str = "", out_dir: Path | None = None,
+          model: str | None = None) -> str:
+    """Have a cheap vision model watch a draft as a scrolling stranger (what it sees, the joke it gets, when, dead
+    stretches, the ending, one fix). With intended, it is told the intended joke only after answering, to say if the
+    reel delivers it. Writes <stem>.watch.json. Timing answers are pointers to check, never measurements."""
+    import json
+
+    from wonhee.review import viewer
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    r = viewer.ask(src, viewer.COLD, context=context, intended=intended, model=model or viewer.MODEL)
+    out = out_dir / f"{src.stem}.watch.json"
+    out.write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
+    cost = r["usage"].get("cost")
+    lines = [f"viewer ({r['model']}) on {src.name}" + (f", ${cost:.4f}" if cost else "") + ":"]
+    for k, v in r["answers"].items():
+        lines.append(f"  {k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}")
+    lines.append("timing answers drift between runs: check them on a contact sheet")
+    lines.append(f"-> {out}")
+    return "\n".join(lines)
+
+
+def caption(src: Path, text: str, *, style: str | None = None, mode: str | None = None, at: str = "auto",
+            start: float = 0.0, end: float | None = None, out_dir: Path | None = None, preview: bool = False,
+            models_dir: Path | None = None) -> str:
+    """Plan a native Instagram caption over a video or image: the words, Classic or Modern, the label mode for the
+    background, and the box to keep clear. Writes <stem>.slot.json and <stem>.slot.png (the frame with the preview drawn
+    in the slot); with preview, also <stem>.preview.mp4 (540 px draft with the caption burned in over its span)."""
+    import json
+    import subprocess
+    import tempfile
+
+    import numpy as np
+    from PIL import Image
+
+    from wonhee.analyze.frames import extract_frame
+    from wonhee.edit import igtext
+    from wonhee.media import probe
+    from wonhee.procenv import clean_env
+
+    src = Path(src).expanduser()
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    is_image = src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+    frames: list[np.ndarray] = []
+
+    def load(p: Path) -> np.ndarray:
+        im = Image.open(p).convert("RGB")
+        return np.asarray(im.resize((1080, round(im.height * 1080 / im.width))))  # style metrics are per 1080 px
+
+    if is_image:
+        frames = [load(src)]
+    else:
+        dur = (probe(src).duration_ms or 0) / 1000
+        a, b = start, min(end, dur) if end else dur
+        with tempfile.TemporaryDirectory() as td:
+            # Stop short of the end: a container's duration can run past its last video frame (screen recordings).
+            for i, t in enumerate(np.linspace(a, max(a, b - 0.3), 6)):
+                try:
+                    frames.append(load(extract_frame(src, int(t * 1000), Path(td) / f"{i}.jpg")))
+                except (RuntimeError, subprocess.CalledProcessError):
+                    continue
+        if not frames:
+            raise RuntimeError(f"no frames could be read from {src}")
+    subject = None
+    if models_dir is not None:
+        try:  # CPU u2net person mask (as text_behind uses); placement still works without it, just blind to faces
+            from wonhee.edit import mask as mk
+            subject = [mk.subject(np.ascontiguousarray(f[..., ::-1]), models_dir, "person", 0.0) for f in frames]
+        except Exception as e:  # noqa: BLE001 - a missing model must not stop a caption plan
+            print(f"(person mask unavailable: {e})")
+    faces = None
+    if models_dir is not None and not is_image:
+        try:  # face boxes across the whole span (5 fps), scaled to the 1080 px planning frame
+            from wonhee.analyze import faces as fz
+            found, (fw, _) = fz.track(src, models_dir, fps=5.0, start=start, end=end)
+            k = 1080 / fw
+            faces = [tuple(int(v * k) for v in f.box) for f in found]
+        except Exception as e:  # noqa: BLE001
+            print(f"(face tracking unavailable: {e})")
+    slot = igtext.plan_slot(frames, text, style=style, mode=mode, at=at, start=start, end=end, subject=subject,
+                            faces=faces)
+    js = out_dir / f"{src.stem}.slot.json"
+    write_atomic_bytes(js, json.dumps(slot.to_dict(), indent=1).encode())
+    png = out_dir / f"{src.stem}.slot.png"
+    igtext.slot_picture(frames[0], slot).save(png)
+    lines = [f"caption slot for {src.name}: {slot.style}, {slot.mode}, {slot.why}",
+             f"box (fraction of frame): x {slot.box_frac[0]:.2f}-{slot.box_frac[2]:.2f}, "
+             f"y {slot.box_frac[1]:.2f}-{slot.box_frac[3]:.2f}; from {start:g} s"
+             + (f" to {end:g} s" if end else " to the end"),
+             "under it: " + ", ".join(f"{k} {v}" for k, v in slot.background.items()),
+             "paste this text in Instagram:", *[f"  {ln}" for ln in slot.lines], f"-> {js}", f"-> {png}"]
+    if preview and not is_image:
+        blk = igtext.render(slot.text, slot.style, slot.mode, width=540, scale=slot.scale).image
+        bp = out_dir / f"{src.stem}.slot-block.png"
+        blk.save(bp)
+        x, y = round(slot.box_frac[0] * 540), round(slot.box_frac[1] * 540 * slot.frame[1] / slot.frame[0])
+        span = f"between(t,{start},{end})" if end else f"gte(t,{start})"
+        mp4 = out_dir / f"{src.stem}.preview.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-i", str(bp), "-filter_complex",
+                        f"[0:v]scale=540:-2[v];[v][1:v]overlay={x}:{y}:enable='{span}'", "-c:v", "libx264",
+                        "-crf", "28", "-preset", "veryfast", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+                        str(mp4)], check=True, env=clean_env())
+        bp.unlink(missing_ok=True)
+        lines.append(f"-> {mp4}")
+    return "\n".join(lines)
+
+
+def beats(src: Path, *, out_dir: Path | None = None, window: tuple[float, float] | None = None,
+          bpm_hint: float | None = None) -> str:
+    """Measure a sound's beats, gaps and drops; write <stem>.beats.json and <stem>.beats.png (the strip to check).
+
+    No DB: a beat map is a pure measurement of a file, cheap to redo (about 0.2 s after librosa's first-call warm-up).
+    """
+    import json
+
+    from wonhee.analyze.beats import analyze_beats, load_audio, strip_png
+
+    src = Path(src).expanduser()
+    y = load_audio(src)
+    bm = analyze_beats(y=y, window=window, bpm_hint=bpm_hint)
+    out_dir = Path(out_dir) if out_dir else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    js = out_dir / f"{src.stem}.beats.json"
+    write_atomic_bytes(js, json.dumps(bm.to_dict(), indent=1).encode())
+    png = strip_png(bm, y, out_dir / f"{src.stem}.beats.png")
+    per = f"{bm.period:.4f} s" if bm.period else "n/a"
+    lines = [f"{src.name}: {bm.duration:.2f} s, bpm {bm.bpm} (beat {per}), {len(bm.beats)} beats, "
+             f"song body {bm.body[0]:.2f}-{bm.body[1]:.2f} s",
+             "beats: " + " ".join(f"{t:.2f}" for t in bm.beats[:24]) + (" ..." if len(bm.beats) > 24 else ""),
+             "gaps: " + (", ".join(f"{a:.2f}-{b:.2f}" for a, b in bm.gaps) or "none"),
+             "drop candidates (best first, check them on the strip): "
+             + (", ".join(f"{t:.2f} ({sc:.2f})" for t, sc in bm.drops) or "none")
+             + (f"; the drop (first strong one): {bm.main_drop:.2f}" if bm.drops else ""),
+             "for speech, cut on whisper word times instead; the tempo of speech means nothing",
+             f"-> {js}", f"-> {png}"]
     return "\n".join(lines)
 
 

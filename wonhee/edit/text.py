@@ -59,6 +59,9 @@ ROLES: dict[str, FontRole] = {
     "pixel": FontRole("PressStart2P-Regular.ttf"),
     "extended": FontRole("Unbounded-VF.ttf", name="Bold"),  # wide round display face (Wrapped headings)
     "condensed": FontRole("Archivo-VF.ttf", axes=(("Weight", 700), ("Width", 62))),  # tall narrow (Wrapped artist)
+    # Instagram text-style lookalikes (edit/igtext.py; measured 2026-11-29): Classic = Inter at 800, Modern = Oswald.
+    "ig_classic": FontRole("Inter-VF.ttf", name="ExtraBold"),
+    "ig_modern": FontRole("Oswald-VF.ttf", name="Regular"),
 }
 
 

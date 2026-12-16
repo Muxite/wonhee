@@ -10,6 +10,7 @@ dependencies = [
   "apify-client>=3.3",
   "scenedetect[opencv]>=0.7",
   "faster-whisper>=1.0",
+  "librosa>=0.10",  # beat tracking: measured 129 bpm on the Trndsttr reference (hand: 130); our numpy fit gave 74-188
   "av<17",
   "nvidia-cublas-cu12; sys_platform == 'linux'",
   "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",

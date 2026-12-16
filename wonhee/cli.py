@@ -356,6 +356,90 @@ def _cmd_audio(a, settings) -> int:
     return 0
 
 
+def _cmd_make(a, settings) -> int:
+    print(service.make(a.format, Path(a.spec) if a.spec else None, out_dir=Path(a.out) if a.out else None,
+                       final=a.final, plan=a.plan, conn=_open(settings)))
+    return 0
+
+
+def _cmd_caption(a, settings) -> int:
+    print(service.caption(Path(a.file), a.text.replace("\\n", "\n"), style=a.style, mode=a.mode, at=a.at, start=a.start, end=a.end,
+                          out_dir=Path(a.out) if a.out else None, preview=a.preview,
+                          models_dir=settings.home / "models"))
+    return 0
+
+
+def _cmd_packet(a, settings) -> int:
+    print(service.packet(Path(a.file), out_dir=Path(a.out) if a.out else None, watch_too=a.watch,
+                         intended=a.intended))
+    return 0
+
+
+def _cmd_atlas(a, settings) -> int:
+    print(service.atlas(Path(a.file), cache_dir=settings.home / "atlas",
+                        models_dir=None if a.no_faces else settings.home / "models",
+                        out_dir=Path(a.out) if a.out else None, force=a.force))
+    return 0
+
+
+def _cmd_clip(a, settings) -> int:
+    conn = _open(settings)
+    if a.action == "add":
+        if not (a.file and a.name and a.kind):
+            raise SystemExit("clip add needs FILE --name NAME --kind KIND")
+        print(service.clip_add(conn, settings.home, Path(a.file), name=a.name, kind=a.kind, anchor=a.anchor,
+                               audio=a.audio, tags=a.tags, credit=a.credit, source_url=a.source, notes=a.notes))
+    else:
+        print(service.clip_find(conn, a.file if a.action == "search" else None, kind=a.kind))
+    return 0
+
+
+def _cmd_voice(a, settings) -> int:
+    if a.action == "show":
+        from wonhee.review import voice
+        print(voice.DOC.read_text(encoding="utf-8"))
+    else:
+        print(service.voice_check(a.text.replace("\\n", "\n"), kind=a.kind))
+    return 0
+
+
+def _cmd_joke(a, settings) -> int:
+    import json
+    fields = json.loads(a.fields) if a.fields else {}
+    if a.idea:
+        fields["idea"] = a.idea
+    print(service.joke(a.action, Path(a.folder), fields or None))
+    return 0
+
+
+def _cmd_ideas(a, settings) -> int:
+    print(service.ideas(_open(settings), settings, a.topic, n=a.n, top=a.top, out_dir=Path(a.out) if a.out else None,
+                        model=a.model, results=Path(a.results) if a.results else None))
+    return 0
+
+
+def _cmd_check(a, settings) -> int:
+    print(service.check(Path(a.file), out_dir=Path(a.out) if a.out else None))
+    return 0
+
+
+def _cmd_loop(a, settings) -> int:
+    print(service.loop(Path(a.file), a.length, earliest=a.earliest, latest=a.latest))
+    return 0
+
+
+def _cmd_watch(a, settings) -> int:
+    print(service.watch(Path(a.file), intended=a.intended, context=a.context or "",
+                        out_dir=Path(a.out) if a.out else None, model=a.model))
+    return 0
+
+
+def _cmd_beats(a, settings) -> int:
+    print(service.beats(Path(a.file), out_dir=Path(a.out) if a.out else None,
+                        window=tuple(a.window) if a.window else None, bpm_hint=a.bpm))
+    return 0
+
+
 def _cmd_reel(a, settings) -> int:
     if a.video == "styles":
         print(service.reel_styles())
@@ -937,6 +1021,89 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--isolate", action="store_true", help="GPU: split the voice from music / street noise first")
     s.add_argument("--music-db", type=float, metavar="DB", help="with --isolate: keep the music this many dB down, e.g. -15")
     s.set_defaults(fn=_cmd_audio)
+    s = sub.add_parser("make", help="build a reel of one kind from a short JSON spec (wonhee make list; "
+                                    "wonhee make <kind> shows its keys); drafts at 540 px unless --final")
+    s.add_argument("format", help="a kind from `wonhee make list`, or list")
+    s.add_argument("spec", nargs="?", help="the spec JSON file (omit to read the kind's README)")
+    s.add_argument("--out", help="output folder (default: <spec folder>/<kind>-out)")
+    s.add_argument("--final", action="store_true", help="full 1080x1920 render instead of the draft")
+    s.add_argument("--plan", action="store_true", help="timeline only: print resolved times and the ffmpeg command, "
+                                                       "render nothing")
+    s.set_defaults(fn=_cmd_make)
+    s = sub.add_parser("caption", help="plan a native Instagram caption: text, Classic/Modern, label mode for the "
+                                       "background, and where it goes; writes <stem>.slot.json and .slot.png")
+    s.add_argument("file", help="the video (or a still) the caption goes over")
+    s.add_argument("--text", required=True, help="the caption; \\n for a forced line break")
+    s.add_argument("--style", choices=["classic", "modern"], help="default: classic for short lines, modern for long")
+    s.add_argument("--mode", choices=["plain_white", "plain_black", "label_white", "label_black", "outline"],
+                   help="default: chosen from the background's brightness and busyness")
+    s.add_argument("--at", choices=["auto", "top", "upper", "middle", "lower"], default="auto")
+    s.add_argument("--start", type=float, default=0.0); s.add_argument("--end", type=float)
+    s.add_argument("--out", help="folder for the outputs (default: next to the file)")
+    s.add_argument("--preview", action="store_true", help="also write a 540 px draft with the caption burned in")
+    s.set_defaults(fn=_cmd_caption)
+    s = sub.add_parser("beats", help="measure a sound's beats, gaps and drops (cut times from the waveform, not a "
+                                     "guess); writes <stem>.beats.json and a .beats.png strip to check")
+    s.add_argument("file", help="any audio or video file")
+    s.add_argument("--out", help="folder for the json and png (default: next to the file)")
+    s.add_argument("--window", nargs=2, type=float, metavar=("START", "END"),
+                   help="seconds treated as the song, e.g. to skip a screen recording's end screen")
+    s.add_argument("--bpm", type=float, help="known tempo (short clips: take it from the parent track)")
+    s.set_defaults(fn=_cmd_beats)
+    s = sub.add_parser("check", help="automatic checks on a render: format, black/frozen/silent stretches, "
+                                     "loudness, loop seam, text in Instagram's safe zones")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.check.json")
+    s.set_defaults(fn=_cmd_check)
+    s = sub.add_parser("packet", help="the review packet for a draft: contact sheet at every cut and caption change "
+                                      "plus the loop seam, checks, the viewer's read, a reply template")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.packet.png/.md")
+    s.add_argument("--watch", action="store_true", help="also run the viewer (about $0.001)")
+    s.add_argument("--intended", help="the intended joke, told to the viewer after it answers (runs it if needed)")
+    s.set_defaults(fn=_cmd_packet)
+    s = sub.add_parser("atlas", help="measure what is in a source: cuts, motion, still/busy stretches, faces, loop "
+                                     "match, beats and drop ($0, cached by content)")
+    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.atlas.json")
+    s.add_argument("--no-faces", action="store_true", help="skip face tracking (faster)")
+    s.add_argument("--force", action="store_true", help="measure again even if cached")
+    s.set_defaults(fn=_cmd_atlas)
+    s = sub.add_parser("clip", help="the reel library: memes, sounds, reactions and b-roll with the moment that "
+                                    "matters (add, list, search)")
+    s.add_argument("action", choices=["add", "list", "search"])
+    s.add_argument("file", nargs="?", help="add: the file; search: the words")
+    s.add_argument("--name"); s.add_argument("--kind", choices=["meme", "sound", "reaction", "broll", "own"])
+    s.add_argument("--anchor", help="drop | cut (measured) | seconds | name=seconds")
+    s.add_argument("--audio", default="keep", choices=["keep", "replace", "mute"])
+    s.add_argument("--tags", default=""); s.add_argument("--credit"); s.add_argument("--source", help="source URL")
+    s.add_argument("--notes", default="")
+    s.set_defaults(fn=_cmd_clip)
+    s = sub.add_parser("voice", help="the owner's voice rules: check a caption against them, or show them")
+    s.add_argument("action", choices=["check", "show"]); s.add_argument("text", nargs="?", default="")
+    s.add_argument("--kind", default="", help="the post's kind(s), comma separated, for scoped rules")
+    s.set_defaults(fn=_cmd_voice)
+    s = sub.add_parser("joke", help="the joke card (joke.json) to agree before building: new, check, show")
+    s.add_argument("action", choices=["new", "check", "show"]); s.add_argument("folder")
+    s.add_argument("--fields", help="new: JSON of the fields already known")
+    s.add_argument("--idea", help="new: start from an idea, ideas.json:N")
+    s.set_defaults(fn=_cmd_joke)
+    s = sub.add_parser("ideas", help="idea matrix: many joke cards for a topic, ranked against the voice rules and "
+                                     "past results (paid: about $0.05-0.50)")
+    s.add_argument("topic"); s.add_argument("--n", type=int, default=24); s.add_argument("--top", type=int, default=5)
+    s.add_argument("--out"); s.add_argument("--model", help="OpenRouter model id (default: the configured one)")
+    s.add_argument("--results", help="past posts and results (default docs/postgame/REGISTRY.md)")
+    s.set_defaults(fn=_cmd_ideas)
+    s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
+    s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
+    s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")
+    s.add_argument("--latest", type=float, help="latest in-point")
+    s.set_defaults(fn=_cmd_loop)
+    s = sub.add_parser("watch", help="a cheap vision model watches a draft as a stranger would (the joke it gets, "
+                                     "dead stretches, the ending, one fix); about half a cent")
+    s.add_argument("file", help="the draft video")
+    s.add_argument("--intended", help="the joke you meant; it is checked after the viewer says what it got")
+    s.add_argument("--context", help="extra framing for the viewer, e.g. the account's niche")
+    s.add_argument("--model", help="OpenRouter model id (default: gemini flash-lite)")
+    s.add_argument("--out", help="folder for <stem>.watch.json (default: next to the file)")
+    s.set_defaults(fn=_cmd_watch)
     s = sub.add_parser("viz", help="pictures from data: a repo's dependency graph, disk treemap, commit heatmap or "
                                    "language mix, or a WaveSim shader still; optional --then finishing")
     s.add_argument("kind", choices=["depgraph", "diskviz", "history", "wavegen"])

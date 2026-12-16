@@ -156,6 +156,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 |---|---|
 | find an existing tool before building one (download/grab a reel, analyse, grade, key, caption, art) | [docs/TOOLS.md](docs/TOOLS.md) |
 | know what a run did, or why it failed | `wonhee show run <id>` / `wonhee chain show <id>`, then [Usage › Debugging](docs/USAGE.md#debugging-a-bad-result) |
+| write a caption or plan a joke for a post | [docs/production/voice.md](docs/production/voice.md) (the owner's corrections; `wonhee voice check`), then a joke card (`wonhee joke new`) the owner OKs before any build. A new correction becomes a line in voice.md |
 | decide what runs where, or how many at once | `docs/production/policies.md` |
 | work as the Paperclip `wonhee operator` agent (automax) | [docs/OPERATOR.md](docs/OPERATOR.md) |
 | work on a reel, post, carousel or photo set (the Wonhee content task family) | [docs/families/content.md](docs/families/content.md) |

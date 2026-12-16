@@ -34,6 +34,9 @@ studio cut it.
   behind the subject, subject masks, depth, a face on any object.
 - **Makes every format.** Reels, carousels and covers in five looks, story cards, work-screen POV reels, product demos with a
   perfect cursor, data stills.
+- **Cuts on the beat and checks the draft.** A measured beat map, timeline formats (`switch_cut`, `list_loop`),
+  Instagram-style caption slots that dodge faces, a seamless-loop finder, a reel library, and review gates plus a
+  review packet before you look (`wonhee beats`, `wonhee make`, `wonhee check`, `wonhee packet`).
 - **Checks its own work.** Layout collisions, safe zones, audio levels, frame-by-frame compares against a
   reference cut, so nothing ships broken.
 

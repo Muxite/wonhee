@@ -738,6 +738,33 @@ def track(video: str, prompt: str = "", box: list[float] | None = None, start: f
 
 @mcp.tool()
 @_guard
+def make_reel(format: str, spec: str | None = None, out: str | None = None, final: bool = False,
+              plan: bool = False) -> str:
+    """Build a reel of one kind (a format under wonhee/formats) from a short spec. format "list" names the kinds; a
+    format with no spec returns its README (the joke shape it serves and its keys). spec is a JSON object as a string,
+    or a path to a JSON file. Renders a 540 px draft unless final. Writes the timeline JSON it rendered beside the mp4.
+    format "timeline" renders a raw timeline spec; with plan, it only resolves times and returns the ffmpeg command."""
+    import json as _json
+    conn, _s = _open()
+    try:
+        return _make(format, spec, out, final, plan, conn, _json)
+    finally:
+        conn.close()
+
+
+def _make(format, spec, out, final, plan, conn, _json):
+    if spec and spec.lstrip().startswith("{"):
+        sp = _json.loads(spec)
+        dest = _out_path(out) if out else None
+        if dest is None:
+            raise ValueError("out (a folder under the wonhee data home) is required with an inline spec")
+        return service.make(format, sp, out_dir=dest, final=final, plan=plan, conn=conn)
+    return service.make(format, _in_path(spec) if spec else None, out_dir=_out_path(out) if out else None, final=final,
+                        plan=plan, conn=conn)
+
+
+@mcp.tool()
+@_guard
 def fruitface(face: str, object: str, box: list[float], ref: float, obj_start: float = 0.0,
               obj_dur: float | None = None, obj_speed: float = 1.0, face_start: float = 0.0, dur: float | None = None,
               params: dict | None = None, out: str | None = None, name: str = "fruitface") -> str:
@@ -755,11 +782,156 @@ def fruitface(face: str, object: str, box: list[float], ref: float, obj_start: f
 
 @mcp.tool()
 @_guard
+def check_reel(file: str, out: str | None = None) -> str:
+    """Automatic checks on a rendered reel ($0, measured): 1080x1920 / fps / length / codec; black (a black last frame
+    flashes at the loop point), frozen and silent stretches; loudness and true peak; the loop seam (last frame vs
+    first); burned text and a planned native caption inside Instagram's safe zones. Run on every draft before sending
+    it to the owner; fix anything marked FAIL."""
+    return service.check(_in_path(file), out_dir=_out_path(out) if out else None)
+
+
+@mcp.tool()
+@_guard
 def depth(image: str, blur: float = 0.0, focus: float | None = None, out: str | None = None) -> str:
     """Depth map of a photo (Depth Anything V2 Small): <name>.depth.png, 16-bit, white = near. blur > 0 also writes
     <name>.lens.jpg, a fake shallow depth of field focused on the nearest subject (or focus, 0 far .. 1 near)."""
     settings = get_settings()
     return service.depth(settings, _in_path(image), blur=blur, focus=focus, out=_out_path(out) if out else None)
+
+
+@mcp.tool()
+@_guard
+def atlas(file: str, out: str | None = None, faces: bool = True, force: bool = False) -> str:
+    """Measure what is in a source file once ($0, CPU, cached by content): scene cuts, motion per second, stillest
+    and busiest stretches, end-vs-start match, face boxes over time, and with sound the beats, gaps and drop. Read
+    in/out points and caption-safe areas from it instead of guessing from frames."""
+    s = get_settings()
+    return service.atlas(_in_path(file), cache_dir=s.home / "atlas", models_dir=s.home / "models" if faces else None,
+                         out_dir=_out_path(out) if out else None, force=force)
+
+
+@mcp.tool()
+@_guard
+def clip_add(file: str, name: str, kind: str, anchor: str | None = None, audio: str = "keep", tags: str = "",
+             credit: str | None = None, source_url: str | None = None, notes: str = "") -> str:
+    """Put a reel part in the library (kind: meme, sound, reaction, broll, own) with the moment that matters. anchor:
+    "drop" or "cut" (measured), seconds, or "name=seconds". Timelines then use "lib:<name>" as a src and
+    "lib:<name>@anchor-0.5" as a time. Third-party media stays in data/, never in git."""
+    conn, s = _open()
+    try:
+        return service.clip_add(conn, s.home, _in_path(file), name=name, kind=kind, anchor=anchor, audio=audio,
+                                tags=tags, credit=credit, source_url=source_url, notes=notes)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
+def clip_search(query: str | None = None, kind: str | None = None) -> str:
+    """List the reel library, or search it by words (name, tags, notes, anchor). Each part shows its anchor."""
+    conn, _s = _open()
+    try:
+        return service.clip_find(conn, query, kind=kind)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
+def voice_check(text: str, kind: str = "") -> str:
+    """Check a caption against the owner's voice rules before showing it (docs/production/voice.md; checkable lines
+    by program). Read the whole page with voice_rules before writing captions."""
+    return service.voice_check(text, kind=kind)
+
+
+@mcp.tool()
+@_guard
+def voice_rules() -> str:
+    """The owner's voice rules: every caption-writing step reads these first. Corrections become new lines here."""
+    from wonhee.review import voice
+    return voice.DOC.read_text(encoding="utf-8")
+
+
+@mcp.tool()
+@_guard
+def joke_card(action: str, folder: str, fields: dict | None = None) -> str:
+    """The joke card for a new post, agreed before any build. action: new (writes joke.json; fields fill what is
+    known), check (missing fields, unknown format, a landing time the timeline can't resolve, voice rules on the
+    caption), show (the card for the owner). Build only after the owner's OK."""
+    return service.joke(action, _in_path(folder), fields)
+
+
+@mcp.tool()
+@_guard
+def ideas(topic: str, n: int = 24, top: int = 5, out: str | None = None, model: str | None = None) -> str:
+    """Idea matrix for a topic: n joke cards across the four kinds (trend, subvert, hook_explain, absurd) and the
+    formats, ranked by a second model call against the owner's voice rules and past results; captions breaking a voice
+    rule are marked down. Writes ideas.json and ideas.md. Paid: about $0.05-0.50. Show the top cards to the owner, then
+    joke_card(new, folder, {"idea": "<ideas.json>:<n>"}) for the one they pick."""
+    conn, s = _open()
+    try:
+        return service.ideas(conn, s, topic, n=n, top=top, out_dir=_out_path(out) if out else None, model=model)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+@_guard
+def review_packet(file: str, out: str | None = None, watch: bool = False, intended: str | None = None) -> str:
+    """The packet that goes to the owner with a draft: a contact sheet of frames at the timeline's events (each cut,
+    caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about
+    $0.001), what nobody checked, and a reply template. Writes <stem>.packet.png and .md; send both with the draft."""
+    return service.packet(_in_path(file), out_dir=_out_path(out) if out else None, watch_too=watch, intended=intended)
+
+
+@mcp.tool()
+@_guard
+def loop(file: str, length: float, earliest: float = 0.0, latest: float | None = None) -> str:
+    """Find the in-point of a `length` s window of a take whose last frame matches its first and is still around both
+    ends, so the Reels restart is invisible (pixels only, $0). Use it for POV-over-one-take reels and looping faces."""
+    return service.loop(_in_path(file), length, earliest=earliest, latest=latest)
+
+
+@mcp.tool()
+@_guard
+def watch(file: str, intended: str | None = None, context: str = "", out: str | None = None,
+          model: str | None = None) -> str:
+    """Have a cheap vision model (gemini flash-lite, ~$0.005) watch a draft as a scrolling stranger: what it sees,
+    on-screen text and readability, the joke it gets and by when, dead stretches, the ending and loop, one fix. With
+    intended, it then says whether the reel delivers that joke. Writes <stem>.watch.json. Its timestamps drift: check
+    them on a contact sheet before acting on them. Run it on every draft before sending it to the owner."""
+    return service.watch(_in_path(file), intended=intended, context=context,
+                         out_dir=_out_path(out) if out else None, model=model)
+
+
+@mcp.tool()
+@_guard
+def caption(file: str, text: str, style: str | None = None, mode: str | None = None, at: str = "auto",
+            start: float = 0.0, end: float | None = None, out: str | None = None, preview: bool = False) -> str:
+    """Plan a native Instagram caption the owner will type in the app: picks Classic (short line) or Modern (long
+    jargon wall), the label mode for the background (plain_white, plain_black, label_white, label_black, outline) and
+    the calmest place (top, upper, middle, lower) inside the safe zone, unless given. Writes <stem>.slot.json and
+    <stem>.slot.png (frame with the preview drawn in the slot) next to the file or in out; preview=True also writes a
+    540 px draft mp4 with the caption burned in. Use \\n in text for a forced line break."""
+    src = _in_path(file)
+    dest = _out_path(out) if out else None
+    return service.caption(src, text.replace("\\n", "\n"), style=style, mode=mode, at=at, start=start, end=end,
+                           out_dir=dest, preview=preview, models_dir=get_settings().home / "models")
+
+
+@mcp.tool()
+@_guard
+def beats(file: str, out: str | None = None, window_start: float | None = None, window_end: float | None = None,
+          bpm: float | None = None) -> str:
+    """Measure a sound's beats, gaps (pre-drop silences) and drop candidates from the waveform, so cut and caption
+    times come from measurement, never from a vision model's guess. Writes <stem>.beats.json and <stem>.beats.png (a
+    strip: loudness, numbered beats, gaps shaded, drops in red) next to the file or in out (a folder under the
+    wonhee data home); look at the png before trusting a drop. window_start/window_end: seconds treated as the
+    song. bpm: known tempo for clips under ~6 s. For speech use word times (speech_subs), not beats."""
+    src = _in_path(file)
+    dest = _out_path(out) if out else None
+    win = (window_start, window_end) if window_start is not None and window_end is not None else None
+    return service.beats(src, out_dir=dest, window=win, bpm_hint=bpm)
 
 
 @mcp.tool()

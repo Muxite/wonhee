@@ -13,3 +13,7 @@ Press Start 2P are static. OFL-Tinos.txt is the OFL text with Tinos's copyright 
 
 Wrapped cards (`wonhee/edit/wrapped.py`, SIL OFL 1.1, licence beside each): Unbounded-VF.ttf (extended headings, used
 at Bold; role `extended`) and Archivo-VF.ttf (variable width and weight; the artist card uses width 62; role `condensed`).
+
+Instagram lookalikes (docs/specs/2026-11-29-reel-engine-redesign.md › 3.4): Oswald (variable, OFL, `OFL-Oswald.txt`)
+is the Modern preview face, role `ig_modern`; Classic uses Inter at weight 800, role `ig_classic`. Picked by measured
+row widths against the owner's Instagram screenshots: Inter 800 ~4% off, Oswald 400 ~6% off.
