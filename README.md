@@ -63,11 +63,38 @@ clean picture of each thing (or screenshots the real site), and renders the whol
 
 </td></tr></table>
 
+## Big data for taste
+
+Every day, thousands of creators post, and the algorithm grades every single one of them for free. That is the
+largest creative experiment ever run, and its results are public. wonhee reads them.
+
+<table><tr>
+<td width="34%"><img src="docs/assets/readme/sponge.png" alt="An elegant black board slide titled 'the sponge': a flow from inspo to 1 fps sheet to card to new tool, an art tile, the three sponge commands, and a one-cent stat."></td>
+<td>
+
+```bash
+wonhee sponge add ~/saved-posts https://www.instagram.com/reel/...   # files, folders, links
+wonhee sponge run --max-usd 2                                        # one card per post, hard spend cap
+wonhee sponge rollup                                                 # what to build next
+```
+
+The **sponge** turns a pile of saved posts into structured knowledge: the idea and why it lands, the look, the edit,
+who it is for and which signal it earns (saves, shares, comments, follows). Card after card, the patterns add up
+into a ranked backlog of what wonhee should learn next, and feed straight into `ideate`.
+
+181 posts read so far, for US$1.45 in total.
+
+It doesn't replace creativity. A bad idea stays a bad idea in wonhee. What changes is the friction: the research, the
+remake recipe and the grunt work are done, so the creative part is all that's left. wonhee gets a little better with
+every project, every day.
+
+</td></tr></table>
+
 ## The whole studio
 
 | stage | what wonhee does |
 |---|---|
-| **Ideas** | `ideate` (ideas that cite what they build on), `scout` (trend search to shot list), `larp` (any mundane task as a pro moment), `history` (what you said before), `study` and `breakdown` (frame-exact reads of a reference edit) |
+| **Ideas** | `sponge` (posts into cards and a build backlog), `ideate` (ideas that cite what they build on), `scout` (trend search to shot list), `larp` (any mundane task as a pro moment), `history` (what you said before), `study` and `breakdown` (frame-exact reads of a reference edit) |
 | **Cut real footage** | `cut` (day-in-the-life reels: pace, exposure match, captions, key clicks), `dayx` (multi-device "day X of making Y", clap-synced, retakes dropped), `illustrate`, `dip_chain`, `word_pops` |
 | **Make it look like something** | 203 seeded [art effects](docs/ART.md), `recolor` (palette pull + regrade), `filter` / `vibe` / `look`, `text_behind`, `track` (subject masks), `fruitface` (a face on any object), `depth` |
 | **Formats** | `board` (carousels in four looks), `wrapped` (story cards), `worksim` (work-screen POV reels), `demo` (real sites, perfect cursor), `slop` (repo card sets), `picmerge`, `photobash`, `viz` |
@@ -87,6 +114,7 @@ flowchart LR
     C --> E["Art library: 203 deterministic effects"]
     C --> F[("Store: SQLite + content-addressed media")]
     B --> G["Warm workers: models stay loaded, jobs queue"]
+    B --> S["Sponge: posts into cards and a build backlog"]
     H["gauge: CPU, RAM, VRAM and GPU traces"] -.measures.-> G
 ```
 
@@ -101,8 +129,8 @@ flowchart LR
 ## Principles
 
 - **Real footage in.** No generated video. Every picture in a cut is real, credited, or drawn by wonhee's own code.
-- **Inspired, never copied.** Good editing is a craft anyone can learn from. wonhee takes the lesson and makes
-  something that is yours: your footage, your subject, your punchline.
+- **Innovate every day.** Learn from everything that's out there, then push past it: your footage, your subject, your
+  punchline, and `sponge check` to prove the remake is yours.
 - **A person posts.** wonhee prepares, checks and stops.
 - **The machine does the grunt work.** A task done by hand once becomes a tool the next time.
 
