@@ -3,8 +3,9 @@ it is rendered, with numbers instead of a watch-through.
 
 Layer 2, `check_spec`: the timeline (EDL v1, wonhee/edit/edl.py) before any pixel exists. Every time resolves, every
 asset exists, every clip stays inside its source and the cut, captions are on screen long enough to read and inside
-the cut, the canvas is a reel, and the source ranges the brief marked `must_keep` are all in the cut ("keep every
-shot of the finished build" as a check, not a hope).
+the cut, the canvas is a reel, the source ranges the brief marked `must_keep` are all in the cut ("keep every
+shot of the finished build" as a check, not a hope), and every effect carries a story purpose without crowding the
+hook (review/fxbudget.py).
 
 Layer 3, `check_export`: the rendered file. It decodes without errors, its length matches the timeline, and the
 review gates (format, black / frozen / silent stretches, loudness, loop seam, safe zones; gates.py) pass.
@@ -115,6 +116,11 @@ def check_spec(spec: dict, base: Path) -> tuple[list[Gate], list[str], list[str]
     hard = any("outside" in c for c in cap)
     gates.append(Gate("captions", "fail" if hard else "warn" if cap else "pass",
                       "; ".join(cap) or f"{len(res.get('text', []))} caption(s) readable and inside the cut"))
+
+    from wonhee.review import fxbudget
+    g = fxbudget.check(spec, res)
+    if g is not None:
+        gates.append(g)
 
     lost = []
     for m in spec.get("must_keep", []):
