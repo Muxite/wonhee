@@ -10,6 +10,10 @@ listed too, so the source is findable. Study clones live outside the repo in `~/
 | `wonhee/analyze/atlas.py` `cuts` | [kajisho5/ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) `scripts/scenes.py` | a cut is a score several times its neighbours' median, not a fixed level (method only) | MIT, Copyright (c) 2026 kajisho5 |
 | `wonhee/review/packet.py` (idea only, code written fresh) | [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) approval sheet | frames picked at the edit's own events rather than evenly spaced | MIT, Copyright (c) 2026 kurbaitaev |
 | model `data/models/face_detection_yunet_2023mar.onnx` (downloaded, not in git) | [opencv/opencv_zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | YuNet face detector | MIT, Copyright (c) 2020 Shiqi Yu |
+| models `data/models/BiRefNet-general*.onnx` (downloaded on first use from the rembg releases, not in git) | [ZhengPeng7/BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | the photobash cut-out (`edit/mask.py` kinds `birefnet-lite`, `birefnet`) | MIT, Copyright (c) 2024 ZhengPeng |
+| `wonhee/edit/composite/matte.py` `foreground` (idea only, code written fresh) | Forte & Pitie, "Approximate Fast Foreground Colour Estimation", ICIP 2021 | blur-fusion foreground estimate (edge decontamination) | paper |
+| `wonhee/edit/composite/color.py` `illuminant`, `illuminant_edge`, `noise_sigma`, `blur_sigma` (methods only) | Finlayson & Trezzi 2004; van de Weijer, Gevers & Gijsenij 2007; Immerkaer 1996; Zhuo & Sim 2011 | shades-of-grey and grey-edge illuminant, noise and defocus estimates | papers |
+| bench photos `wonhee/edit/composite/benchset.json` (URLs + sha256 only; downloaded, not in git) | StockSnap via the Openverse API | 60 photos for the photobash benchmark | CC0 |
 
 ## MIT licence text (applies to the rows marked MIT)
 
