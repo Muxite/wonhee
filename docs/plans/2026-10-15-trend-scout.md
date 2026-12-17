@@ -10,7 +10,7 @@
 
 **Spec:** `wonhee/docs/specs/2026-10-15-trend-scout-design.md` (approved). Task 1 copies this plan to `wonhee/docs/plans/2026-10-15-trend-scout.md`.
 
-**Repo:** `/home/muk/projects/wonhee` (local only, no remote, never push). Work on branch `scout-v1`.
+**Repo:** `~/projects/wonhee` (local only, no remote, never push). Work on branch `scout-v1`.
 
 ## Context
 
@@ -123,7 +123,7 @@ wonhee/
 - [ ] **Step 1: Branch and submodule**
 
 ```bash
-cd /home/muk/projects/wonhee
+cd ~/projects/wonhee
 git checkout -b scout-v1
 git submodule add -b main git@github.com:Muxite/moeka.git moeka
 cd moeka && NANOBOT_SKIP_WEBUI_BUILD=1 uv venv .venv && NANOBOT_SKIP_WEBUI_BUILD=1 uv pip install --python .venv/bin/python -e . && cd ..

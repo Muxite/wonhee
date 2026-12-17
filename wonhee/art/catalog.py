@@ -22,7 +22,7 @@ def render_catalog() -> str:
         "",
         f"Total: {len(REGISTRY)} effects.",
         "",
-        "Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art.catalog "
+        "Generate: `PYTHONPATH=. .venv/bin/python -m wonhee.art.catalog "
         "--out docs/art/INDEX.md`",
         "",
         "| Family | Count |",

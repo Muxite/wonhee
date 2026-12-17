@@ -14,7 +14,7 @@ have passed creator acceptance; raw Telegram intake and rendered-reel acceptance
 3. Ask for an edit, for example “make this into a legend reel with the title campus startup”. The host queues
    and records its speech/render phases, then delivers the finished video. A follow-up request creates a revision.
 4. Ask for the original as a document if wanted. Oversized originals have a private download link on the outbox:
-   `http://100.66.112.22:17420`. Tailscale must be connected on the phone. A preview is distinct from the original.
+   `WONHEE_CREATIVE_DOWNLOAD_URL` (this host's tailnet address, port 17420, set in `~/.config/wonhee/creative.env`). Tailscale must be connected on the phone. A preview is distinct from the original.
 5. `/wonhee leave` returns to general moeka. `/wonhee status` shows transport queue counts; `/wonhee retry`
    explicitly retries the latest failed/uncertain text reply. An uncertain send may already have reached Telegram.
 
@@ -76,8 +76,8 @@ serialize by source key, so a timed-out caller cannot start a second download of
 Install/update the local instance configuration with moeka's interpreter:
 
 ```bash
-/home/muk/projects/moeka/.venv/bin/python scripts/install_creative_bridge.py       # validate/dry run
-/home/muk/projects/moeka/.venv/bin/python scripts/install_creative_bridge.py --apply
+~/projects/moeka/.venv/bin/python scripts/install_creative_bridge.py       # validate/dry run
+~/projects/moeka/.venv/bin/python scripts/install_creative_bridge.py --apply
 systemctl --user daemon-reload
 systemctl --user enable --now wonhee-creative.service
 systemctl --user restart moeka@wonny.service moeka.service

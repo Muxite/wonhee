@@ -72,7 +72,7 @@ def test_from_repo_on_a_tiny_tree(tmp_path):
 
 
 def test_from_ts_muksite_fixtures_if_present():
-    base = "/home/muk/projects/muksite/src/components/projectViz"
+    base = os.path.expanduser("~/projects/muksite/src/components/projectViz")
     f = os.path.join(base, "nexusGraphData.ts")
     if not os.path.exists(f):
         pytest.skip("muksite checkout not available")

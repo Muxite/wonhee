@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import json
+import os
 import html
 import re
 import signal
@@ -134,7 +135,7 @@ def execute(conn, settings, deps, submission: dict) -> dict:
 
 @contextlib.contextmanager
 def gpu_lease(description: str):
-    lock = Path('/home/muk/projects/gpu-lock')
+    lock = Path(os.environ.get('WONHEE_GPU_LOCK', '~/projects/gpu-lock')).expanduser()
     acquired = subprocess.run([str(lock),'acquire',description,'--wait','--ttl','3600'], capture_output=True,text=True)
     if acquired.returncode:
         raise RuntimeError('cannot acquire shared GPU lock: '+acquired.stderr[-300:])

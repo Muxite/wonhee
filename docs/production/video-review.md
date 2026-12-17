@@ -86,6 +86,6 @@ Log about $0.005 a clip (measured earlier at 360 px, 540 px will cost more); sco
 10 takes is roughly $0.30-0.60 for the whole method; a project of 30 takes about $1-2. Verify on the first run.
 
 ## 10. Where moeka fits
-moeka has only an OpenRouter key, so the calls go through OpenRouter either way (`/home/muk/projects/moeka/keys.env`). Do not use moeka's
+moeka has only an OpenRouter key, so the calls go through OpenRouter either way (`~/projects/moeka/keys.env`). Do not use moeka's
 `view_media`: it samples 8 stills, so it cannot judge motion, pacing or gait. Use the `viewer` preset's model, or the pass models above,
 with a `video_url` data URL.

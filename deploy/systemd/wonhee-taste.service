@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/muk/projects/wonhee
-ExecStart=/home/muk/projects/wonhee/scripts/taste-refresh.sh --commit
-Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/projects/wonhee
+ExecStart=%h/projects/wonhee/scripts/taste-refresh.sh --commit
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 TimeoutStartSec=1800

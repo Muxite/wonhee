@@ -1,6 +1,6 @@
 """NVML wrapper: device-scope readings plus process VRAM attributed to a cgroup by host pid.
 
-Adapted from ggez/obs/sampler.py's Gpu. `nvml` is a pynvml-like module, injectable for tests.
+Adapted from an earlier private NVML sampler. `nvml` is a pynvml-like module, injectable for tests.
 Unsupported metrics are recorded once in `capabilities` with a reason and read back as None, never 0.
 """
 from __future__ import annotations

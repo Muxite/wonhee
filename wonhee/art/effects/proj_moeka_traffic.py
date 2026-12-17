@@ -1,7 +1,7 @@
 """Moeka: message traffic on the real module graph.
 
 Long-exposure light of messages travelling the import edges of a real repo (``ctx.data``: any graph accepted by
-graphkit.as_graph, e.g. ``from_repo('/home/muk/projects/moeka')``). The graph is laid out as spread clusters (no hub),
+graphkit.as_graph, e.g. ``from_repo('~/projects/moeka')``). The graph is laid out as spread clusters (no hub),
 its edges are faint copper wire, and many seeded random walks (momentum, no immediate backtrack) are exposed onto the
 same wires as additive trails that fade along their length, brightest on the graph's longest import chain.
 """

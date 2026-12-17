@@ -161,10 +161,10 @@ def test_original_document_flag_and_persisted_download_endpoint_survive_new_sett
     ref = repo.save_bytes(conn, settings.media_dir, b"original-bytes", "video/mp4")
     root = settings.home / "creative-outbox"
     root.mkdir(parents=True, exist_ok=True)
-    (root / "endpoint.json").write_text(json.dumps({"url": "http://100.66.112.22:17420"}))
+    (root / "endpoint.json").write_text(json.dumps({"url": "http://192.0.2.10:17420"}))
     output = creative.outbox_add(conn, settings, ref=ref, filename="original.mp4", as_document=True)
     assert output["as_document"] == 1
-    assert output["url"] == f"http://100.66.112.22:17420/files/{output['token']}"
+    assert output["url"] == f"http://192.0.2.10:17420/files/{output['token']}"
     assert Path(output["path"]).read_bytes() == b"original-bytes"
 
 

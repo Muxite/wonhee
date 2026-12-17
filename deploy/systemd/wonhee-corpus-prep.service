@@ -4,9 +4,9 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/muk/projects/wonhee
-ExecStart=/home/muk/projects/wonhee/.venv/bin/python -m wonhee.cli corpus work --lane prep --forever
-Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/projects/wonhee
+ExecStart=%h/projects/wonhee/.venv/bin/python -m wonhee.cli corpus work --lane prep --forever
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 # the unit is the cap (MemoryMax below); don't re-exec into a second scope
 Environment=WONHEE_CAPPED=1
 Nice=10

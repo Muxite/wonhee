@@ -21,7 +21,7 @@ from gauge.spec import JobSpec
 from gauge.summarize import classify, phases, summarize
 from gauge.workloads.base import CUDA_OOM_RE, MARK_RE, get, parse_outcome_line
 
-GPU_LOCK = os.environ.get("GAUGE_GPU_LOCK", "/home/muk/projects/gpu-lock")
+GPU_LOCK = os.environ.get("GAUGE_GPU_LOCK", os.path.expanduser("~/projects/gpu-lock"))
 
 
 @contextmanager

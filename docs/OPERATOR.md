@@ -27,7 +27,7 @@ traced by automax, so prefer Wonhee's tools over doing model work yourself.
 
 ## Where you run
 
-On jifan, as Muk, in this repo (`/home/muk/projects/wonhee`), with the same tools his own Claude Code chat has:
+On jifan, as Muk, in this repo (`~/projects/wonhee`), with the same tools his own Claude Code chat has:
 the `wonhee` CLI (`uv run wonhee ...`), ffmpeg, the GPU lock, `scripts/drive_safe.py`, and each project's own
 scripts. If `$AUTOMAX_FAMILY_BRIEF` is set (tasks in a Paperclip task-family project), read that file first: it is the
 family's shared context. Follow **AGENTS.md › Shared work**: projects live in `data/projects/<date>-<slug>/` with a `STATUS.md`
@@ -57,9 +57,9 @@ you read first and update before you stop. One Paperclip task is one conversatio
   tests that are not yours, say which in one line and open a task for them to `wonhee-lead`; don't hold your fix.
 - **Your worktree**: each task runs in its own git worktree; `data/` is the shared main-checkout data, so work
   only in your deliverable's `data/projects/<date>-<slug>/`.
-- **Never commit to `main` from the shared checkout** (`/home/muk/projects/wonhee`), and never run code from it to
+- **Never commit to `main` from the shared checkout** (`~/projects/wonhee`), and never run code from it to
   get newer tools. Commit in your task worktree, `git rebase main`, run the whole suite (`uv run pytest -q`) there,
-  and only when it is green fast-forward: `git -C /home/muk/projects/wonhee merge --ff-only <your-branch>`, then push.
+  and only when it is green fast-forward: `git -C ~/projects/wonhee merge --ff-only <your-branch>`, then push.
   Five breaks of `main` (12-06..13) came from commits made or tested elsewhere.
 - **Identify first when the brief says so.** If the brief asks you to find or identify something before building
   (which clip, which reference, which take), post that identification as its own comment (what you picked, where it

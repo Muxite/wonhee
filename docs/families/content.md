@@ -45,7 +45,7 @@ a topic with several reels gets its own toolkit; never generalise an approach Mu
 
 | Agent | Does | Limit |
 |---|---|---|
-| `wonhee-lead` | reports to Muk; keeps the content library (`~/projects/wonhee-hq/library/`: releases, projects, reusable assets) and plans from it; splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
+| `wonhee-lead` | reports to Muk; keeps the content library (a private library of releases, projects and reusable assets) and plans from it; splits a content project into one task per deliverable, orders the queue by deadline (one active deliverable per project), routes review, daily status | 1 run |
 | `wonhee-maker` | (Sonnet) makes every format, one task per session, in its own git worktree (`~/projects/wonhee-wt/pc/`; `data/`, `.env`, `creator.yaml` are symlinks to the main checkout) | 2 runs |
 | `wonhee-reviewer` | reviews every format against its golden, replies `pass` or `fix` with timestamped notes | 1 run |
 | `wonhee-ideas` | (Sonnet) the idea room: one idea card per idea in the **Wonhee ideas** project; Muk says make / park / sharpen; weekly batch of at most 5 | 1 run |

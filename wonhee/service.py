@@ -2989,11 +2989,12 @@ def dayx(conn, settings, action: str, target: str, force: bool = False, no_llm: 
 
 def _gpu_lock(what: str) -> str | None:
     """Take the shared GPU lock when this box has one (AGENTS.md); None when there is no lock tool."""
+    import os
     import re
     import subprocess
     from pathlib import Path
 
-    tool = Path("/home/muk/projects/gpu-lock")
+    tool = Path(os.environ.get("WONHEE_GPU_LOCK", "~/projects/gpu-lock")).expanduser()
     if not tool.is_file():
         return None
     r = subprocess.run([str(tool), "acquire", what, "--wait", "--ttl", "1800"], capture_output=True, text=True)
@@ -3002,9 +3003,11 @@ def _gpu_lock(what: str) -> str | None:
 
 
 def _gpu_release(token: str | None) -> None:
+    import os
     import subprocess
+    from pathlib import Path
     if token:
-        subprocess.run(["/home/muk/projects/gpu-lock", "release", f"--token={token}"], capture_output=True)
+        subprocess.run([str(Path(os.environ.get("WONHEE_GPU_LOCK", "~/projects/gpu-lock")).expanduser()), "release", f"--token={token}"], capture_output=True)
 
 
 def sponge(settings, action: str, sources: list[str] | None = None, *, ids: list[str] | None = None,

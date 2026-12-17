@@ -129,10 +129,10 @@ are how they share work without stepping on each other:
 Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, even a 5-second host smoke test. Before it:
 
 ```bash
-/home/muk/projects/gpu-lock status                       # who holds it
-/home/muk/projects/gpu-lock acquire "wonhee: <what>" --wait --ttl 1800   # prints a token
-/home/muk/projects/gpu-lock release --token=<token>
-/home/muk/projects/gpu-lock chat "wonhee: queued behind you"             # coordinate
+~/projects/gpu-lock status                       # who holds it
+~/projects/gpu-lock acquire "wonhee: <what>" --wait --ttl 1800   # prints a token
+~/projects/gpu-lock release --token=<token>
+~/projects/gpu-lock chat "wonhee: queued behind you"             # coordinate
 ```
 
 `gauge run|sweep|corun` take the lock themselves. Never kill another session's GPU process.

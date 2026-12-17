@@ -2,7 +2,7 @@
 
 Total: 203 effects.
 
-Generate: `PYTHONPATH=. /home/muk/projects/wonhee/.venv/bin/python -m wonhee.art.catalog --out docs/art/INDEX.md`
+Generate: `PYTHONPATH=. .venv/bin/python -m wonhee.art.catalog --out docs/art/INDEX.md`
 
 | Family | Count |
 | --- | ---: |

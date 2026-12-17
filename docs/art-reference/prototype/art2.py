@@ -382,7 +382,7 @@ def render(structure, base, fp, W, H, seed, domain, polarity, harmony="mono", cs
     return fx.grain(arr, grain, seed) if grain else arr
 
 
-def nightcall_series(path="/home/muk/projects/nightcall/results/18h_run.log"):
+def nightcall_series(path="results/18h_run.log"):
     """Real PPO series from the SB3 tables in the 18h training log."""
     keys = {"approx_kl": [], "clip_fraction": [], "fps": [], "ep_rew_mean": [], "explained_variance": []}
     for line in Path(path).read_text(errors="ignore").splitlines():

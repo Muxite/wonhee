@@ -6,7 +6,7 @@
 
 **Spec:** `docs/specs/2026-10-15-toolkit-design.md`, sections R0 (nodes/chains), R7 (translation nodes) and the reworked R2. Approved 2026-10-15. The user called it "a start, likely expanded later depending on how it feels in practice". So: keep the core small and the node interface easy to add to, and gold-plate nothing.
 
-**Repo/branch:** `/home/muk/projects/wonhee`. Create `toolkit-v1` off `scout-v1` (HEAD e8c2441). Local only, **never push**.
+**Repo/branch:** `~/projects/wonhee`. Create `toolkit-v1` off `scout-v1` (HEAD e8c2441). Local only, **never push**.
 
 ## Context
 - Reel 3 (DcSv-shxIDR, a 108 s Mandarin skit) was translated with a throwaway script (`scratchpad/translate_proto.py`): 63/63 timed lines for $0.003.

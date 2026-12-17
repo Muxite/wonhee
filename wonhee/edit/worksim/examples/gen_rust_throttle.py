@@ -101,7 +101,7 @@ MAIN = ["mod handler;", "mod router;", "mod db;", "mod cache;", "mod serialize;"
 SLEEP = "    std::thread::sleep(Duration::from_millis({}));"
 
 o = lambda dt, text, col="txt": ["out", dt, text, col]
-BENCH_HEAD = [o(0.8, "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)", "ok"),
+BENCH_HEAD = [o(0.8, "   Compiling checkout-svc v0.4.2 (/home/dev/checkout-svc)", "ok"),
               ["prog", 26.0, "    Finished `bench` profile [optimized] target(s) in 38.21s", "checkout-svc(bench)"],
               o(0.6, "     Running benches/latency.rs (target/release/deps/latency-9c1f2a7e)", "dim"),
               o(1.5, "Benchmarking latency/handle_request: Warming up for 3.0000 s", "dim"),
@@ -121,12 +121,12 @@ OUT = {
         o(0.4, "                        Performance has regressed.", "err"),
         o(0.4, "                        p50 388.9 ms   p99 391.2 ms   max 393.0 ms", "info"),
         o(0.4, "                        p99 is 403x the baseline.", "info")],
-    "flame": [o(0.8, "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)", "ok"),
+    "flame": [o(0.8, "   Compiling checkout-svc v0.4.2 (/home/dev/checkout-svc)", "ok"),
               ["prog", 11.0, "    Finished `bench` profile [optimized] target(s) in 12.07s", "checkout-svc(bench)"],
               o(0.6, "[ perf record: Woken up 41 times to write data ]", "dim"),
               o(9.0, "[ perf record: Captured and wrote 9.612 MB perf.data (5,014,880 samples) ]", "dim"),
               o(1.8, "writing flamegraph to \"flamegraph.svg\"", "ok"), ["mark", "flamegraph.svg"]],
-    "test": [o(0.6, "   Compiling checkout-svc v0.4.2 (/home/muk/checkout-svc)", "ok"),
+    "test": [o(0.6, "   Compiling checkout-svc v0.4.2 (/home/dev/checkout-svc)", "ok"),
              ["prog", 12.0, "    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.84s", "checkout-svc(test)"],
              o(0.5, "     Running unittests src/main.rs (target/debug/deps/checkout_svc-3b7d0c41)", "dim"),
              o(1.5, "running 6 tests", "txt"),

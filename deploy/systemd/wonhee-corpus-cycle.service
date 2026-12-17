@@ -4,11 +4,11 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/muk/projects/wonhee
-Environment=PATH=/home/muk/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/projects/wonhee
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=WONHEE_CAPPED=1
 MemoryMax=2G
 MemorySwapMax=0
-ExecStart=/home/muk/projects/wonhee/.venv/bin/python -m wonhee.cli corpus pull
-ExecStart=/home/muk/projects/wonhee/.venv/bin/python -m wonhee.cli corpus rank --export /home/muk/workspace/editing-feedstock/anatomy
+ExecStart=%h/projects/wonhee/.venv/bin/python -m wonhee.cli corpus pull
+ExecStart=%h/projects/wonhee/.venv/bin/python -m wonhee.cli corpus rank --export %h/workspace/editing-feedstock/anatomy
 TimeoutStartSec=3600
