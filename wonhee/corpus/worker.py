@@ -95,7 +95,7 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
     c = store.connect(home)
     store.requeue_stale(c)
     worker = f"{socket.gethostname()}:{os.getpid()}"
-    done = 0
+    done, waiting = 0, ""
     while limit is None or done < limit:
         if kind == "extract" and quiet_now():
             if not forever:
@@ -109,8 +109,14 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
                 if not forever:
                     log(f"corpus extract: intern governor says wait ({why}), stopping")
                     break
+                if why != waiting:       # one line per change of reason, not one per poll
+                    log(f"corpus extract: waiting for the intern governor: {why}")
+                    waiting = why
                 time.sleep(120)
                 continue
+            if waiting:
+                log("corpus extract: governor allows filler again, resuming")
+                waiting = ""
         if step(home, c, kind, worker, log):
             done += 1
             continue
