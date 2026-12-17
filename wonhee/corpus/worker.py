@@ -57,8 +57,10 @@ def filler(c, kind: str) -> int:
             n += store.enqueue(c, "extract", r[0], priority=6, redo=True)
         if n:
             return n
-        for r in c.execute("SELECT code FROM anatomy WHERE schema_v < ? OR json LIKE '%\"confidence\":\"low\"%' "
-                           "ORDER BY created LIMIT 10", (SCHEMA_V,)).fetchall():
+        # A low-confidence anatomy is redone only if a different model made it: the same model on the same schema
+        # gives the same low answer, and redoing it forever kept the intern loaded 24/7 (2026-12-17).
+        for r in c.execute("SELECT code FROM anatomy WHERE schema_v < ? OR (json LIKE '%\"confidence\":\"low\"%' "
+                           "AND model != ?) ORDER BY created LIMIT 10", (SCHEMA_V, ex.MODEL)).fetchall():
             n += store.enqueue(c, "extract", r[0], priority=9, redo=True)
         return n
     if kind == "prep":
