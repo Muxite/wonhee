@@ -531,6 +531,14 @@ def _cmd_photobash(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_readme(a, settings) -> int:
+    ok, text = service.readme(a.action, a.target[0] if a.action in ("build", "shot") and a.target else None,
+                              only=a.only.split(",") if a.only else None, out=a.out,
+                              images=a.target if a.action == "sheet" else None)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_recolor(a, settings) -> int:
     ok, text = service.recolor(a.action, a.src, a.out, ref=a.ref, colors=a.colors.split(",") if a.colors else None,
                                k=a.k, strength=a.strength, keep_luma=a.keep_luma, keep_chroma=a.keep_chroma,
@@ -770,6 +778,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--size", default="1080x1350", help="WxH (4:5 feed default)")
     s.set_defaults(fn=_cmd_photobash)
+    s = sub.add_parser("readme", help="README presentation assets in one identity: hero banner with the proof number, "
+                                      "nested architecture SVG, curve and terminal GIFs, contact sheet "
+                                      "(docs/production/readme-kit.md)")
+    s.add_argument("action", choices=["build", "shot", "sheet", "example"])
+    s.add_argument("target", nargs="*", help="build: readme.json; shot: README.md; sheet: images")
+    s.add_argument("--only", help="build: comma list of hero,diagram,curve,term")
+    s.add_argument("--out", help="sheet: output JPEG; shot: folder"); s.set_defaults(fn=_cmd_readme)
     s = sub.add_parser("recolor", help="pull a palette from any picture and regrade a photo/video into it; "
                        "`reel` renders the palette-pull demo reel (docs/production/recolor.md)")
     s.add_argument("action", choices=["palette", "image", "video", "reel", "example"])

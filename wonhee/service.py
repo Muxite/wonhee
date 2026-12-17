@@ -2460,6 +2460,37 @@ def photobash_scene(settings, action: str, target: str | None = None, out: str |
         return False, f"photobash {action}: {e}"
 
 
+def readme(action: str, spec: str | None = None, only: list[str] | None = None, out: str | None = None,
+           images: list[str] | None = None) -> tuple[bool, str]:
+    """README presentation assets (engine wonhee/edit/readme_kit.py, usage docs/production/readme-kit.md).
+    `build` spec=readme.json: hero.jpg, diagram.svg, curve.gif, demo.gif next to it (`only` picks some).
+    `example` prints a starter readme.json. `sheet` images=[...] out=sheet.jpg: a contact sheet. `shot` spec=README.md out=DIR: desktop + phone
+    screenshots as GitHub lays it out."""
+    import json
+
+    from wonhee.edit import readme_kit as rk
+
+    if action == "example":
+        return True, json.dumps(rk.EXAMPLE, indent=2)
+    if action == "shot":
+        if not spec or not out:
+            return False, "readme shot: needs the README path and out (a folder)"
+        files = rk.shot(Path(spec).expanduser(), Path(out).expanduser())
+        return True, "\n".join(str(f) for f in files)
+    if action == "sheet":
+        if not images or not out:
+            return False, "readme sheet: needs images and out"
+        p = rk.sheet([Path(i).expanduser() for i in images], Path(out).expanduser())
+        return True, f"{p} ({p.stat().st_size // 1024} KB)"
+    if action != "build" or not spec:
+        return False, "readme: action is build (with spec), sheet (images, out) or example"
+    try:
+        files = rk.build(Path(spec).expanduser(), only)
+    except (KeyError, TypeError, ValueError, OSError) as e:
+        return False, f"readme build: {type(e).__name__}: {e}"
+    return True, "\n".join(f"{f}  {f.stat().st_size // 1024} KB" for f in files)
+
+
 def recolor(action: str, src: str | None = None, out: str | None = None, *, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None,

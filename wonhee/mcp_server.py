@@ -378,6 +378,20 @@ def photobash_scene(action: str, target: str | None = None, out: str | None = No
 
 @mcp.tool()
 @_guard
+def readme(action: str, spec: str | None = None, only: list[str] | None = None, out: str | None = None,
+           images: list[str] | None = None) -> str:
+    """README presentation assets in one identity. action `build` (spec = readme.json: hero.jpg with the proof
+    number, diagram.svg nested architecture, curve.gif, demo.gif next to it; `only` picks some), `sheet` (images ->
+    out JPEG contact sheet), `shot` (spec = README.md, out = folder: desktop + phone screenshots),
+    `example` (a starter readme.json). Usage: docs/production/readme-kit.md."""
+    ok, text = service.readme(action, str(_in_path(spec)) if spec else None, only=only,
+                              out=str(_in_path(out)) if out else None,
+                              images=[str(_in_path(i)) for i in images] if images else None)
+    return text
+
+
+@mcp.tool()
+@_guard
 def recolor(action: str, src: str | None = None, out: str | None = None, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None, seed: int = 0) -> str:
