@@ -287,6 +287,43 @@ class Masks:
         return np.clip(m, 0, 1)
 
 
+class BundleMasks(Masks):
+    """Masks read from the clip bundle (wonhee/fx/bundle.py) instead of running a model here: the shared matte every
+    technique reads, exact per frame (no key-frame blend). Kinds the bundle lacks fall back to Masks' own models.
+    `subject` and `person` read the bundle's person matte; `object` its object matte."""
+
+    PROMPT = {"person": "person", "subject": "person", "object": "object"}
+
+    def __init__(self, frames_low: list[np.ndarray], models_dir: Path | None, bundle, t_in: float, fps: float,
+                 every: int = 6, subject: Callable | None = None, choke: float = 0.012):
+        super().__init__(frames_low, models_dir, every, subject, choke)
+        self.bundle, self.t_in, self.fps = bundle, t_in, fps
+        self._grey: dict[str, list[np.ndarray]] = {}
+        from wonhee.fx.bundle import probe
+        self.src_fps = probe(bundle.src)[2]
+
+    def _from_bundle(self, kind: str) -> list[np.ndarray] | None:
+        prompt = self.PROMPT.get(kind)
+        if prompt is None or not self.bundle.entry("matte", prompt):
+            return None
+        if prompt not in self._grey:
+            from wonhee.fx.bundle import frames as grey_frames
+            h, w = self.low[0].shape[:2]
+            self._grey[prompt] = list(grey_frames(self.bundle.path("matte", prompt), (w, h), grey=True))
+        return self._grey[prompt]
+
+    def at(self, kind: str, i: int, frame: np.ndarray) -> np.ndarray:
+        seq = self._from_bundle(kind)
+        if seq is None:
+            return super().at(kind, i, frame)
+        j = min(len(seq) - 1, max(0, round((self.t_in + i / self.fps) * self.src_fps)))
+        h, w = frame.shape[:2]
+        m = cv2.resize(seq[j].astype(np.float32) / 255.0, (w, h), interpolation=cv2.INTER_LINEAR)
+        r = max(1, round(self.choke * _side(frame)))   # same choke as the model path: no bright rim when darkening
+        m = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        return np.clip(cv2.GaussianBlur(m, (0, 0), max(1.0, r / 2)), 0, 1)
+
+
 def run_stack(x: np.ndarray, stack: list[dict], mask_at: Callable[[str], np.ndarray], i: int = 0,
               seed: int = 0) -> np.ndarray:
     """One frame through the stack. `x` float32 BGR 0..1."""
@@ -365,11 +402,14 @@ def encode(frames, dst: Path, fps: float, audio_from: Path | None = None, t_in: 
 
 def apply_clip(src: Path, dst: Path, stack: list[dict], t_in: float = 0.0, dur: float | None = None,
                models_dir: Path | None = None, every: int = 6, seed: int = 0, subject=None,
-               short_side: int = 1080) -> dict:
-    """`src` [t_in, t_in + dur) through the stack into `dst` (audio kept). Returns frame count and mask keyframes."""
+               short_side: int = 1080, bundle=None) -> dict:
+    """`src` [t_in, t_in + dur) through the stack into `dst` (audio kept). Returns frame count and mask keyframes.
+    `bundle` (wonhee.fx.bundle.Bundle of `src`) makes subject/person/object masks come from its mattes."""
     check(stack)
     frames, fps = decode(src, t_in, dur, short_side)
-    ms = Masks([_low(f) for f in frames], models_dir, every, subject)
+    low = [_low(f) for f in frames]
+    ms = BundleMasks(low, models_dir, bundle, t_in, fps, every, subject) if bundle is not None else \
+        Masks(low, models_dir, every, subject)
     out = []
     for i, f in enumerate(frames):
         x = f.astype(np.float32) / 255

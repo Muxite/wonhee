@@ -359,6 +359,18 @@ def render_card(i: int, seg: dict, style: dict, look: dict, lut_path: Path, path
     return out
 
 
+def _bundle_for(src: Path, paths: Paths):
+    """The clip bundle of `src` if one exists with a person matte (never builds one: no surprise GPU work)."""
+    from wonhee.fx import bundle as bd
+    if paths.models is None:
+        return None
+    try:
+        b = bd.open_bundle(src, paths.models.parent / "bundle")
+    except OSError:
+        return None
+    return b if b is not None and b.entry("matte", "person") else None
+
+
 def vfx_shot(sh: dict, paths: Paths) -> dict:
     """A shot with a `vfx` stack becomes a pre-rendered clip of its span (cached), so the card pass stays one ffmpeg
     graph. Rotation stays on the shot: vfx decodes with the phone's own orientation, as the card pass does."""
@@ -369,11 +381,15 @@ def vfx_shot(sh: dict, paths: Paths) -> dict:
     src = paths.src(sh)
     try:
         vfx.check(sh["vfx"])
-        key = vfx.stack_key(src, sh["in"], sh["out"], sh["vfx"])
+        # a bundle that already holds this clip's person matte (wonhee bundle --need matte) is the shared mask; the
+        # key carries its method so a better matte re-renders the shot
+        b = _bundle_for(src, paths)
+        tag = [] if b is None else [b.entry("matte", "person")["method"], b.entry("matte", "person")["version"]]
+        key = vfx.stack_key(src, sh["in"], sh["out"], sh["vfx"] + ([{"fx": "_matte", "m": tag}] if tag else []))
         dst = paths.work / "vfx" / f"{src.stem}_{key}.mp4"
         if not dst.is_file():
             tmp = dst.with_name(dst.stem + ".part.mp4")
-            vfx.apply_clip(src, tmp, sh["vfx"], sh["in"], sh["out"] - sh["in"], paths.models)
+            vfx.apply_clip(src, tmp, sh["vfx"], sh["in"], sh["out"] - sh["in"], paths.models, bundle=b)
             tmp.replace(dst)
     except vfx.VfxError as e:
         raise CutError(f"shot {src.name} {sh['in']}-{sh['out']}: {e}") from e
