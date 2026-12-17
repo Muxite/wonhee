@@ -13,6 +13,9 @@ listed too, so the source is findable. Study clones live outside the repo in `~/
 | models `data/models/BiRefNet-general*.onnx` (downloaded on first use from the rembg releases, not in git) | [ZhengPeng7/BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | the photobash cut-out (`edit/mask.py` kinds `birefnet-lite`, `birefnet`) | MIT, Copyright (c) 2024 ZhengPeng |
 | `wonhee/edit/composite/matte.py` `foreground` (idea only, code written fresh) | Forte & Pitie, "Approximate Fast Foreground Colour Estimation", ICIP 2021 | blur-fusion foreground estimate (edge decontamination) | paper |
 | `wonhee/edit/composite/color.py` `illuminant`, `illuminant_edge`, `noise_sigma`, `blur_sigma` (methods only) | Finlayson & Trezzi 2004; van de Weijer, Gevers & Gijsenij 2007; Immerkaer 1996; Zhuo & Sim 2011 | shades-of-grey and grey-edge illuminant, noise and defocus estimates | papers |
+| `wonhee/fx/vendor/plane_tracker.py` (`PlaneTracker`, used by `wonhee/fx/track2d.py` `track_plane`) | [opencv/opencv](https://github.com/opencv/opencv) `samples/python/plane_tracker.py` (branch 4.x, fetched 2026-12-17) | ORB + FLANN LSH + RANSAC homography planar tracker; the demo App and sample-only imports dropped | Apache-2.0, Copyright (C) 2000-2022 Intel, OpenCV Foundation and contributors |
+| `wonhee/fx/track2d.py` `track_points` (pattern only) | [opencv/opencv](https://github.com/opencv/opencv) `samples/python/lk_track.py` | pyramidal LK with a forward-backward check | Apache-2.0 |
+| `wonhee/fx/ease.py` (equations only, code written fresh) | Robert Penner's easing equations | ease-in/out, back, expo, sine curves | BSD-3-Clause (the equations) |
 | bench photos `wonhee/edit/composite/benchset.json` (URLs + sha256 only; downloaded, not in git) | StockSnap via the Openverse API | 60 photos for the photobash benchmark | CC0 |
 
 ## MIT licence text (applies to the rows marked MIT)

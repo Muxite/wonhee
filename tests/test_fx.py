@@ -397,3 +397,123 @@ def test_screen_insert_keeps_fingers_on_top(hand_clip, tmp_path, fake_methods):
     f = _read(tmp_path / "s.mp4")[5]
     assert f[220, 120][1] > 150 and f[220, 120][0] < 150       # the hand (green), not the blue insert
     assert f[280, 150][0] > 200                                 # the insert elsewhere on the screen
+
+
+# ---------------------------------------------------------------------------------------------- old engines on the bundle
+
+def test_textbehind_engine_reads_the_bundle_matte(clip, tmp_path, fake_methods):
+    from wonhee.edit import textbehind
+    b = _bundle(clip, tmp_path)
+    red = lambda im: ((im[..., 2] > 150) & (im[..., 1] < 100)).astype(np.float32)  # noqa: E731
+    r1 = textbehind.text_behind(clip, tmp_path / "a.mp4", SPEC, bundle=b)
+    r2 = textbehind.text_behind(clip, tmp_path / "b.mp4", SPEC, subject_fn=red, every=1)
+    assert r1["flags"] == [] and abs(r1["text_occluded"] - r2["text_occluded"]) < 0.03
+    a, bb = _read(tmp_path / "a.mp4"), _read(tmp_path / "b.mp4")
+    assert np.abs(a[8].astype(int) - bb[8].astype(int)).mean() < 3
+
+
+def test_vfx_masks_come_from_the_bundle(clip, tmp_path, fake_methods):
+    from wonhee.edit import vfx
+    b = _bundle(clip, tmp_path)
+    rep = vfx.apply_clip(clip, tmp_path / "v.mp4", [{"fx": "separate", "dim": 0.8, "kind": "person"}], bundle=b,
+                         models_dir=None)
+    assert rep["mask_keys"] == 0          # no model ran
+    f = _read(tmp_path / "v.mp4")[8]
+    x = 70 + 4 * 8
+    assert f[200, x + 35][2] > 150        # the red person kept
+    assert f[30, 20].mean() < 40          # the room darkened
+
+
+# ---------------------------------------------------------------------------------------------- effect budget gate
+
+def _spec(effects=None, video_fx=None, why=None):
+    s = {"duration": 10, "video": [{"src": "a.mp4", "in": 0, "out": 10, "at": 0, **({"fx": video_fx} if video_fx else {})}]}
+    if effects is not None:
+        s["effects"] = effects
+    if why:
+        s["effects_why"] = why
+    return s
+
+
+RES = {"video": [{"at": 0.0, "in": 0.0, "until": 10.0}]}
+
+
+def test_budget_needs_a_purpose_from_the_catalog():
+    from wonhee.review import fxbudget
+    assert fxbudget.check(_spec([]), RES) is None
+    g = fxbudget.check(_spec([{"technique": "callout", "at": 4}]), RES)
+    assert g.status == "fail" and "no purpose" in g.detail
+    g = fxbudget.check(_spec([{"technique": "callout", "purpose": "vibes", "at": 4}]), RES)
+    assert g.status == "fail"
+    g = fxbudget.check(_spec([{"technique": "nope", "purpose": "hook", "at": 4}]), RES)
+    assert g.status == "fail" and "not a catalogued" in g.detail
+    g = fxbudget.check(_spec([{"technique": "tracked_callout", "purpose": "clarity", "at": 4}]), RES)
+    assert g.status == "pass"
+
+
+def test_budget_warns_on_polish_in_the_hook_and_crowding():
+    from wonhee.review import fxbudget
+    g = fxbudget.check(_spec([{"technique": "lens_looks", "purpose": "polish", "at": 0.5}]), RES)
+    assert g.status == "warn" and "first 2 s" in g.detail
+    crowd = [{"technique": "callout", "purpose": "clarity", "at": 4}, {"technique": "loupe", "purpose": "clarity",
+                                                                        "at": 5}]
+    assert fxbudget.check(_spec(crowd), RES).status == "warn"
+    assert fxbudget.check(_spec(crowd, why="two callouts compare the prices"), RES).status == "pass"
+    spaced = [{"technique": "callout", "purpose": "clarity", "at": 3}, {"technique": "loupe", "purpose": "clarity",
+                                                                         "at": 6.5}]
+    assert fxbudget.check(_spec(spaced), RES).status == "pass"
+    edit = [{"technique": "callout", "purpose": "clarity", "at": 3}, {"technique": "j_cut", "purpose": "hide-a-cut",
+                                                                       "at": 3.5}]
+    assert fxbudget.check(_spec(edit), RES).status == "pass"   # editorial cuts are not effects
+
+
+def test_budget_reads_video_fx_in_timeline_time():
+    from wonhee.review import fxbudget
+    res = {"video": [{"at": 5.0, "in": 2.0, "until": 9.0}]}
+    fx = fxbudget.effects(_spec(video_fx=[{"technique": "punch_in", "purpose": "emphasis", "start": 3.0}]), res)
+    assert fx[0]["_at"] == 6.0
+    g = fxbudget.check(_spec(video_fx=[{"technique": "punch_in", "purpose": "emphasis", "times": [[1, 2]]}]), RES)
+    assert g.status == "pass"
+
+
+def test_assure_timeline_includes_the_effects_gate(clip, tmp_path):
+    from wonhee.review import timeline
+    spec = {"canvas": [1080, 1920], "fps": 30, "duration": 1.0,
+            "video": [{"src": str(clip), "in": 0, "out": 1.0, "at": 0,
+                       "fx": [{"technique": "spotlight", "dim": 0.5}]}]}
+    gates, _, _ = timeline.check_spec(spec, tmp_path)
+    g = next(g for g in gates if g.name == "effects")
+    assert g.status == "fail" and "no purpose" in g.detail
+
+
+# ---------------------------------------------------------------------------------------------- run + EDL fx
+
+def test_run_dispatch_and_chain_cache(clip, tmp_path, fake_methods, monkeypatch):
+    from wonhee.fx import run as fxrun
+    monkeypatch.setattr(bd, "DEFAULT", {**bd.DEFAULT, "matte": "fake"})
+    home = tmp_path / "home"
+    rep = fxrun.run("spotlight", clip, tmp_path / "s.mp4", {"dim": 0.6}, home=home)
+    assert (tmp_path / "s.fx.json").exists() and rep["technique"] == "spotlight"
+    assert "PASS" in fxrun.summary("spotlight", tmp_path / "s.mp4", rep)
+    chain = [{"technique": "spotlight", "purpose": "clarity", "dim": 0.5},
+             {"technique": "text_behind", "purpose": "hook", "text": "HI", "size_frac": 0.2}]
+    dst, reps = fxrun.apply_chain(clip, chain, tmp_path / "cache", home=home)
+    assert dst.exists() and [r["technique"] for r in reps] == ["spotlight", "text_behind"]
+    n = fake_methods["n"]
+    dst2, _ = fxrun.apply_chain(clip, chain, tmp_path / "cache", home=home)
+    assert dst2 == dst and fake_methods["n"] == n             # cached, nothing re-measured
+    with pytest.raises(ValueError, match="changes the clip's length"):
+        fxrun.apply_chain(clip, [{"technique": "freeze_cutout", "at": 0.3}], tmp_path / "cache", home=home)
+
+
+def test_fx_map_and_why_cli():
+    from wonhee import service
+    assert "METHOD UPGRADES" in service.fx_map()
+    assert "corner_pin" in service.fx_why("screen insert")
+
+
+def test_techniques_doc_is_generated_from_the_catalog():
+    from pathlib import Path
+    doc = Path(__file__).resolve().parents[1] / "docs" / "production" / "techniques.md"
+    assert doc.read_text().split(cat.MD_MARK)[1] == cat.markdown(cat.load()).split(cat.MD_MARK)[1], \
+        "run `uv run python -m wonhee.fx.catalog --md`"

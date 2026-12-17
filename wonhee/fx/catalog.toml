@@ -154,6 +154,11 @@ name = "Transition renderer"
 what = "a two-clip blend over a few frames (xfade, shader)"
 
 [[primitive]]
+id = "silence"
+name = "Silence / dead-air spans"
+what = "quiet or wordless stretches to cut"
+
+[[primitive]]
 id = "lipsync"
 name = "Lip sync"
 what = "re-drive a mouth to new audio"
@@ -174,7 +179,7 @@ vram_mb = 2500
 status = "built"
 default = true
 module = "wonhee.edit.track:track"
-reuse = "taken: transformers' Sam2VideoModel + GroundingDINO, weights from the HF cache; nothing vendored"
+reuse = "taken: transformers' Sam2VideoModel + GroundingDINO, weights from the HF cache; nothing vendored. Trap: PyPI `sam2` is a third-party fork, not Meta's"
 
 [[method]]
 id = "birefnet"
@@ -210,7 +215,7 @@ commercial = true
 vram_mb = 6000
 status = "stub"
 module = "wonhee.fx.bundle:_matte_sam3"
-reuse = "planned: pip install from the repo, gated HF weights; replaces DINO+SAM2 in one model (text prompt -> all instances, tracked)"
+reuse = "planned: pip `sam3` (needs Python >= 3.12, gated HF facebook/sam3.1 weights). SAM License allows commercial use; redistribution must carry the licence, no military/ITAR use. Replaces DINO+SAM2 with one text-prompted model"
 
 [[method]]
 id = "matanyone2"
@@ -235,7 +240,19 @@ vram_mb = 0
 status = "built"
 default = true
 module = "wonhee.edit.composite.matte:refine"
-reuse = "own code; cv2.ximgproc.guidedFilter needs opencv-contrib, so the box-filter guided filter stays"
+reuse = "own; cv2.ximgproc.guidedFilter needs opencv-contrib, which conflicts with opencv-python, so the box-filter guided filter stays"
+
+[[method]]
+id = "pymatting-fg"
+primitive = "edge_refine"
+name = "pymatting estimate_foreground_ml"
+source = "https://github.com/pymatting/pymatting"
+licence = "MIT"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "candidate pip dep: multilevel foreground estimate, slower than blur-fusion; take it if fringes survive"
 
 [[method]]
 id = "fx-ops"
@@ -248,7 +265,19 @@ vram_mb = 0
 status = "built"
 default = true
 module = "wonhee.fx.ops:choke"
-reuse = "own glue over cv2 morphology/blur; kornia rejected for these (same ops, would pull torch into the CPU path)"
+reuse = "own glue over OpenCV morphology/blur. Checked: ComfyUI KJNodes/Impact (GPL-3, rejected), WAS suite track.finish (MIT, same guide->grow->feather as ours, nothing to take), ComfyUI_essentials mask ops (MIT, trivial)"
+
+[[method]]
+id = "kornia"
+primitive = "matte_ops"
+name = "kornia morphology / guided_blur / warp_perspective (torch)"
+source = "https://github.com/kornia/kornia"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 500
+status = "candidate"
+module = ""
+reuse = "candidate for a GPU batch path (whole matte videos on the GPU); not for the CPU path, where OpenCV does the same ops"
 
 [[method]]
 id = "fx-layers"
@@ -343,19 +372,19 @@ id = "vipe"
 primitive = "camera_solve"
 name = "ViPE video pose engine"
 source = "https://github.com/nv-tlabs/vipe"
-licence = "Apache-2.0"
-commercial = true
+licence = "Apache-2.0 code; NVIDIA non-commercial weights"
+commercial = false
 vram_mb = 12000
 status = "candidate"
 module = ""
-reuse = "planned CLI: avoid its Unik3D option (non-commercial weights)"
+reuse = "code Apache-2.0 but its MetricTrail weights are NVIDIA one-way NON-COMMERCIAL: opt-in only; DA3 poses are the commercial route"
 
 [[method]]
 id = "ffmpeg-vidstab"
 primitive = "stabilize"
 name = "ffmpeg vidstabdetect/vidstabtransform"
 source = "https://github.com/georgmartius/vid.stab"
-licence = "GPL-2.0 (ffmpeg filter)"
+licence = "vid.stab via ffmpeg (copyleft; CLI only)"
 commercial = true
 vram_mb = 0
 status = "candidate"
@@ -447,7 +476,7 @@ commercial = true
 vram_mb = 0
 status = "candidate"
 module = ""
-reuse = "planned pip dep: CPU ONNX whole-body + hands; finger tips for the screen-insert holdout"
+reuse = "planned pip dep (rtmlib 0.0.16): CPU ONNX whole-body + hands for finger-tip holdouts. Its README flags COCO-WholeBody-trained weights for a dataset-licence check before commercial use"
 
 [[method]]
 id = "faster-whisper"
@@ -510,7 +539,7 @@ commercial = true
 vram_mb = 2000
 status = "candidate"
 module = ""
-reuse = "planned submodule; never interpolate screen recordings (text smears)"
+reuse = "planned submodule (code and weights MIT); never interpolate screen recordings (text smears)"
 
 [[method]]
 id = "ffmpeg-minterpolate"
@@ -555,12 +584,24 @@ id = "minimax-remover"
 primitive = "inpaint"
 name = "MiniMax-Remover"
 source = "https://github.com/zibojia/MiniMax-Remover"
+licence = "none for code; weights CC-BY-NC-4.0"
+commercial = false
+vram_mb = 12000
+status = "rejected"
+module = ""
+reuse = "rejected: the repo has no code licence and the weights are non-commercial"
+
+[[method]]
+id = "rose"
+primitive = "inpaint"
+name = "ROSE object + shadow removal (Wan2.1-based)"
+source = "https://github.com/Kunbyte-AI/ROSE"
 licence = "Apache-2.0"
 commercial = true
-vram_mb = 12000
+vram_mb = 24000
 status = "candidate"
 module = ""
-reuse = "planned submodule: object removal in video from a mask"
+reuse = "planned submodule, opt-in for VRAM: removes the object and its shadow/reflection"
 
 [[method]]
 id = "opencv-telea"
@@ -595,9 +636,9 @@ source = "https://pypi.org/project/pyautoflip/"
 licence = "MIT"
 commercial = true
 vram_mb = 0
-status = "candidate"
+status = "rejected"
 module = ""
-reuse = "planned pip dep for landscape->vertical with two subjects (ball + player)"
+reuse = "rejected as a dependency: 24-star port that pulls torch, insightface and mediapipe for a crop path; read for ideas, build on face boxes + tracks"
 
 [[method]]
 id = "pil-text"
@@ -622,7 +663,19 @@ commercial = true
 vram_mb = 0
 status = "candidate"
 module = ""
-reuse = "planned if PIL text runs out (variable fonts, paths, text on a curve)"
+reuse = "planned pip dep (skia-python, BSD-3) if PIL text runs out (variable fonts, paths, text on a curve)"
+
+[[method]]
+id = "pysubs2-libass"
+primitive = "text_render"
+name = "pysubs2 ASS karaoke (k tags) burned by ffmpeg/libass"
+source = "https://github.com/tkarabela/pysubs2"
+licence = "MIT (libass ISC)"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "planned pip dep for karaoke captions: word times -> ASS k tags, libass renders; no own glyph code"
 
 [[method]]
 id = "ffmpeg-sidechain"
@@ -685,15 +738,40 @@ commercial = true
 vram_mb = 0
 status = "candidate"
 module = ""
-reuse = "parked with polish transitions: needs a GL runner; xfade covers what the reels use"
+reuse = "vendor the .glsl files (480 MIT, 2 BSD) + a ~60-line moderngl (MIT) runner when asked; ffmpeg-gl-transition has no licence (rejected). Parked: xfade covers what the reels use"
+
+[[method]]
+id = "word-gaps"
+primitive = "silence"
+name = "gaps between spoken words (wonhee.edit.timeline)"
+source = "wonhee.edit.timeline"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.edit.timeline"
+reuse = "own: pause trimming on word timings"
+
+[[method]]
+id = "auto-editor"
+primitive = "silence"
+name = "auto-editor (audio/motion thresholds)"
+source = "https://github.com/WyattBlue/auto-editor"
+licence = "Unlicense"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "candidate pip/CLI: silence and motion cuts without a transcript (music-only or wordless clips)"
 
 [[method]]
 id = "musetalk"
 primitive = "lipsync"
 name = "MuseTalk 1.5"
 source = "https://github.com/TMElyralab/MuseTalk"
-licence = "MIT (code); check weights"
-commercial = true
+licence = "MIT code; weights' commercial use unconfirmed (HDTF data)"
+commercial = false
 vram_mb = 6000
 status = "candidate"
 module = ""
@@ -1066,7 +1144,7 @@ name = "Jump cut (dead air out)"
 aliases = ["cut the pauses", "jump cuts", "tighten"]
 section = "editorial storytelling"
 kind = "editorial"
-chain = ["words"]
+chain = ["words", "silence"]
 status = "built"
 purpose = ["clarity"]
 priority = 1
@@ -1488,7 +1566,7 @@ name = "Silence cut"
 aliases = ["auto-editor", "remove silence", "cut dead air"]
 section = "timeline/delivery"
 kind = "editorial"
-chain = ["words"]
+chain = ["silence"]
 status = "built"
 purpose = ["clarity"]
 priority = 1
