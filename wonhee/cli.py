@@ -434,6 +434,12 @@ def _cmd_check(a, settings) -> int:
     return 0
 
 
+def _cmd_assure(a, settings) -> int:
+    text, ok = service.assure(a.action, Path(a.path))
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_loop(a, settings) -> int:
     print(service.loop(Path(a.file), a.length, earliest=a.earliest, latest=a.latest))
     return 0
@@ -1086,6 +1092,11 @@ def _parser() -> argparse.ArgumentParser:
                                      "loudness, loop seam, text in Instagram's safe zones")
     s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.check.json")
     s.set_defaults(fn=_cmd_check)
+    s = sub.add_parser("assure", help="assurance-pyramid checks on a cut: timeline (layer 2, the spec before render) or "
+                                      "export (layer 3, the rendered file); exit 1 on FAIL (docs/production/assurance.md)")
+    s.add_argument("action", choices=["timeline", "export"])
+    s.add_argument("path", help="a spec / render, or a project folder (newest one)")
+    s.set_defaults(fn=_cmd_assure)
     s = sub.add_parser("packet", help="the review packet for a draft: contact sheet at every cut and caption change "
                                       "plus the loop seam, checks, the viewer's read, a reply template")
     s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.packet.png/.md")

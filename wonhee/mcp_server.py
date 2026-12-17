@@ -803,6 +803,18 @@ def fruitface(face: str, object: str, box: list[float], ref: float, obj_start: f
 
 @mcp.tool()
 @_guard
+def assure_cut(action: str, path: str) -> str:
+    """Assurance-pyramid checks on a cut ($0, measured). action "timeline" (before render): every asset exists, every
+    time resolves, clips stay inside their sources and the cut, captions are readable and inside the cut, the canvas is
+    a reel, and the spec's must_keep source ranges are all used. action "export" (after render): the file decodes
+    clean, its length matches the timeline, and the review gates pass. path: a spec / render or a project folder.
+    ASSURE-ASK / ASSURE-DECIDE lines are what the numbers can't settle: a reviewer question, an owner decision."""
+    text, _ = service.assure(action, _in_path(path))
+    return text
+
+
+@mcp.tool()
+@_guard
 def check_reel(file: str, out: str | None = None) -> str:
     """Automatic checks on a rendered reel ($0, measured): 1080x1920 / fps / length / codec; black (a black last frame
     flashes at the loop point), frozen and silent stretches; loudness and true peak; the loop seam (last frame vs

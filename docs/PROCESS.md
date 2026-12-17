@@ -63,10 +63,13 @@ Every change, of every size, goes in this order (owner rule 2026-10-20):
 
 1. **Design and docs first.** The design text (and the how-to doc it implies) is written and committed.
 2. **Code second.** It's built to that text, with tests written from it.
-3. **Alignment check.** A *different* agent (or person) from the one who built it reads the design section and the
-   diff, and lists every mismatch. Each is classified with §2 and resolved (fix the code, or amend the design with
-   the reason) before the change is committed as done. The result goes on the design row: `built (aligned
-   YYYY-MM-DD)`. Small changes get a short check of the one section they touch.
+3. **Assurance run, then an alignment check only where the evidence can't decide** (owner rule 2026-12-17,
+   [production/assurance.md](production/assurance.md)). `assure run` (automax `scripts/assure`) runs this repo's
+   `.assure/policy.toml`: deterministic checks first, cheapest first, stopping at the first failure. A *different*
+   agent (or person) then reads the design section and the diff only when the run lists open questions, the tier is
+   critical, or the change adds or edits a design contract (M and L lanes), and it answers those questions rather
+   than re-reviewing everything. Each mismatch is classified with §2 and resolved before the change is done. The
+   result goes on the design row: `built (aligned YYYY-MM-DD)` or `built (assured YYYY-MM-DD, policy vN)`.
 
 Pick the smallest lane that fits. When in doubt, go one size up.
 
@@ -93,7 +96,8 @@ default)
 4. Build in waves along the M lane.
 5. Run the S lane on whatever the live run finds.
 
-**Done means:** the alignment check is clean (or every mismatch is resolved), the tests pass, the live check is recorded where one applies, the section says `built`, the drift
+**Done means:** the assurance verdict is not `blocked`, any alignment check it called for is clean (or every
+mismatch is resolved), the tests pass, the live check is recorded where one applies, the section says `built`, the drift
 register has no new open row for it, and the README describes how to use it.
 
 ## 4. Keeping it honest, quickly

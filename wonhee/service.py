@@ -853,6 +853,38 @@ def check(src: Path, *, out_dir: Path | None = None) -> str:
     return "\n".join(lines + [f"-> {out}"])
 
 
+def assure(action: str, path: Path) -> tuple[str, bool]:
+    """Assurance-pyramid checks on a cut (docs/production/assurance.md). `timeline` (layer 2): the EDL spec before
+    render, from numbers (assets, times, bounds, captions, canvas, must-keep ranges). `export` (layer 3): the
+    rendered file (decode, length vs timeline, the review gates). PATH is a spec / render or a project folder (the
+    newest one is used). Lines starting ASSURE-ASK / ASSURE-DECIDE are what the numbers can't settle; the
+    assurance runner (automax services/assure) collects them. Returns (report, ok)."""
+    import json
+
+    from wonhee.review import timeline as tl
+
+    path = Path(path).expanduser()
+    if action == "timeline":
+        spec_p = tl.find_spec(path)
+        if spec_p is None:
+            return f"no timeline spec in {path}", False
+        gs, asks, decides = tl.check_spec(json.loads(spec_p.read_text()), spec_p.parent)
+        name = spec_p.name
+    elif action == "export":
+        vid = tl.find_render(path)
+        if vid is None:
+            return f"no render in {path}", False
+        gs, asks, decides = tl.check_export(vid), [], []
+        name = vid.name
+    else:
+        raise ValueError("action: timeline or export")
+    mark = {"pass": "ok  ", "warn": "WARN", "fail": "FAIL"}
+    worst = "fail" if any(g.status == "fail" for g in gs) else "warn" if any(g.status == "warn" for g in gs) else "pass"
+    lines = [f"assure {action} {name}: {worst.upper()}"] + [f"  {mark[g.status]} {g.name}: {g.detail}" for g in gs]
+    lines += [f"ASSURE-ASK: {q}" for q in asks] + [f"ASSURE-DECIDE: {d}" for d in decides]
+    return "\n".join(lines), worst != "fail"
+
+
 def packet(src: Path, *, out_dir: Path | None = None, watch_too: bool = False, intended: str | None = None) -> str:
     """The review packet for a draft: a contact sheet at the timeline's events (every cut, caption on/off, and the
     loop seam as a last/first pair), the gates, the viewer's read if there is one (or a new one with watch_too, about

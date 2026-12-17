@@ -1,0 +1,84 @@
+# Assurance policy for wonhee (docs/production/assurance.md; runner: automax services/assure/assure.py).
+# Two kinds of job: software (changes to this repo) and video (a cut in a project folder, --kind video --artifact DIR).
+# Bump `version` on every change. This folder is protected: a job that edits it can't certify itself.
+project = "wonhee"
+version = 1
+default_tier = "important"
+video_default_tier = "routine"     # a cut is private until published; public or uncertain material escalates via ASSURE-DECIDE
+audit_rate = 0.1
+fail_fast = true
+routine_if_only = ["docs/**", "*.md", ".claude/skills/**"]
+
+[protected]
+paths = [".assure/**", "tests/fixtures/**", "tests/conftest.py", "wonhee/review/gates.py", "wonhee/review/timeline.py",
+         "tests/test_gates.py", "tests/test_assure_cut.py", "docs/VISION.md"]
+
+[[escalate]]
+paths = ["wonhee/db/migrations/**"]
+tier = "critical"
+reason = "database migration (applied migrations are never edited)"
+decision = true
+
+[[escalate]]
+paths = ["pyproject.toml", "uv.lock"]
+tier = "important"
+reason = "dependencies changed (AGENTS.md: a new dependency needs a reason in the commit)"
+
+[[escalate]]
+paths = ["wonhee/muksite.py", "scripts/drive_safe.py", "wonhee/drive.py", "deploy/**"]
+tier = "critical"
+reason = "touches publishing, Drive writes or deployment"
+decision = true
+
+[[escalate]]
+paths = ["wonhee/nodes/**", "wonhee/edit/**", "wonhee/art/**"]
+tier = "important"
+reason = "pixels or audio: a live check on real media goes with the tests (PROCESS M lane)"
+
+# ---------------------------------------------------------------- software
+[[check]]
+id = "compile"
+layer = 2
+when = ["**/*.py"]
+run = "uv run python -m py_compile {files}"
+timeout = 120
+
+[[check]]
+id = "affected-tests"
+layer = 2
+when = ["wonhee/**", "gauge/**", "tests/**"]
+run = "t=$(.assure/affected.sh); [ -z \"$t\" ] && { echo 'no affected tests'; exit 0; }; uv run pytest -q -x $t"
+timeout = 900
+
+[[check]]
+id = "migrations-append-only"
+layer = 1
+when = ["wonhee/db/migrations/**"]
+run = "git diff --name-only --diff-filter=MD \"$ASSURE_BASE\" -- wonhee/db/migrations | grep . && { echo 'an applied migration was edited or deleted'; exit 1; } || exit 0"
+timeout = 30
+
+[[check]]
+id = "full-suite"
+layer = 3
+tiers = ["important", "critical"]
+run = "if [ -x ../automax/scripts/capped ]; then ../automax/scripts/capped 6 -- uv run pytest -q -x; else uv run pytest -q -x; fi"
+timeout = 1800
+
+[[question]]
+when = ["wonhee/nodes/**"]
+ask = "Is the node lossless against the bespoke script it replaces (breakdown --golden on that reel)?"
+
+# ---------------------------------------------------------------- video (a cut)
+[[check]]
+id = "timeline"
+kind = "video"
+layer = 2
+run = "uv run wonhee assure timeline {artifact}"
+timeout = 300
+
+[[check]]
+id = "export"
+kind = "video"
+layer = 3
+run = "uv run wonhee assure export {artifact}"
+timeout = 900
