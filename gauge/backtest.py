@@ -40,5 +40,15 @@ def backtest(conn) -> list[dict]:
         out.append({"workload": wl, "target": target, "predictor": pr, "n": len(rows),
                     "censored": sum(x["censored"] for x in rows), "no_actual": sum(not x["actual"] for x in rows), "coverage": statistics.mean(cov) if cov else None,
                     "mape": statistics.mean(ape) if ape else None,
-                    "median_ratio": statistics.median(ratio) if ratio else None})
+                    "median_ratio": statistics.median(ratio) if ratio else None, "scored": len(ape)})
     return out
+
+
+def overall(rows: list[dict]) -> tuple[float | None, int]:
+    """The `gauge-predictor` loop's one number: mean absolute error in percent over every scored run of every
+    (workload, target, predictor) cell, pooled by scored runs so a 1-run cell weighs 1 run. Returns (pct, runs);
+    (None, 0) when nothing was scored."""
+    n = sum(r["scored"] for r in rows if r["mape"] is not None)
+    if not n:
+        return None, 0
+    return 100 * sum(r["mape"] * r["scored"] for r in rows if r["mape"] is not None) / n, n

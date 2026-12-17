@@ -210,6 +210,17 @@ uv run wonhee profile run wonhee.speech_subs clip_s=30
 How it works, and the results so far: `docs/profiling/GUIDE.md` and `profiling/report/shared-gpu-node.html`.
 Data goes to `data/gauge/` (gitignored).
 
+## Trials in the automax ledger
+
+Three wonhee commands are improvement loops in automax's shared trial ledger (automax D-039,
+`services/autoresearch`). When they finish they append one row each, with no extra step:
+`wonhee breakdown X --golden G` (loop `wonhee-golden`: checks passed vs the last compare against G),
+`wonhee postgame add|ingest` (loop `wonhee-postgame`: plays vs the median of the other posts, decision `hold`), and
+`gauge backtest --trial "what changed"` (loop `gauge-predictor`, opt-in: pooled abs error % vs the last backtest at
+another commit). Rows carry the wonhee commit as `ref`. The logger is automax `scripts/trial` (`AUTOMAX_TRIAL` to
+point elsewhere); `WONHEE_TRIALS=0` turns it off. If automax is missing, the command still works and prints one
+`wonhee: trial not logged` line on stderr. The board: `~/drive/docs/reports/autoresearch/BOARD.md`.
+
 ## Reel kit: timeline, formats, checks
 
 The redesign ([spec](specs/2026-11-29-reel-engine-redesign.md)): a reel is a JSON timeline that one ffmpeg graph

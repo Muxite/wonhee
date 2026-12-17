@@ -5,7 +5,7 @@ from wonhee.config import Settings
 
 # Tests inspect ffmpeg argv and never need a cgroup scope per call; test_resources turns the cap back on.
 os.environ.setdefault("WONHEE_MEM_CAP", "off")
-os.environ.setdefault("WONHEE_TRIALS", "0")  # never write test runs into the automax ledger
+os.environ["WONHEE_TRIALS"] = "0"  # never write test runs into the automax ledger (the trial_log fixture opts in)
 
 
 @pytest.fixture
@@ -118,3 +118,29 @@ def tiny_jpg(tmp_path_factory):
     out = tmp_path_factory.mktemp("img") / "tiny.jpg"
     Image.new("RGB", (160, 200), (120, 140, 160)).save(out, quality=90)
     return out
+
+
+@pytest.fixture
+def trial_log(tmp_path, monkeypatch):
+    """Turns the automax trial hook on against a fake `trial` CLI (design: Trial ledger hooks). Returns a function
+    that reads back every call as {flag: value}; the remembered baselines go to a temp file."""
+    import json
+    import sys
+    out = tmp_path / "trial-calls.jsonl"
+    fake = tmp_path / "trial"
+    fake.write_text(f"#!{sys.executable}\nimport json, sys\n"
+                    f"open({str(out)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("WONHEE_TRIALS", "1")
+    monkeypatch.setenv("AUTOMAX_TRIAL", str(fake))
+    monkeypatch.delenv("WONHEE_TRIAL_BIN", raising=False)
+    monkeypatch.setenv("WONHEE_TRIALS_STATE", str(tmp_path / "trial-state.json"))
+
+    def calls() -> list[dict]:
+        rows = []
+        for line in out.read_text().splitlines() if out.exists() else []:
+            a = json.loads(line)
+            assert a[0] == "log"
+            rows.append({a[i].lstrip("-"): a[i + 1] for i in range(1, len(a), 2)})
+        return rows
+    return calls

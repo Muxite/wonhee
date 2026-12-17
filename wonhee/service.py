@@ -2575,6 +2575,8 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     g = Path(golden).expanduser()
     if not g.is_file():
         return False, f"no such golden: {g}"
+    import time
+    t0 = time.monotonic()
     gb, db = bd.measure(g, golden_layout or layout), bd.measure(v, layout)
     checks = bd.compare(gb, db)
     md = bd.compare_md(gb, db, checks)
@@ -2584,10 +2586,28 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     md += f"\n\nside-by-side video: {video}"
     md_path.write_text(md + "\n")
     md += f"\nwritten: {md_path}"
-    from wonhee import trials
-    trials.log("wonhee-golden", f"{v.name} vs golden {g.name}", "discard" if bd.verdict(checks) == "fail" else "keep",
-               metric="checks_passed", value=sum(c.status == "pass" for c in checks), n=len(checks), evidence=md_path)
+    _golden_trial(v, g, checks, md_path, time.monotonic() - t0)
     return bd.verdict(checks) != "fail", md
+
+
+def _golden_trial(v, g, checks, md_path, wall_s: float) -> None:
+    """One `wonhee-golden` trial per compare (design: Trial ledger hooks): checks passed against the last compare
+    with the same golden; kept only with no failed check. Errors only warn (trials.hook)."""
+    from wonhee import trials
+    trials.hook(_golden_trial_row)(v, g, checks, md_path, wall_s)
+
+
+def _golden_trial_row(v, g, checks, md_path, wall_s: float) -> None:
+    from wonhee import trials
+    from wonhee.analyze import breakdown as bd
+    key, ref = str(g.resolve()), trials.ref()
+    value = sum(c.status == "pass" for c in checks)
+    prev = trials.last("wonhee-golden", key)
+    logged = trials.log("wonhee-golden", f"{v.name} vs golden {g.name}", "discard" if bd.verdict(checks) == "fail" else "keep",
+               metric="checks_passed", value=value, baseline=prev and prev["value"], parent=prev and prev["label"],
+               n=len(checks), evidence=md_path, wall_s=round(wall_s, 2), ref=ref)
+    if logged:  # a parent must be a row the ledger has
+        trials.remember("wonhee-golden", key, value, ref, v.name)
 
 
 def study(conn, settings, targets: list[str], out: str | None = None, context: str = "", fps: float = 10.0,

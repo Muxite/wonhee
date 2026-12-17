@@ -197,3 +197,33 @@ def test_ingest_missing_screenshot_and_model_failure(conn, settings, fake_llm, h
 
 def test_schema_example_is_valid():
     pg.Snapshot.model_validate(pg.SCHEMA_EXAMPLE)
+
+
+def test_commit_logs_a_postgame_trial(tmp_path, trial_log):
+    """design: Trial ledger hooks (wonhee-postgame): plays over the median of the other posts, baseline 1.0, hold."""
+    pga_dir, snaps = tmp_path / "pga", tmp_path / "snaps"; pga_dir.mkdir()
+    for slug, views in (("2026-11-01-a", 400), ("2026-11-02-b", 600), ("2026-11-03-c", 500)):
+        pg.save(snap(slug=slug, summary={"views": views}), snaps)
+    (pga_dir / "2026-11-10-demo-post.md").write_text(PGA); (pga_dir / "REGISTRY.md").write_text(REG)
+    pg.add(json.dumps(BASE), pga_dir=pga_dir, snap_dir=snaps)
+    [row] = trial_log()
+    assert row["loop"] == "wonhee-postgame" and row["decision"] == "hold" and row["metric"] == "plays_vs_own_median"
+    assert row["value"] == "2.0" and row["baseline"] == "1.0" and row["n"] == "3"
+    assert "500" in row["note"] and row["evidence"] == str(pga_dir / "2026-11-10-demo-post.md") and row["ref"]
+
+
+def test_postgame_hook_never_fails_the_command(tmp_path, trial_log, capsys):
+    """A bad snapshot of another post breaks the median, not the write (design: Trial ledger hooks)."""
+    pga_dir, snaps = tmp_path / "pga", tmp_path / "snaps"; pga_dir.mkdir()
+    (snaps / "2026-11-01-a").mkdir(parents=True); (snaps / "2026-11-01-a" / "2026-11-02.json").write_text("{bad")
+    (pga_dir / "2026-11-10-demo-post.md").write_text(PGA); (pga_dir / "REGISTRY.md").write_text(REG)
+    out = pg.add(json.dumps(BASE), pga_dir=pga_dir, snap_dir=snaps)
+    assert "registry row updated" in out and "trial not logged" in capsys.readouterr().err and trial_log() == []
+
+
+def test_first_post_logs_without_a_value(tmp_path, trial_log):
+    pga_dir = tmp_path / "pga"; pga_dir.mkdir()
+    (pga_dir / "2026-11-10-demo-post.md").write_text(PGA); (pga_dir / "REGISTRY.md").write_text(REG)
+    pg.add(json.dumps(BASE), pga_dir=pga_dir, snap_dir=tmp_path / "snaps")
+    [row] = trial_log()
+    assert row["n"] == "0" and "value" not in row and "baseline" not in row and row["decision"] == "hold"

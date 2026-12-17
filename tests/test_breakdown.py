@@ -157,3 +157,23 @@ def test_side_by_side_video(clips, tmp_path):
 def test_service_compare_writes_video_beside_md(clips, tmp_path):
     ok, text = service.breakdown(str(clips["good"]), str(tmp_path / "c.md"), "codesweat", golden=str(clips["golden"]))
     assert ok and (tmp_path / "c.mp4").exists() and "side-by-side video" in (tmp_path / "c.md").read_text()
+
+
+def test_golden_compare_logs_a_trial_against_the_last_one(clips, tmp_path, trial_log):
+    """design: Trial ledger hooks (wonhee-golden). Baseline and parent = the last compare against the same golden."""
+    ok1, _ = service.breakdown(str(clips["good"]), str(tmp_path / "a.md"), "codesweat", golden=str(clips["golden"]))
+    ok2, _ = service.breakdown(str(clips["static"]), str(tmp_path / "b.md"), "codesweat", golden=str(clips["golden"]))
+    a, b = trial_log()
+    assert a["loop"] == "wonhee-golden" and a["metric"] == "checks_passed" and a["decision"] == "keep" and ok1
+    assert "baseline" not in a and "parent" not in a and a["evidence"] == str(tmp_path / "a.md")
+    assert int(a["value"]) <= int(a["n"]) and float(a["wall-s"]) > 0 and a["ref"]
+    assert b["decision"] == "discard" and not ok2                       # a failed check is never kept
+    assert b["baseline"] == a["value"] and b["parent"] == "good.mp4" and int(b["value"]) < int(a["value"])
+
+
+def test_golden_compare_unchanged_when_the_ledger_is_down(clips, tmp_path, trial_log, monkeypatch, capsys):
+    monkeypatch.setenv("AUTOMAX_TRIAL", str(tmp_path / "missing"))
+    ok, text = service.breakdown(str(clips["good"]), str(tmp_path / "c.md"), "codesweat", golden=str(clips["golden"]))
+    out, err = capsys.readouterr()
+    assert ok and "Measured compare" in text and "trial not logged" in err and out == ""
+    assert trial_log() == []

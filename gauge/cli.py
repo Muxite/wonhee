@@ -222,14 +222,40 @@ def cmd_report(a) -> int:
 
 
 def cmd_backtest(a) -> int:
-    from gauge.backtest import backtest
+    from gauge import backtest as bt
 
     f = lambda v: "-" if v is None else f"{v:.2f}"  # noqa: E731
+    rows = bt.backtest(store.connect(a.db))
     print(f"{'workload':22} {'target':16} {'predictor':10} {'n':>4} {'cens':>4} {'no_act':>6} {'cover':>5} {'mape':>6} {'med a/p':>7}")
-    for r in backtest(store.connect(a.db)):
+    for r in rows:
         print(f"{r['workload']:22} {r['target']:16} {r['predictor']:10} {r['n']:>4} {r['censored']:>4}"
               f" {f(r['coverage']):>5} {f(r['mape']):>6} {f(r['median_ratio']):>7}")
+    from wonhee import trials
+    trials.hook(_backtest_trial)(a, *bt.overall(rows))
     return 0
+
+
+def _backtest_trial(a, value: float | None, n: int) -> None:
+    """Loop `gauge-predictor` (wonhee design: Trial ledger hooks). Every backtest is remembered; only `--trial CHANGE`
+    logs a row, judged against the last backtest at another commit: keep when the error dropped."""
+    from wonhee import trials
+
+    if value is None:
+        if a.trial:
+            print("gauge: nothing scored, trial not logged", file=sys.stderr)
+        return
+    ref = trials.ref()
+    print(f"pooled abs error {value:.2f}% over {n} scored runs (ref {ref})")
+    if a.trial:
+        prev = trials.last("gauge-predictor", "backtest", not_ref=ref)
+        base = prev["value"] if prev else None
+        # a parent scored over a different run set is not comparable (runs recorded since): hold for a person
+        decision = ("hold" if base is None or prev.get("n") != n else ("keep" if value < base else "discard"))
+        if trials.log("gauge-predictor", a.trial, decision, metric="abs_error_pct", value=round(value, 3),
+                      baseline=None if base is None else round(base, 3), parent=prev and prev["ref"], n=n,
+                      evidence=a.db, ref=ref):
+            print(f"trial gauge-predictor: {decision}" + ("" if base is None else f" ({base:.2f}% -> {value:.2f}%)"))
+    trials.remember("gauge-predictor", "backtest", value, ref, ref or "unknown", n=n)
 
 
 def cmd_startbench(a) -> int:
@@ -355,7 +381,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("report")
     p.add_argument("--out", default=str(paths.DATA / "reports" / "report.html"))
     p.set_defaults(fn=cmd_report)
-    sub.add_parser("backtest", help="replay current predictors over recorded runs").set_defaults(fn=cmd_backtest)
+    p = sub.add_parser("backtest", help="replay current predictors over recorded runs")
+    p.add_argument("--trial", metavar="CHANGE", help="log this backtest to the automax trial ledger (loop "
+                   "gauge-predictor) as a test of CHANGE, against the last backtest at another commit")
+    p.set_defaults(fn=cmd_backtest)
     p = sub.add_parser("startbench", help="container start overhead vs native, phase-decomposed")
     p.add_argument("--reps", type=int, default=30)
     p.add_argument("--no-lock", action="store_true")
