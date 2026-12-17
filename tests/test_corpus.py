@@ -173,3 +173,31 @@ def test_levers_table(tmp_path):
     lv = rank.levers(c)
     assert lv[0]["lever"] == "fear" and lv[0]["n"] == 6 and lv[0]["top_fears"][0] == ("AI takes junior jobs", 6)
     assert "emotional lever" in page.build(tmp_path).read_text()
+
+
+def test_pull_feed_posts_when_asked(tmp_path):
+    store.connect(tmp_path)
+    (store.root(tmp_path) / "niches.yaml").write_text("cs:\n  accounts: [a, b]\n  posts_per_account: 4\n")
+    item = _item("C1", "a", 0, 10, kind="Sidecar")
+    item["childPosts"] = [{"type": "Image", "displayUrl": "https://scontent.cdninstagram.com/1.jpg"}]
+    fa = FakeApify([item])
+    pull.pull(tmp_path, force=True, apify=fa, log=lambda s: None)
+    actors = [a for a, _, _ in fa.calls]
+    assert "apify/instagram-scraper" in actors
+    c = store.connect(tmp_path)
+    assert c.execute("SELECT post_type FROM post WHERE code='C1'").fetchone()[0] == "Sidecar"
+
+
+def test_photo_posts_rank_on_likes_separately(tmp_path):
+    c = _seed(tmp_path, [(f"P{i}", "a", 100, 10, "explainer") for i in range(5)])
+    store.connect(tmp_path)
+    items = [_item(f"S{i}", "b", 0, 10, kind="Sidecar") | {"likesCount": 50 + i} for i in range(5)]
+    pull.pull(tmp_path, force=True, apify=FakeApify(items), log=lambda s: None)
+    for i in range(5):
+        a = _anat("carousel-slides")
+        c.execute("INSERT INTO anatomy VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  (f"S{i}", a.model_dump_json(), a.format, a.hook_type, "fake", 1.0, 10, 5, 2, store.now()))
+    reel = {f["format"]: f for f in rank.formats(c)}
+    photo = {f["format"]: f for f in rank.formats(c, kind="photo")}
+    assert "carousel-slides" not in reel and photo["carousel-slides"]["median_plays"] == 52
+    assert "median likes" in page.build(tmp_path).read_text()

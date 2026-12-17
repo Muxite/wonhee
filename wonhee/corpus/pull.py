@@ -12,6 +12,7 @@ niches.yaml (data/corpus/niches.yaml):
       per_hashtag: 40
       days: 60               # only posts newer than this
       every_hours: 24        # pull cadence
+      posts_per_account: 10  # optional: newest feed posts (carousels, photos) per account; the reel scraper skips them
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from pathlib import Path
 import yaml
 
 from wonhee.corpus import store
-from wonhee.sources.apify import ACTOR_HASHTAG, ACTOR_REELS, LiveApify, hashtag_input, parse_item, profiles_input
+from wonhee.sources.apify import ACTOR_HASHTAG, ACTOR_REELS, ACTOR_SCRAPER, LiveApify, hashtag_input, parse_item, profiles_input
 
 PRICE_PER_1K = 2.30          # apify/instagram-reel-scraper list price, 2026-12 (pay per result)
 CYCLE_CAP_USD = float(os.environ.get("WONHEE_CORPUS_APIFY_CAP", "4.50"))  # free plan credit is US$5 a cycle
@@ -110,6 +111,13 @@ def pull(home: Path, niche: str | None = None, *, force: bool = False, apify=Non
             runs.append((f"acct:{','.join(chunk)}", ACTOR_REELS,
                          profiles_input(chunk, newer, int(cfg.get("per_account", 30))),
                          len(chunk) * int(cfg.get("per_account", 30))))
+        ppa = int(cfg.get("posts_per_account", 0))
+        for i in range(0, len(accts), CHUNK) if ppa else ():
+            chunk = accts[i:i + CHUNK]
+            runs.append((f"posts:{','.join(chunk)}", ACTOR_SCRAPER,
+                         {"directUrls": [f"https://www.instagram.com/{h.lstrip('@')}/" for h in chunk],
+                          "resultsType": "posts", "resultsLimit": ppa, "onlyPostsNewerThan": newer,
+                          "addParentData": False}, len(chunk) * ppa))
         for tag in cfg.get("hashtags") or []:
             runs.append((f"tag:{tag}", ACTOR_HASHTAG, hashtag_input([tag], int(cfg.get("per_hashtag", 40))),
                          int(cfg.get("per_hashtag", 40))))

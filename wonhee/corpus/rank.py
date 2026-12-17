@@ -27,8 +27,10 @@ def _age_days(posted_at: str | None, now: datetime) -> float | None:
     return (now - datetime.fromisoformat(posted_at)).total_seconds() / 86400
 
 
-def rows(c, niche: str | None = None) -> list[dict]:
-    """One row per post with its latest snapshot and anatomy (if any)."""
+def rows(c, niche: str | None = None, kind: str = "reel") -> list[dict]:
+    """One row per post of one kind with its latest snapshot and anatomy (if any). kind="reel": the metric is plays.
+    kind="photo" (carousels and single photos have no public play count): the metric is likes, carried in the same
+    "plays" key with metric="likes" so every rule below applies unchanged. The two are never mixed in one median."""
     q = ("SELECT p.code, p.niche, p.owner, p.url, p.posted_at, p.post_type, p.duration_s, p.caption, "
          "s.plays, s.likes, s.comments, s.shares, s.observed_at, a.json AS anatomy, a.format, a.hook_type "
          "FROM post p LEFT JOIN snapshot s ON s.code = p.code AND s.observed_at = "
@@ -39,6 +41,11 @@ def rows(c, niche: str | None = None) -> list[dict]:
         args = (niche,)
     now = datetime.now(timezone.utc)
     out = [dict(r) for r in c.execute(q, args)]
+    out = [r for r in out if (r["post_type"] == "Video") == (kind == "reel")]
+    for r in out:
+        r["metric"] = "plays" if kind == "reel" else "likes"
+        if kind != "reel":
+            r["plays"] = r["likes"]
     by_owner: dict[str, list[int]] = defaultdict(list)
     for r in out:
         r["age_days"] = _age_days(r["posted_at"], now)
@@ -62,10 +69,9 @@ def _q(v: list[float], q: float) -> float:
     return v[lo] + (v[hi] - v[lo]) * (k - lo)
 
 
-def formats(c, niche: str | None = None) -> list[dict]:
-    now = datetime.now(timezone.utc)
+def formats(c, niche: str | None = None, kind: str = "reel") -> list[dict]:
     by: dict[str, list[dict]] = defaultdict(list)
-    for r in rows(c, niche):
+    for r in rows(c, niche, kind):
         if r["format"]:
             by[r["format"]].append(r)
     out = []
@@ -95,10 +101,10 @@ def formats(c, niche: str | None = None) -> list[dict]:
     return out
 
 
-def levers(c, niche: str | None = None) -> list[dict]:
+def levers(c, niche: str | None = None, kind: str = "reel") -> list[dict]:
     """The psychology cut: median plays and outlier by emotional lever, with n (same rules as formats)."""
     by: dict[str, list[dict]] = defaultdict(list)
-    for r in rows(c, niche):
+    for r in rows(c, niche, kind):
         if r["anatomy"] and r["mature"]:
             by[json.loads(r["anatomy"]).get("lever") or "none"].append(r)
     out = []
@@ -137,6 +143,7 @@ def priors(home: Path, c) -> dict:
     niches = [r[0] for r in c.execute("SELECT DISTINCT niche FROM post")]
     for n in niches:
         out["niches"][n] = {f["format"]: f for f in formats(c, n)}
+        out.setdefault("niches_photo_likes", {})[n] = {f["format"]: f for f in formats(c, n, "photo")}
         out.setdefault("levers", {})[n] = levers(c, n)
     p = store.root(home) / "priors.json"
     p.write_text(json.dumps(out, indent=1))
@@ -159,7 +166,7 @@ def prior_for(home: Path, fmt: str, niche: str | None = None) -> dict:
 
 
 def card_md(r: dict, a: dict) -> str:
-    lines = [f"# {r['owner']} · {a.get('format')} · {r['plays']:,} plays" if r.get("plays") is not None
+    lines = [f"# {r['owner']} · {a.get('format')} · {r['plays']:,} {r.get('metric', 'plays')}" if r.get("plays") is not None
              else f"# {r['owner']} · {a.get('format')}",
              "", f"{r['url']} · posted {str(r['posted_at'])[:10]} · {r.get('duration_s') or '?'} s · "
              f"outlier {r.get('outlier')}x creator median ({r.get('owner_median')})", "",
@@ -181,17 +188,19 @@ def cards(home: Path, c, *, decile: float = 0.9, export: Path | None = None) -> 
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for n in [r[0] for r in c.execute("SELECT DISTINCT niche FROM post")]:
-        rs = [r for r in rows(c, n) if r["mature"] and r["anatomy"]]
-        if len(rs) < 10:
-            continue
-        key = (lambda r: r["outlier"]) if sum(r["outlier"] is not None for r in rs) >= 10 else (lambda r: r["plays"])
-        rs = [r for r in rs if key(r) is not None]
-        cut = _q([key(r) for r in rs], decile)
-        for r in rs:
-            if key(r) >= cut:
-                p = out_dir / f"{n}-{r['code']}.md"
-                p.write_text(card_md(r, json.loads(r["anatomy"])))
-                written.append(p)
+        for kind in ("reel", "photo"):
+            rs = [r for r in rows(c, n, kind) if r["mature"] and r["anatomy"]]
+            if len(rs) < 10:
+                continue
+            use_outlier = sum(r["outlier"] is not None for r in rs) >= 10
+            key = (lambda r: r["outlier"]) if use_outlier else (lambda r: r["plays"])
+            rs = [r for r in rs if key(r) is not None]
+            cut = _q([key(r) for r in rs], decile)
+            for r in rs:
+                if key(r) >= cut:
+                    p = out_dir / f"{n}-{r['code']}.md"
+                    p.write_text(card_md(r, json.loads(r["anatomy"])))
+                    written.append(p)
     if export:
         export.mkdir(parents=True, exist_ok=True)
         for p in written:

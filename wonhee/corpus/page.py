@@ -147,6 +147,19 @@ def build(home: Path, niche: str | None = None, out: Path | None = None) -> Path
                    f"<td>{f['creators']}</td><td>{f['examples_last_14d']}</td>"
                    f"<td>{f['status'] if f['ranked'] else 'n<' + str(rank.MIN_N) + ': not ranked'}</td></tr>")
     tbl.append("</table>")
+    ph = [f for f in rank.formats(c, niche, "photo") if f["n_all"]]
+    if ph:
+        tbl.append("<table class=fmt><tr><th>carousel / photo format</th><th>n</th><th>median likes</th>"
+                   "<th>median × creator</th><th>creators</th><th>status</th></tr>")
+        for f in ph:
+            cls = "" if f["ranked"] else " class=dim"
+            tbl.append(f"<tr{cls}><td>{html.escape(f['format'])}</td><td>{f['n']}</td>"
+                       f"<td>{'' if f['median_plays'] is None else format(f['median_plays'], ',')}</td>"
+                       f"<td>{f['median_outlier'] if f['median_outlier'] is not None else ''}</td>"
+                       f"<td>{f['creators']}</td>"
+                       f"<td>{f['status'] if f['ranked'] else 'n<' + str(rank.MIN_N) + ': not ranked'}</td></tr>")
+        tbl.append("</table><p class=note>Carousels and photos have no public play count: they are ranked on likes, "
+                   "in their own table, never mixed with reel plays. They are not dots on the scatter.</p>")
     lv = rank.levers(c, niche)
     if lv:
         tbl.append("<table class=fmt><tr><th>emotional lever</th><th>n</th><th>median plays</th>"
