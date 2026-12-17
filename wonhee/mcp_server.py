@@ -363,6 +363,21 @@ def photobash(images: list[str], out: str, spec: str | None = None, style: str =
 
 @mcp.tool()
 @_guard
+def photobash_scene(action: str, target: str | None = None, out: str | None = None, model: str = "birefnet-lite",
+                    sheet: bool = True) -> str:
+    """Realistic photobash: make a cut-out look shot in another photo. action `cutout` (target = image: RGBA png with
+    a refined, decontaminated edge; `model` birefnet-lite | birefnet | object | person | text:<what>), `scene`
+    (target = spec .toml/.json: plate + layers with placement, harmony, shadow; a clip plate makes a clip), `check`
+    (target = spec: naive vs full, measured checks, before/after sheet at `out`), `bench` (the CC0 benchmark),
+    `example` (write a commented spec to `out`). Usage: docs/production/photobash.md. Never publishes."""
+    tgt = str(_in_path(target)) if target else None
+    dest = str(_out_path(out)) if out else None
+    ok, text = service.photobash_scene(get_settings(), action, tgt, dest, model=model, sheet=sheet)
+    return text
+
+
+@mcp.tool()
+@_guard
 def recolor(action: str, src: str | None = None, out: str | None = None, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None, seed: int = 0) -> str:

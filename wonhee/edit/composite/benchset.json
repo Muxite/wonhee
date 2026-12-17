@@ -1,0 +1,545 @@
+{
+ "about": "CC0 photos from StockSnap via the Openverse API (license=cc0), fetched 2026-12-17 for the photobash bench. Downloaded on demand into <home>/photobash/benchset, never committed.",
+ "images": [
+  {
+   "file": "empty-road-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/C85DB044FB.jpg",
+   "landing": "https://stocksnap.io/photo/empty-road-C85DB044FB",
+   "creator": "Skitter Photo",
+   "sha256": "33772f735f35d171fbd86f63956946cf1355e341e8b1c95ac7207d6502fdca5f"
+  },
+  {
+   "file": "empty-road-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/Q1W4K2AN0F.jpg",
+   "landing": "https://stocksnap.io/photo/empty-road-Q1W4K2AN0F",
+   "creator": "Matt Bango",
+   "sha256": "83f3e9dd760e9759d9b60828b2ed1c090fb9798e2a185d156dbfa5d9e348a185"
+  },
+  {
+   "file": "empty-road-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/3QFONGMHT1.jpg",
+   "landing": "https://stocksnap.io/photo/street-city-3QFONGMHT1",
+   "creator": "donterase",
+   "sha256": "b5c289b2f71471c317d307bc1d419c3e6c1539ac2a58ce1d32662577505da38b"
+  },
+  {
+   "file": "park-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/FIGLTLWW8E.jpg",
+   "landing": "https://stocksnap.io/photo/romantic-park-FIGLTLWW8E",
+   "creator": "Dana Tentis",
+   "sha256": "02e968ea6d641e93d247933bf10e089fe5d92f558cd45d21a973593e8d284e72"
+  },
+  {
+   "file": "park-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/3K6AA85P52.jpg",
+   "landing": "https://stocksnap.io/photo/park-forest-3K6AA85P52",
+   "creator": "Pawel Kadysz",
+   "sha256": "2adbb2f5b43bcc454f1f6b7efc4649e01154d8a3330e67e034f2333b12013b8f"
+  },
+  {
+   "file": "park-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/OHB52SYM4B.jpg",
+   "landing": "https://stocksnap.io/photo/park-bench-OHB52SYM4B",
+   "creator": "Gabriel Garcia Marengo",
+   "sha256": "2330a03e93c620d6d88ca4dfd256e4a0cf416ebc43f436b8d688e2042acc0c5b"
+  },
+  {
+   "file": "beach-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/I3QWA2OLLM.jpg",
+   "landing": "https://stocksnap.io/photo/beach-shore-I3QWA2OLLM",
+   "creator": "Ian Schneider",
+   "sha256": "9865c90d8bb78fa1f7eec0eec77c5f17f7daf0afadc0896be0db8ab7a3f044c8"
+  },
+  {
+   "file": "beach-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/AMXMQQWNQJ.jpg",
+   "landing": "https://stocksnap.io/photo/beach-sunset-AMXMQQWNQJ",
+   "creator": "Ken Cooper",
+   "sha256": "59d19da48a6d5d35282775432dec5ef1dfc0e121524e7bcae58ddb2bbf2e9624"
+  },
+  {
+   "file": "beach-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/ES9MSURD76.jpg",
+   "landing": "https://stocksnap.io/photo/beach-sand-ES9MSURD76",
+   "creator": "Alexandre Perotto",
+   "sha256": "db29f1ee085be442171d8e5fbce86c36b4909787da9d26de1e91206717f2faa1"
+  },
+  {
+   "file": "living-room-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/BI0P6D3WL9.jpg",
+   "landing": "https://stocksnap.io/photo/living-room-BI0P6D3WL9",
+   "creator": "Dan Gold",
+   "sha256": "0e6b298272fb68f07b2cf8afe8e38fbfbe1374291a2c7cf2f7b6aec13673aaad"
+  },
+  {
+   "file": "living-room-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/Q3N84SQ4YQ.jpg",
+   "landing": "https://stocksnap.io/photo/living-room-Q3N84SQ4YQ",
+   "creator": "Dan Gold",
+   "sha256": "16cee1316f28e1d811d3846b9be45571ee80975347f2a6b0a7a4f5891c300d34"
+  },
+  {
+   "file": "living-room-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/6D8141O2SP.jpg",
+   "landing": "https://stocksnap.io/photo/girl-child-6D8141O2SP",
+   "creator": "Andrew Branch",
+   "sha256": "d98679bffa6a22c2850b237abde6816af52cb58a9a9a3f22275873779fa26dee"
+  },
+  {
+   "file": "desert-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/WIJKB8LQG8.jpg",
+   "landing": "https://stocksnap.io/photo/street-desert-WIJKB8LQG8",
+   "creator": "Johannes Plenio",
+   "sha256": "bccf22106fbe8dab7ffb26685940e40ce46c78ae61368c24785eee8a3db7a008"
+  },
+  {
+   "file": "desert-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/S2D5B6PV5K.jpg",
+   "landing": "https://stocksnap.io/photo/desert-canyons-S2D5B6PV5K",
+   "creator": "Blake Verdoorn",
+   "sha256": "25397d66f1f3545f8b78ecd5771a0e933357a35f1c65fd5dc965350c0889e915"
+  },
+  {
+   "file": "desert-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/1DZFNELXVE.jpg",
+   "landing": "https://stocksnap.io/photo/desert-sand-1DZFNELXVE",
+   "creator": "Pablo%20GarciaSalda%F1a",
+   "sha256": "6bce48db75b6f1eb574be266a39d85a8a9121f1c4558ffc584cd7674367017a5"
+  },
+  {
+   "file": "street-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/WYR8HIVM8J.jpg",
+   "landing": "https://stocksnap.io/photo/road-street-WYR8HIVM8J",
+   "creator": "Negative Space",
+   "sha256": "db1c47f6a1643c551cc40aef4e53b6fbf781676b929cae7d4da8b86f9b9df6eb"
+  },
+  {
+   "file": "street-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/SQ0FRS7SG6.jpg",
+   "landing": "https://stocksnap.io/photo/streets-roads-SQ0FRS7SG6",
+   "creator": "Daryan Shamkhali",
+   "sha256": "e525c6dca486ef93057c76605ac4c936b29acd76327bf73ea689bf04a7d845b6"
+  },
+  {
+   "file": "street-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/WIJKB8LQG8.jpg",
+   "landing": "https://stocksnap.io/photo/street-desert-WIJKB8LQG8",
+   "creator": "Johannes Plenio",
+   "sha256": "bccf22106fbe8dab7ffb26685940e40ce46c78ae61368c24785eee8a3db7a008"
+  },
+  {
+   "file": "meadow-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/WV8DCJSIQV.jpg",
+   "landing": "https://stocksnap.io/photo/summer-meadow-WV8DCJSIQV",
+   "creator": "eberhard grossgasteiger",
+   "sha256": "279265edb1aeb114ac420e82e3729ae57bb2660876d20444553a02b434e2b1f6"
+  },
+  {
+   "file": "meadow-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/C9HCZM42ZW.jpg",
+   "landing": "https://stocksnap.io/photo/dandelions-meadow-C9HCZM42ZW",
+   "creator": "Lauma Bre",
+   "sha256": "837d99e5715f28f1d4732ea1611f92355aa8c48c218780c7adb1e308c9ea0f2e"
+  },
+  {
+   "file": "meadow-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/S1U6OAIZZK.jpg",
+   "landing": "https://stocksnap.io/photo/summer-meadow-S1U6OAIZZK",
+   "creator": "Bonnie Moreland",
+   "sha256": "829576379cea9a8c75baaf69ca30847bb8dddf709810b4fd903826656af50267"
+  },
+  {
+   "file": "kitchen-table-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/B3M57Q3I7H.jpg",
+   "landing": "https://stocksnap.io/photo/kitchen-table-B3M57Q3I7H",
+   "creator": "Patryk Dziejma",
+   "sha256": "105e08f73fb60204d3da4f28bb1b720872a180836b579f91160e562ab2823397"
+  },
+  {
+   "file": "kitchen-table-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/APBDJIC32G.jpg",
+   "landing": "https://stocksnap.io/photo/house-interior-APBDJIC32G",
+   "creator": "NeONBRAND",
+   "sha256": "b6bfd4e7d777c809b85b64cb6393137a5c2ff77a6eaecd5ea3a168f866b4ba1c"
+  },
+  {
+   "file": "kitchen-table-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/T79SNT9MGV.jpg",
+   "landing": "https://stocksnap.io/photo/kitchen-stove-T79SNT9MGV",
+   "creator": "Jordan Sanchez",
+   "sha256": "2095283cc1a67d5d01da956a03820fa9eb20e7d3cc722bc3222cd99016c438d2"
+  },
+  {
+   "file": "wooden-floor-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/P3V1MEPWEP.jpg",
+   "landing": "https://stocksnap.io/photo/wooden-floor-P3V1MEPWEP",
+   "creator": "Anastasia Polischuk",
+   "sha256": "4e4886b17b669b545a5aa0f65cf3d4f2072b07d41f5f1dfef9d7cd18ac9db091"
+  },
+  {
+   "file": "wooden-floor-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/ABAAAAFPSX.jpg",
+   "landing": "https://stocksnap.io/photo/still-items-ABAAAAFPSX",
+   "creator": "Ivars Krutainis",
+   "sha256": "cb1df01a08cf79f44d504a5679dcade75534f205e8d2fb7a5d4adb0c5a10ff12"
+  },
+  {
+   "file": "wooden-floor-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/Y5OWUE5TW7.jpg",
+   "landing": "https://stocksnap.io/photo/white-room-Y5OWUE5TW7",
+   "creator": "Breather",
+   "sha256": "b5c11a0e813c67f30f3a9b44f91599adb8c168cff20349739c481dfb9c87de7f"
+  },
+  {
+   "file": "cat-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/YNI4E0XAAS.jpg",
+   "landing": "https://stocksnap.io/photo/dog-cat-YNI4E0XAAS",
+   "creator": "Krista Mangulsone",
+   "sha256": "77e8651ed577855917c26ff968d3a60c6352ab46ddfd64d4f3a5e8f522d4f67a"
+  },
+  {
+   "file": "cat-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/OU5O7ZUVH7.jpg",
+   "landing": "https://stocksnap.io/photo/gray-cat-OU5O7ZUVH7",
+   "creator": "Snapwire",
+   "sha256": "72cd84cfe4dcf02896a665e65e91aeecb5442510ea68aa2cb3f4ecb1b18434f0"
+  },
+  {
+   "file": "cat-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/C9D795487E.jpg",
+   "landing": "https://stocksnap.io/photo/cat-pet-C9D795487E",
+   "creator": "Jonas Nilsson Lee",
+   "sha256": "c47f388aa593378550896dae9a533820e06ae7c0c131bb4b05b38839614a0297"
+  },
+  {
+   "file": "dog-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/JHPVE3XLUE.jpg",
+   "landing": "https://stocksnap.io/photo/pug-dog-JHPVE3XLUE",
+   "creator": "Matthew Henry",
+   "sha256": "ac4e4b343602a56e8b1faf6d570ef372d59cee4671cbe7dd753968069f66a2cc"
+  },
+  {
+   "file": "dog-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/RM97YA77HX.jpg",
+   "landing": "https://stocksnap.io/photo/pug-dog-RM97YA77HX",
+   "creator": "Matthew Henry",
+   "sha256": "6f94aa5c7afa500245085913b24f16cac75cf8faa2e244c2d8a61ba2e761563d"
+  },
+  {
+   "file": "dog-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/824XB7BXYU.jpg",
+   "landing": "https://stocksnap.io/photo/dog-sleeping-824XB7BXYU",
+   "creator": "Patrycja Tomaszczyk",
+   "sha256": "d06a1a4b2e2fbd64194869ab41b5c3e90a1a03ef8c4b4bffd706c022163ad09c"
+  },
+  {
+   "file": "woman-standing-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/RNJH8GJSJ6.jpg",
+   "landing": "https://stocksnap.io/photo/woman-standing-RNJH8GJSJ6",
+   "creator": "World Travel Adventures",
+   "sha256": "8dab14369246084b01dcbee637be616a251d54ae35d67a69dd4061dfedecf9c8"
+  },
+  {
+   "file": "woman-standing-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/RWB4VPUXPT.jpg",
+   "landing": "https://stocksnap.io/photo/woman-standing-RWB4VPUXPT",
+   "creator": "Joseph L. Etchingham",
+   "sha256": "24db8b30ef4835a01fdf4e31b265931d9d0979a28a1e50fd18f579e636df8e19"
+  },
+  {
+   "file": "woman-standing-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/3BXHKLDWN9.jpg",
+   "landing": "https://stocksnap.io/photo/woman-girl-3BXHKLDWN9",
+   "creator": "Julian Jagtenberg",
+   "sha256": "d00bcec255dee131946ee851a717db053dbaf1e2f8c9139d147f6a06b8eb84b4"
+  },
+  {
+   "file": "man-walking-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/A6B6CBA891.jpg",
+   "landing": "https://stocksnap.io/photo/man-walking-A6B6CBA891",
+   "creator": "Lacey Raper",
+   "sha256": "f848c58376af7de4b51a50264e7c624a668cbeb7bd46bb1a872c3786b4abeef8"
+  },
+  {
+   "file": "man-walking-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/KJQLYNQHKS.jpg",
+   "landing": "https://stocksnap.io/photo/man-walking-KJQLYNQHKS",
+   "creator": "Victor Lim",
+   "sha256": "0b8d3dad96ceb558300f0c1d8132806454d5c45c46d1b3ca1de5a58f01eccb93"
+  },
+  {
+   "file": "man-walking-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/DHHIBEWZLH.jpg",
+   "landing": "https://stocksnap.io/photo/man-walking-DHHIBEWZLH",
+   "creator": "Burst",
+   "sha256": "b266134b38e73bb0863f84f32e686c22e12048f83b4f71dff4165805ee17b455"
+  },
+  {
+   "file": "chair-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/7OPWOSQFXS.jpg",
+   "landing": "https://stocksnap.io/photo/table-chairs-7OPWOSQFXS",
+   "creator": "Benjamin Child",
+   "sha256": "7b901de78a6f28efa2435806a8d84ee2fdd5a6fa2538ce67e11ffca0e87326ab"
+  },
+  {
+   "file": "chair-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/3J10QN5PTS.jpg",
+   "landing": "https://stocksnap.io/photo/chair-dentist-3J10QN5PTS",
+   "creator": "Daniel Frank",
+   "sha256": "41bc14a4e2def03d049a049570f0370f6d034263931d155a6360b6fcc92a4049"
+  },
+  {
+   "file": "chair-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/MEWVQFDT8Y.jpg",
+   "landing": "https://stocksnap.io/photo/table-chairs-MEWVQFDT8Y",
+   "creator": "AJ Montpetit",
+   "sha256": "727a36f59ada566972dc003e6ee23fe2ed0bb39cb99387ad458ea5dafe8bc433"
+  },
+  {
+   "file": "potted-plant-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/JOHHVIOMIW.jpg",
+   "landing": "https://stocksnap.io/photo/potted-plants-JOHHVIOMIW",
+   "creator": "Burst",
+   "sha256": "f3b0cd911fae81da90462e4efd268091ff52d528fb6c8440a5481077e42eb269"
+  },
+  {
+   "file": "potted-plant-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/JSOW0TVIKW.jpg",
+   "landing": "https://stocksnap.io/photo/potted-plant-JSOW0TVIKW",
+   "creator": "Tarren Bailey",
+   "sha256": "4bece500d2184c217d1400114d964026dffcd5001190eba0891675f6c21b8ea2"
+  },
+  {
+   "file": "potted-plant-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/NPPTA6CQTM.jpg",
+   "landing": "https://stocksnap.io/photo/potted-plants-NPPTA6CQTM",
+   "creator": "Matt Bango",
+   "sha256": "be24d25d4a1be1dc71bc78b02586413b5e86dd8348f91093a2cb845f9ef534b5"
+  },
+  {
+   "file": "bicycle-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/6B6C7FF9C1.jpg",
+   "landing": "https://stocksnap.io/photo/speedbike-bicycle-6B6C7FF9C1",
+   "creator": "Paul Filitchkin",
+   "sha256": "d9e0df7738f6586be994a9d620e7bfb64afcea8099d297552c1087f65356bdaf"
+  },
+  {
+   "file": "bicycle-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/QGS22ZDL4M.jpg",
+   "landing": "https://stocksnap.io/photo/bike-bicycle-QGS22ZDL4M",
+   "creator": "Michal Kulesza",
+   "sha256": "7a7ed0da88519550bfdff68b029a152cb53f6d1d0b04aa7bd69a389aefd5ed41"
+  },
+  {
+   "file": "bicycle-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/Y2KCFMGHD1.jpg",
+   "landing": "https://stocksnap.io/photo/bicycle-bike-Y2KCFMGHD1",
+   "creator": "Alisa Anton",
+   "sha256": "ede54048610658d0b846bcb0bf4d9d68ead170603e7eefff52b55c270a946eec"
+  },
+  {
+   "file": "vase-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/TKT8BUD2H6.jpg",
+   "landing": "https://stocksnap.io/photo/flower-vase-TKT8BUD2H6",
+   "creator": "PICSELI",
+   "sha256": "5b031a9000f07fe6e8a03362eee76fecb94cef205408d1a08d2ef9b3fc37e9c6"
+  },
+  {
+   "file": "vase-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/5XCJE7CQY7.jpg",
+   "landing": "https://stocksnap.io/photo/sunflowers-vase-5XCJE7CQY7",
+   "creator": "Pamela Webb",
+   "sha256": "7c704234fb10cef17523a43044fa434581346c62852dcfa92edc6bef4e4b517c"
+  },
+  {
+   "file": "vase-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/KEVZQAZM73.jpg",
+   "landing": "https://stocksnap.io/photo/vase-masonjar-KEVZQAZM73",
+   "creator": "Maria Shanina",
+   "sha256": "9347309b4650485785df3543059659ad3158f69715de47e9b4e6d335fda52205"
+  },
+  {
+   "file": "teddy-bear-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/GV5GIEXDBA.jpg",
+   "landing": "https://stocksnap.io/photo/child-homework-GV5GIEXDBA",
+   "creator": "Direct Media",
+   "sha256": "da396c10caf6d6b26a7489148d82d27dc91dae750bce4a262dd18d8caf564d30"
+  },
+  {
+   "file": "teddy-bear-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/NIUIDH2GSG.jpg",
+   "landing": "https://stocksnap.io/photo/child-home-NIUIDH2GSG",
+   "creator": "Direct Media",
+   "sha256": "f36bdb5589d91fb9e4ff7fd6380f71ae29bd6e388e2cf2bfd172b53f47a98949"
+  },
+  {
+   "file": "teddy-bear-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/QHCVP5SE6O.jpg",
+   "landing": "https://stocksnap.io/photo/people-girl-QHCVP5SE6O",
+   "creator": "Alex%20Bl%u0103jan",
+   "sha256": "38a1114d9b180f7ae9205e20f25340b5d467f7dbf3d0bb48b05cfe5e9db1f4f5"
+  },
+  {
+   "file": "sneakers-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/53ZL5GR6DC.jpg",
+   "landing": "https://stocksnap.io/photo/nike-sneakers-53ZL5GR6DC",
+   "creator": "Redd Angelo",
+   "sha256": "c48f7c51493564f8a15faedd8f9779cca8de2c817727e7ebc3b88dd3abd86300"
+  },
+  {
+   "file": "sneakers-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/1U68PK9DJ0.jpg",
+   "landing": "https://stocksnap.io/photo/clothes-sneakers-1U68PK9DJ0",
+   "creator": "Kasia Serbin",
+   "sha256": "04b55a9209d92a97404b28339a951300579d1ddee80c2a54b856965b4acb03c2"
+  },
+  {
+   "file": "sneakers-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/BVJ82E1ILO.jpg",
+   "landing": "https://stocksnap.io/photo/shoes-sneakers-BVJ82E1ILO",
+   "creator": "Joseph Barrientos",
+   "sha256": "f40632bd7a628528f3a7dd836ce6e69e4d0fa6b79bd5405e13c5d329c49ac665"
+  },
+  {
+   "file": "coffee-cup-0.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/F2BUVE4HG3.jpg",
+   "landing": "https://stocksnap.io/photo/coffee-cup-F2BUVE4HG3",
+   "creator": "Lia Leslie",
+   "sha256": "93756212a0168ae59bc52ae8f032c8b16b6041b8280a3ab8a97c568b546c02b7"
+  },
+  {
+   "file": "coffee-cup-1.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/0NEV1ZMLQO.jpg",
+   "landing": "https://stocksnap.io/photo/coffee-cup-0NEV1ZMLQO",
+   "creator": "Lia Leslie",
+   "sha256": "b09f1faf2c7ee8f8b203d3b16433a702960f061682eda853a8afdc24887ed5f6"
+  },
+  {
+   "file": "coffee-cup-2.jpg",
+   "license": "cc0",
+   "source": "stocksnap",
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/WZKGHBRQIB.jpg",
+   "landing": "https://stocksnap.io/photo/coffee-cup-WZKGHBRQIB",
+   "creator": "Negative Space",
+   "sha256": "40fc18706fd8cbbe5026a9fac8917d7e5bdcbf234823dde7b94e832f089490f0"
+  }
+ ]
+}

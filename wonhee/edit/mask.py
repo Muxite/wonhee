@@ -1,8 +1,10 @@
 """Subject masks on the box (ONNX, CPU, about a second a photo): who or what to keep apart from the background.
 
-Models are the public U²-Net family weights that rembg publishes (Apache-2.0). They are downloaded on first use
-into <home>/models and checked by size, never committed. `person` is trained on people; `object` (IS-Net) cuts
-out any salient thing (a plush on a desk, a laptop, a drink).
+Models are the public ONNX weights that rembg publishes. They are downloaded on first use into <home>/models and
+checked by size, never committed. `person` (U²-Net, Apache-2.0) is trained on people; `object` (IS-Net, Apache-2.0)
+cuts out any salient thing (a plush on a desk, a laptop, a drink). `birefnet-lite` / `birefnet` (BiRefNet, MIT) are
+the high-resolution dichotomous models the photobash cut-out uses: much cleaner edges and thin parts (straps, hair
+strands) at 1024 px, but slower on the CPU (lite ~8 s a photo, full ~3x that; measured 2026-12-17 on jifan).
 """
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ import cv2
 import httpx
 import numpy as np
 
-Kind = Literal["person", "object"]
+Kind = Literal["person", "object", "birefnet-lite", "birefnet"]
 _BASE = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/"
 
 
@@ -25,11 +27,15 @@ class Spec:
     size: int  # input side the model was trained at
     mean: tuple[float, float, float]
     std: tuple[float, float, float]
+    sigmoid: bool = False  # the model outputs logits (BiRefNet), not a 0..1 saliency map
 
 
+_IMAGENET = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
 MODELS: dict[str, Spec] = {
     "person": Spec("u2net_human_seg.onnx", 320, (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
     "object": Spec("isnet-general-use.onnx", 1024, (0.5, 0.5, 0.5), (1.0, 1.0, 1.0)),
+    "birefnet-lite": Spec("BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx", 1024, *_IMAGENET, sigmoid=True),
+    "birefnet": Spec("BiRefNet-general-epoch_244.onnx", 1024, *_IMAGENET, sigmoid=True),
 }
 _sessions: dict[str, object] = {}
 _sess_lock = threading.Lock()
@@ -60,6 +66,12 @@ def _session(models_dir: Path, kind: str):
         return _sessions[kind]
 
 
+def _release_sessions() -> None:
+    """Drop the ONNX sessions (BiRefNet's CPU arena holds several GB); the next call rebuilds them."""
+    with _sess_lock:
+        _sessions.clear()
+
+
 def subject(im: np.ndarray, models_dir: Path, kind: Kind = "person", feather: float = 0.004) -> np.ndarray:
     """A float32 0..1 mask the size of `im` (1 = subject), edges feathered by `feather` x the long side."""
     spec = MODELS[kind]
@@ -69,7 +81,10 @@ def subject(im: np.ndarray, models_dir: Path, kind: Kind = "person", feather: fl
     x = (x - np.array(spec.mean, np.float32)) / np.array(spec.std, np.float32)
     sess = _session(models_dir, kind)
     out = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0, 0]
-    out = (out - out.min()) / max(float(out.max() - out.min()), 1e-6)
+    if spec.sigmoid:  # logits: an empty photo stays empty instead of being stretched to 0..1
+        out = 1.0 / (1.0 + np.exp(-np.clip(out, -30, 30)))
+    else:
+        out = (out - out.min()) / max(float(out.max() - out.min()), 1e-6)
     m = cv2.resize(out.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
     if feather > 0:
         m = cv2.GaussianBlur(m, (0, 0), max(1.0, feather * max(h, w)))

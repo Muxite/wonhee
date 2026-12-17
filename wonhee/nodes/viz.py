@@ -209,9 +209,14 @@ BACKDROP = {"paper": (235, 242, 244), "dark": (18, 13, 11)}  # BGR of the viz th
 
 class CutoutParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: mk.Kind = Field(default="object", description="person, or object (any salient thing)")
+    kind: mk.Kind = Field(default="object", description="person, object (any salient thing), or birefnet-lite / "
+                                                        "birefnet (cleaner edges and thin parts, slower)")
     background: Literal["transparent", "paper", "dark", "blur"] = "transparent"
-    feather: float = Field(default=0.004, ge=0, le=0.05, description="edge softness, x the long side")
+    feather: float = Field(default=0.004, ge=0, le=0.05, description="edge softness, x the long side (only "
+                                                                     "with refine off)")
+    refine: bool = Field(default=True, description="snap the mask and re-solve its edge along real edges "
+                                                   "(edit/composite/matte.py)")
+    decontaminate: bool = Field(default=True, description="pull the old background colour out of the soft edge")
 
 
 def cutout(im: np.ndarray, m: np.ndarray, background: str) -> np.ndarray:
@@ -228,9 +233,19 @@ def cutout(im: np.ndarray, m: np.ndarray, background: str) -> np.ndarray:
 
 
 def cutout_fn(ctx, inputs, p: CutoutParams) -> dict[str, str]:
+    from wonhee.edit.composite import color as C, matte as Mt
     im = style.load(path_for(ctx.settings.media_dir, inputs["image"]))
-    m = mk.subject(im, ctx.settings.home / "models", p.kind, p.feather)
-    out = cutout(im, m, p.background)
+    if p.refine:
+        c = Mt.cutout(im, ctx.settings.home / "models", model=p.kind, decontam=p.decontaminate,
+                      cache_dir=ctx.settings.home / "cache" / "matte")
+        m, src = c.alpha, C.to_u8(c.fg)
+        if c.report.get("coverage", 0) < 0.01:
+            ctx.flag("CUTOUT_EMPTY", "the mask found almost no subject (under 1% of the photo)")
+    else:
+        m = mk.subject(im, ctx.settings.home / "models", p.kind, p.feather)
+        src = Mt.foreground(im, m) if p.decontaminate else None
+        src = im if src is None else C.to_u8(src)
+    out = cutout(src, m, p.background)
     with tempfile.TemporaryDirectory(prefix="wonhee-cutout-") as tmp:
         dest = Path(tmp) / "out.png"  # png either way: it keeps the alpha channel and the cut edge sharp
         cv2.imwrite(str(dest), out)
@@ -248,6 +263,6 @@ registry.register(Node("viz_wavegen", 1, {}, {"image": "image"}, WavegenParams, 
                        "Render a WaveSim shader still from mood knobs, judged by a vision model (GPU, docker).",
                        cacheable=False, lane="cuda",
                        salt=lambda s: {"llm": s.llm_model, "wavesim": s.wavesim_image}))
-registry.register(Node("mask_cutout", 1, {"image": "image"}, {"image": "image"}, CutoutParams, cutout_fn,
+registry.register(Node("mask_cutout", 2, {"image": "image"}, {"image": "image"}, CutoutParams, cutout_fn,
                        "Keep the subject (person or object) and make the background transparent, flat or blurred.",
-                       salt=lambda s: {"mask": "u2net-onnx"}))
+                       salt=lambda s: {"mask": "rembg-onnx", "matte": "refine-v1"}))

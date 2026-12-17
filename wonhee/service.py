@@ -2315,6 +2315,151 @@ def photobash(images: list[str], out: str, *, spec: str | None = None, style: st
     return True, f"photobash: {len(files)} photo(s), {len(sp.get('layers', []))} layer(s) -> {dest} (spec: {dest}.json)"
 
 
+PHOTOBASH_ACTIONS = ("cutout", "scene", "check", "bench", "example")
+PHOTOBASH_EXAMPLE = """# photobash scene (docs/production/photobash.md, "Realistic scenes"). Paths are relative to this file.
+plate = "plate.jpg"          # the photo (or clip) the element goes into
+max_side = 2048              # optional: work at this long side
+seed = 0
+
+[[layers]]
+image = "element.jpg"        # any photo: the subject is cut out (or a PNG with alpha + matte = "alpha")
+matte = "birefnet-lite"      # birefnet-lite | birefnet | object | person | alpha | text:<what>
+wrap = 0.3                   # light wrap at the edge
+occlude = false              # true: plate things nearer than the feet go in front (depth model)
+
+[layers.place]               # foot point + ground-plane rule; or height = 0.4; or quad = [[x,y] x4]
+at = [0.45, 0.9]
+horizon = 0.45
+real_height_m = 1.7
+
+[layers.harmony]             # 0..1 strengths; ref = "ring" (around the element) or "plate"
+wb = 0.75
+tone = 0.5
+saturation = 0.5
+grain = 1.0
+blur = 1.0
+
+[layers.shadow]              # azimuth: where the shadow points (0 right, 90 toward camera, -90 away)
+azimuth = -30
+length = 0.6
+cast = 0.5
+contact = 0.6
+"""
+
+
+def _composite_env(settings, workers: int = 4):
+    from wonhee.edit.composite import scene as S
+
+    def depth_fn(im):
+        from wonhee.analyze import depth as D
+        return D.depth(im)
+    return S.Env(settings.home / "models", settings.home / "cache" / "matte", depth_fn, workers)
+
+
+def photobash_scene(settings, action: str, target: str | None = None, out: str | None = None, *,
+                    model: str = "birefnet-lite", sheet: bool = True, log_trial: bool = True,
+                    progress=None) -> tuple[bool, str]:
+    """Realistic photobash (engine wonhee/edit/composite/, usage docs/production/photobash.md "Realistic scenes").
+
+    cutout IMAGE --out x.png: subject cut out with a refined, decontaminated edge (RGBA png + `<out>.json` report).
+    scene SPEC --out x.jpg|x.mp4: render a scene spec (JSON/TOML); a clip plate makes a clip. Report in `<out>.json`.
+    check SPEC --out sheet.jpg: render naive and full, the measured checks, and a before/after sheet.
+    bench [--out DIR]: the CC0 benchmark (ground-truth harmonization + scenes); logs an autoresearch trial.
+    example --out spec.toml: write a commented example spec. Never publishes."""
+    import json
+    import time
+
+    import cv2
+
+    from wonhee.edit.composite import check as K, matte as Mt, scene as S, sheet as Sh
+    if action not in PHOTOBASH_ACTIONS:
+        return False, f"photobash: action must be one of {', '.join(PHOTOBASH_ACTIONS)}"
+    if action == "example":
+        dest = Path(out or "photobash.toml").expanduser()
+        if dest.exists():
+            return False, f"photobash: {dest} exists; pick another --out"
+        dest.write_text(PHOTOBASH_EXAMPLE)
+        return True, f"photobash: example spec -> {dest}"
+    env = _composite_env(settings)
+    try:
+        if action == "cutout":
+            if not target or not Path(target).expanduser().is_file():
+                return False, "photobash cutout: give an image file"
+            im = cv2.imread(str(Path(target).expanduser()), cv2.IMREAD_UNCHANGED)
+            if im is None:
+                return False, f"photobash cutout: {target} is not a readable image"
+            if im.ndim == 2:
+                im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+            t0 = time.perf_counter()
+            c = Mt.cutout(im[..., :3], env.models_dir, model=model, cache_dir=env.cache_dir)
+            dest = Path(out or Path(target).with_suffix(".cut.png")).expanduser()
+            Mt.save_rgba(c, dest.with_suffix(".png"))
+            rep = {"model": c.model, "matte": c.report, "seconds": round(time.perf_counter() - t0, 2)}
+            dest.with_suffix(".png").with_name(dest.with_suffix(".png").name + ".json").write_text(json.dumps(rep, indent=1))
+            m = c.report
+            return True, (f"photobash cutout: {c.model}, subject {m['coverage']:.0%} of the frame, holes {m['holes']}, "
+                          f"stray {m['stray_frac']}, {rep['seconds']} s -> {dest.with_suffix('.png')}")
+        if action == "bench":
+            from wonhee.edit.composite import bench as B
+            dest = Path(out or settings.home / "photobash" / "bench" / time.strftime("%Y%m%d-%H%M%S")).expanduser()
+            dest.mkdir(parents=True, exist_ok=True)
+            t0 = time.perf_counter()
+            stems = B.images(settings.home / "photobash" / "benchset")
+            gt = B.run_gt(stems, env.models_dir, env.cache_dir, progress=progress)
+            scenes = B.run_scenes(stems, env, dest, progress=progress)
+            Sh.grid(sorted(dest.glob("*__*.jpg")), dest / "sheet.jpg")
+            wall = round(time.perf_counter() - t0, 1)
+            (dest / "results.json").write_text(json.dumps({"gt": gt, "scenes": scenes, "wall_s": wall}, indent=1))
+            g = gt["summary"]
+            passed = sum(r["full"]["check"]["result"] == "pass" for r in scenes)
+            naive_pass = sum(r["naive"]["check"]["result"] == "pass" for r in scenes)
+            if log_trial:
+                from wonhee import trials
+                trials.log("wonhee-photobash", "photobash bench run", "keep", metric="gt_fmse_median",
+                           value=g["default"]["fmse_median"], baseline=g["before"]["fmse_median"], n=gt["n"],
+                           wall_s=wall, evidence=str(dest / "results.json"),
+                           note=f"scenes pass {passed}/{len(scenes)} (naive {naive_pass}/{len(scenes)})")
+            return True, (f"photobash bench: ground truth n={gt['n']}: fMSE median {g['before']['fmse_median']} "
+                          f"(perturbed) -> {g['default']['fmse_median']} (harmonized), Reinhard "
+                          f"{g['reinhard']['fmse_median']}; scenes pass {passed}/{len(scenes)} "
+                          f"(naive {naive_pass}/{len(scenes)}); {wall} s -> {dest}")
+        if not target or not Path(target).expanduser().is_file():
+            return False, f"photobash {action}: give a scene spec file (.toml/.json); `photobash example` writes one"
+        sc, base = S.load(target)
+        if action == "scene":
+            dest = Path(out or Path(target).with_suffix(".jpg")).expanduser()
+            plate_p = S._path(sc.plate, base, None)
+            if plate_p.suffix.lower() in S.VIDEO_EXT:
+                if dest.suffix.lower() not in S.VIDEO_EXT:
+                    dest = dest.with_suffix(".mp4")
+                rep = S.render_clip(sc, base, env, dest, progress=progress)
+                dest.with_name(dest.name + ".json").write_text(json.dumps({"spec": sc.model_dump(), **rep},
+                                                                           indent=1, default=str))
+                return True, (f"photobash scene: {rep['frames']} frames {rep['size'][0]}x{rep['size'][1]}, "
+                              f"{rep['ms_per_frame']} ms/frame -> {dest}")
+            r = S.render(sc, base, env)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(dest), r.image, [cv2.IMWRITE_JPEG_QUALITY, 94])
+            dest.with_name(dest.name + ".json").write_text(json.dumps(
+                {"spec": sc.model_dump(), "layers": r.layers, "timings": r.timings}, indent=1, default=str))
+            return True, (f"photobash scene: {len(sc.layers)} layer(s), {r.timings['total_ms'] / 1000:.1f} s -> "
+                          f"{dest}\n" + K.summary([l["check"] for l in r.layers]))
+        # check
+        dest = Path(out or Path(target).with_suffix(".check.jpg")).expanduser()
+        full = S.render(sc, base, env)
+        nv = S.render(S.naive(sc), base, env)
+        if sheet:
+            Sh.before_after(nv.image, full.image, nv.layers[0]["check"], full.layers[0]["check"], dest,
+                            title=Path(target).stem, zoom_box=Sh.zoom_for(full.layers[0], aspect=1 / 0.75))
+        dest.with_name(dest.name + ".json").write_text(json.dumps(
+            {"full": [l["check"] for l in full.layers], "naive": [l["check"] for l in nv.layers]}, indent=1))
+        ok = all(l["check"].get("result") != "fail" for l in full.layers)
+        return ok, ("photobash check (full):\n" + K.summary([l["check"] for l in full.layers]) +
+                    "\nnaive paste:\n" + K.summary([l["check"] for l in nv.layers]) + f"\nsheet -> {dest}")
+    except (ValueError, OSError, KeyError) as e:
+        return False, f"photobash {action}: {e}"
+
+
 def recolor(action: str, src: str | None = None, out: str | None = None, *, ref: str | None = None,
             colors: list[str] | None = None, k: int = 5, strength: float = 1.0, keep_luma: float = 0.45,
             keep_chroma: float = 0.25, at: list[float] | None = None, cube: str | None = None,

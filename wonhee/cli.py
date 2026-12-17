@@ -514,6 +514,18 @@ def _cmd_picmerge(a, settings) -> int:
 
 
 def _cmd_photobash(a, settings) -> int:
+    if a.images[0] in service.PHOTOBASH_ACTIONS:  # realistic mode: photobash <action> [target]
+        if len(a.images) > 2:
+            print(f"photobash {a.images[0]}: takes one target, got {len(a.images) - 1}")
+            return 2
+        ok, text = service.photobash_scene(settings, a.images[0], a.images[1] if len(a.images) > 1 else None, a.out,
+                                           model=a.model, sheet=not a.no_sheet,
+                                           progress=lambda m: print(m, file=sys.stderr, flush=True))
+        print(text)
+        return 0 if ok else 1
+    if not a.out:
+        print("photobash: --out is required")
+        return 2
     ok, text = service.photobash(a.images, a.out, spec=a.spec, style=a.style, seed=a.seed, size=a.size)
     print(text)
     return 0 if ok else 1
@@ -745,10 +757,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
     s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
     s.set_defaults(fn=_cmd_picmerge)
-    s = sub.add_parser("photobash", help="layer several photos with masks, blends and art effects into one picture "
-                       "(docs/production/photobash.md)")
-    s.add_argument("images", nargs="+", help="photos; the first is the base unless --spec says otherwise")
-    s.add_argument("--out", required=True, help="output picture (.png / .jpg); <out>.json keeps the resolved spec")
+    s = sub.add_parser("photobash", help="collage: layer photos with masks, blends and art effects; realistic: "
+                       "photobash cutout|scene|check|bench|example (docs/production/photobash.md)")
+    s.add_argument("images", nargs="+", help="collage: photos (the first is the base unless --spec says otherwise). "
+                   "Realistic: an action (cutout IMAGE, scene SPEC, check SPEC, bench, example) and its target")
+    s.add_argument("--out", help="output picture/clip/folder; <out>.json keeps the resolved spec or report")
+    s.add_argument("--model", default="birefnet-lite", help="cutout: birefnet-lite, birefnet, object, person or "
+                   "text:<what>")
+    s.add_argument("--no-sheet", action="store_true", help="check: skip the before/after sheet")
     s.add_argument("--spec", help="spec JSON; without it a plan is drawn from --style and --seed")
     s.add_argument("--style", default="film", choices=["dream", "noir", "print", "glitch", "film"])
     s.add_argument("--seed", type=int, default=0)

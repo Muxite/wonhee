@@ -291,6 +291,7 @@ def test_mcp_server_tools_and_call(settings):
         "stagecraft_build": {"brief", "title", "duration_seconds", "surface", "orientation", "primitive", "presentation", "reference_asset_ids", "width", "height", "dashboard_aspect_ratio", "caption_above_dashboard", "forbidden_text", "base_job_id", "caption", "prepare_only", "profiler_asset_id", "benchmark"},
         "stagecraft_submit": {"spec", "project_id", "request_key", "route"},
         "photobash": {"spec", "images", "out", "style", "seed", "size"},
+        "photobash_scene": {"action", "target", "out", "model", "sheet"},
         "breakdown": {"video", "out", "layout", "golden", "full"},
         "study": {"targets", "out", "context", "fps", "model", "max_usd", "confirm_over_5", "watch", "sheets", "pro"},
         "dayx": {"action", "target", "force", "no_llm", "fresh", "search", "max_usd", "seconds"},
