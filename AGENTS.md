@@ -118,7 +118,8 @@ are how they share work without stepping on each other:
 - **Reuse, don't copy**: footage and renders live once (in the project folder or `data/media/`); point at them.
   A one-off script that a second project needs becomes a Wonhee node or CLI command.
 - **Code changes go on a branch** (a git worktree for a long task), with `uv run pytest` passing before they land on
-  `main`. Work on content (`data/`) happens in place.
+  `main`, and an `assure run` verdict that is not `blocked` ([production/assurance.md](docs/production/assurance.md)).
+  Never edit `.assure/` or other protected paths to make a run pass. Work on content (`data/`) happens in place.
 - **Drive** only through `scripts/drive_safe.py` (rooted at Muk's `content` folder, footage read-only, writes only
   under `outputs/` or, with `push --new-project`, into a project folder that doesn't exist yet so its inputs and
   outputs sit together, or, with `push --day`, new `dayx_*` files into a `making-<y>/day-<NN>` folder; never overwrites or deletes; log in `data/logs/drive.log`).
@@ -164,6 +165,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 | know who watches, what they fear, what reads a post first, or write and check a content card (`wonhee card check`) | [docs/audience/README.md](docs/audience/README.md) (+ private `AUDIENCE.md` on jifan) |
 | judge an idea or say why a reel worked or did not (traits, five jobs, stacks, the plane theory) | [docs/taste/TRAITS.md](docs/taste/TRAITS.md), [docs/taste/PLANE.md](docs/taste/PLANE.md) |
 | decide whether the code or the design is wrong | `docs/PROCESS.md` §2 |
+| prove a change or a cut is done (checks first, a reviewer only for open questions) | [production/assurance.md](docs/production/assurance.md): `assure plan`, `assure run`, `wonhee assure timeline|export` |
 | profile something | `docs/profiling/GUIDE.md`; experiments in `profiling/sweeps/x/` (run order: `profiling/sweeps/x/round2.sh`) |
 | understand the GPU numbers | `docs/profiling/DATA_CARD.md`, `profiling/report/shared-gpu-node.html` |
 | add or change an art effect | [docs/ART.md](docs/ART.md) (rules every effect meets), then `docs/art/<family>.md`; regenerate the index with `python -m wonhee.art.catalog` |

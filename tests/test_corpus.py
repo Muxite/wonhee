@@ -201,3 +201,31 @@ def test_photo_posts_rank_on_likes_separately(tmp_path):
     photo = {f["format"]: f for f in rank.formats(c, kind="photo")}
     assert "carousel-slides" not in reel and photo["carousel-slides"]["median_plays"] == 52
     assert "median likes" in page.build(tmp_path).read_text()
+
+
+def test_extract_lane_obeys_the_intern_governor(tmp_path):
+    """Filler must let the intern unload when its RAM is wanted (2026-12-17); no or stale governor state = run."""
+    import json as _json
+    import time as _time
+
+    from wonhee.corpus import worker as w
+    p = tmp_path / "gov.json"
+    assert w.intern_filler_ok(p)[0] is True                         # no governor installed
+    p.write_text(_json.dumps({"ts": _time.time(), "filler_ok": False, "reason": "pressure"}))
+    assert w.intern_filler_ok(p) == (False, "pressure")
+    p.write_text(_json.dumps({"ts": _time.time() - 3600, "filler_ok": False}))
+    assert w.intern_filler_ok(p)[0] is True                         # stale: the governor is not running
+
+
+def test_low_confidence_redo_only_when_another_model_made_it(tmp_path):
+    """Same model + same schema gives the same low answer; redoing it forever kept the intern loaded 24/7."""
+    from wonhee.corpus import extract as ex
+    from wonhee.corpus.schema import SCHEMA_V
+    c = _seed(tmp_path, [("L1", "a", 100, 10, None)])
+    c.execute("INSERT INTO prep VALUES ('L1', '', 20, '[]', '', 'en', 1, ?)", (store.now(),))
+    low = json.dumps({"confidence": "low"}, separators=(",", ":"))
+    c.execute("INSERT OR REPLACE INTO anatomy (code, json, model, schema_v, created) VALUES ('L1', ?, ?, ?, ?)",
+              (low, ex.MODEL, SCHEMA_V, store.now()))
+    assert worker.filler(c, "extract") == 0
+    c.execute("UPDATE anatomy SET model='older-model' WHERE code='L1'")
+    assert worker.filler(c, "extract") == 1

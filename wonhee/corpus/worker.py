@@ -2,10 +2,12 @@
 
 Every claimed row's wall time is written back to `work.seconds`: that column is the agent-hours counter. When a
 lane's queue is empty it does filler (re-extract low-confidence anatomies from older schema versions) before it
-sleeps, so the intern never idles while there is something useful to redo. The extract lane stands aside during
-the intern's nightly exam and kaizen window so their numbers stay clean."""
+sleeps. The extract lane stands aside during the intern's nightly exam and kaizen window so their numbers stay clean,
+and whenever the intern governor says the model's RAM is wanted elsewhere (`intern_filler_ok`), so the model can
+unload instead of being kept warm by filler (2026-12-17)."""
 from __future__ import annotations
 
+import json
 import os
 import socket
 import time
@@ -20,6 +22,21 @@ from wonhee.corpus.schema import SCHEMA_V
 
 QUIET = os.environ.get("WONHEE_CORPUS_QUIET", "03:20-06:45")   # America/Toronto; intern exam 03:30, kaizen 05:15
 TZ = ZoneInfo("America/Toronto")
+# The intern governor (automax services/intern/gov.py) publishes whether filler work may use the model. Corpus
+# extract is filler: it must let the 35 GB model unload when the RAM is wanted, instead of keeping it warm 24/7.
+GOV_STATE = Path(os.environ.get("WONHEE_INTERN_GOV", Path.home() / ".local/share/automax/intern/gov/gov.json"))
+GOV_STALE_S = 300
+
+
+def intern_filler_ok(path: Path = GOV_STATE, now: float | None = None) -> tuple[bool, str]:
+    """(may run, why). No governor or a stale file (> 5 min) means the old behaviour: run."""
+    try:
+        d = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return True, "no governor"
+    if (now or time.time()) - float(d.get("ts", 0)) > GOV_STALE_S:
+        return True, "governor state is stale"
+    return bool(d.get("filler_ok", True)), str(d.get("reason", ""))
 
 
 def quiet_now(spec: str = QUIET, now: datetime | None = None) -> bool:
@@ -40,8 +57,10 @@ def filler(c, kind: str) -> int:
             n += store.enqueue(c, "extract", r[0], priority=6, redo=True)
         if n:
             return n
-        for r in c.execute("SELECT code FROM anatomy WHERE schema_v < ? OR json LIKE '%\"confidence\":\"low\"%' "
-                           "ORDER BY created LIMIT 10", (SCHEMA_V,)).fetchall():
+        # A low-confidence anatomy is redone only if a different model made it: the same model on the same schema
+        # gives the same low answer, and redoing it forever kept the intern loaded 24/7 (2026-12-17).
+        for r in c.execute("SELECT code FROM anatomy WHERE schema_v < ? OR (json LIKE '%\"confidence\":\"low\"%' "
+                           "AND model != ?) ORDER BY created LIMIT 10", (SCHEMA_V, ex.MODEL)).fetchall():
             n += store.enqueue(c, "extract", r[0], priority=9, redo=True)
         return n
     if kind == "prep":
@@ -78,7 +97,7 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
     c = store.connect(home)
     store.requeue_stale(c)
     worker = f"{socket.gethostname()}:{os.getpid()}"
-    done = 0
+    done, waiting = 0, ""
     while limit is None or done < limit:
         if kind == "extract" and quiet_now():
             if not forever:
@@ -86,6 +105,20 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
                 break
             time.sleep(300)
             continue
+        if kind == "extract":
+            ok, why = intern_filler_ok()
+            if not ok:
+                if not forever:
+                    log(f"corpus extract: intern governor says wait ({why}), stopping")
+                    break
+                if why != waiting:       # one line per change of reason, not one per poll
+                    log(f"corpus extract: waiting for the intern governor: {why}")
+                    waiting = why
+                time.sleep(120)
+                continue
+            if waiting:
+                log("corpus extract: governor allows filler again, resuming")
+                waiting = ""
         if step(home, c, kind, worker, log):
             done += 1
             continue
