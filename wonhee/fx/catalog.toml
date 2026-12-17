@@ -1,0 +1,1531 @@
+# Editing techniques, the primitives they are built from, and the methods (models, algorithms) that make each primitive.
+#
+# Three layers so one better model improves many effects (Muk, 2026-12-17):
+#   technique  what a person asks for ("text behind me", "freeze and introduce him"). A chain of primitives.
+#   primitive  a reusable measured thing about a clip: an alpha matte, a planar track, word timings, a beat grid.
+#   method     one way to make a primitive (SAM 2.1 video vs SAM 3.1 vs BiRefNet for the matte). Swappable.
+#
+# Selective on purpose: simple effective editing and a strong hook beat fancy polish ("everyone can fancy edit, not
+# everyone has something good to say or show"). Every technique carries a story purpose; polish-only ones are parked
+# (catalogued, built only when asked). Editorial techniques are cuts, not effects, and are marked kind = "editorial".
+#
+# status   built = works end to end today; partial = pieces exist but no named one-step tool; missing = not yet.
+# priority 1 = build or keep healthy first, 2 = next, 3 = on request.
+# Method licences: commercial = true is the default for anything we run; false methods need an explicit opt-in flag
+# (WONHEE_FX_ALLOW_NC=1 or --allow-nc) and never become a default. GPL code is only ever called as a separate CLI.
+# `wonhee fx map` reads this file; `wonhee fx why <technique>` prints a chain. Tests check every engine path imports.
+
+version = 1
+purposes = ["hook", "clarity", "emphasis", "hide-a-cut", "polish"]
+sections = ["masking/compositing", "tracking", "transitions", "editorial storytelling", "speed/time",
+            "reframing/layouts", "titles/captions/motion graphics", "animation controls", "vfx cleanup/stylization",
+            "colour", "sound", "timeline/delivery"]
+
+# ------------------------------------------------------------------------------------------------------- primitives
+
+[[primitive]]
+id = "alpha_matte"
+name = "Alpha matte"
+what = "per-frame 0..1 coverage of a subject (person, object, text prompt), as a grey video in the clip bundle"
+bundle = "matte"
+
+[[primitive]]
+id = "edge_refine"
+name = "Edge refine + decontaminate"
+what = "matte edge re-solved on the full-res frame (guided filter) and the backdrop colour pulled out of the fringe"
+
+[[primitive]]
+id = "matte_ops"
+name = "Matte ops"
+what = "choke/spread/feather, de-chatter (temporal EMA/median), invert, holdout combine, track matte, premultiply, light wrap"
+
+[[primitive]]
+id = "layer_order"
+name = "Layer order / holdout"
+what = "which layer is in front where: footage, graphic, subject on top (a second matte can hold out the graphic)"
+
+[[primitive]]
+id = "point_track"
+name = "Point track"
+what = "a point (or face/box centre) followed through the clip, smoothed, for parenting labels and crops"
+
+[[primitive]]
+id = "planar_track"
+name = "Planar track"
+what = "a flat surface (wall, phone screen, monitor) as a homography per frame"
+
+[[primitive]]
+id = "corner_pin"
+name = "Corner pin / perspective warp"
+what = "an image or clip warped onto four tracked corners"
+
+[[primitive]]
+id = "camera_solve"
+name = "Camera solve"
+what = "camera pose and intrinsics per frame (3D inserts, depth-correct parallax)"
+
+[[primitive]]
+id = "stabilize"
+name = "Stabilize / restore motion"
+what = "remove camera motion for a region, work on it still, then put the motion back"
+
+[[primitive]]
+id = "optical_flow"
+name = "Optical flow"
+what = "dense per-pixel motion between frames (motion blur, retiming, mask propagation)"
+
+[[primitive]]
+id = "depth"
+name = "Depth"
+what = "relative near/far per frame, temporally stable for video"
+bundle = "depth"
+
+[[primitive]]
+id = "face"
+name = "Face boxes"
+what = "largest face per sample, grown for hair and chin"
+bundle = "face"
+
+[[primitive]]
+id = "pose"
+name = "Body / hand pose"
+what = "body, hand and face keypoints (finger tips for holdouts, wrists for callouts)"
+
+[[primitive]]
+id = "words"
+name = "Word timings"
+what = "transcript with a start/end per word"
+bundle = "words"
+
+[[primitive]]
+id = "beat_grid"
+name = "Beat grid"
+what = "bpm, phase, downbeats, hits and sections of the music bed"
+bundle = "beats"
+
+[[primitive]]
+id = "time_remap"
+name = "Time remap"
+what = "hold, ramp, reverse: a map from output time to source time"
+
+[[primitive]]
+id = "frame_interp"
+name = "Frame interpolation"
+what = "in-between frames for slow motion and smooth ramps (never on screen recordings)"
+
+[[primitive]]
+id = "keyframe_ease"
+name = "Keyframes + easing"
+what = "values over time with ease curves (zoom, position, opacity, overshoot)"
+
+[[primitive]]
+id = "secondary_mask"
+name = "Secondary colour mask"
+what = "a mask from a colour range (hue/sat/luma), optionally intersected with an object matte"
+
+[[primitive]]
+id = "inpaint"
+name = "Video inpaint / object removal"
+what = "fill a masked region over time so the removed thing never existed"
+
+[[primitive]]
+id = "reframe_crop"
+name = "Reframe crop path"
+what = "a smoothed crop window over time that keeps the chosen things in frame"
+
+[[primitive]]
+id = "text_render"
+name = "Text render"
+what = "a title or caption as an RGBA layer with the house presets and fonts"
+
+[[primitive]]
+id = "audio_duck"
+name = "Audio duck"
+what = "lower the bed under speech (sidechain or gap gate)"
+
+[[primitive]]
+id = "audio_denoise"
+name = "Voice clean-up"
+what = "denoise, isolate the voice from music and room"
+
+[[primitive]]
+id = "transition"
+name = "Transition renderer"
+what = "a two-clip blend over a few frames (xfade, shader)"
+
+[[primitive]]
+id = "lipsync"
+name = "Lip sync"
+what = "re-drive a mouth to new audio"
+
+# ---------------------------------------------------------------------------------------------------------- methods
+# reuse: what we took from whom, or why it was rejected. module: where the code lives (or the planned module).
+# status: built (wired), stub (named in the registry, raises with install steps), candidate (researched, not wired),
+#         rejected.
+
+[[method]]
+id = "sam2-track"
+primitive = "alpha_matte"
+name = "Grounding-DINO prompt + SAM 2.1 video propagation"
+source = "https://github.com/facebookresearch/sam2 (via HF transformers Sam2VideoModel)"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 2500
+status = "built"
+default = true
+module = "wonhee.edit.track:track"
+reuse = "taken: transformers' Sam2VideoModel + GroundingDINO, weights from the HF cache; nothing vendored"
+
+[[method]]
+id = "birefnet"
+primitive = "alpha_matte"
+name = "BiRefNet per frame (ONNX) + guided refine + temporal EMA"
+source = "https://github.com/ZhengPeng7/BiRefNet (ONNX from rembg releases)"
+licence = "MIT"
+commercial = true
+vram_mb = 0
+status = "built"
+module = "wonhee.edit.mask:subject"
+reuse = "taken: rembg's ONNX exports of BiRefNet-general(-lite); de-chatter from wonhee.fx.ops"
+
+[[method]]
+id = "u2net"
+primitive = "alpha_matte"
+name = "U2-Net person (ONNX, CPU)"
+source = "https://github.com/xuebinqin/U-2-Net"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "built"
+module = "wonhee.edit.mask:subject"
+reuse = "taken: rembg's u2net_human_seg ONNX; the CPU fallback textbehind used to call directly"
+
+[[method]]
+id = "sam3"
+primitive = "alpha_matte"
+name = "SAM 3 / 3.1 text-prompted segment + track"
+source = "https://github.com/facebookresearch/sam3"
+licence = "SAM License (Meta custom)"
+commercial = true
+vram_mb = 6000
+status = "stub"
+module = "wonhee.fx.bundle:_matte_sam3"
+reuse = "planned: pip install from the repo, gated HF weights; replaces DINO+SAM2 in one model (text prompt -> all instances, tracked)"
+
+[[method]]
+id = "matanyone2"
+primitive = "alpha_matte"
+name = "MatAnyone 2 video matting (hair-level alpha)"
+source = "https://github.com/pq-yang/MatAnyone"
+licence = "S-Lab License 1.0 (non-commercial)"
+commercial = false
+vram_mb = 4000
+status = "candidate"
+module = ""
+reuse = "opt-in only: best hair edges, but non-commercial; never a default"
+
+[[method]]
+id = "guided-refine"
+primitive = "edge_refine"
+name = "Guided filter refine + blur-fusion foreground (Forte & Pitie 2021)"
+source = "wonhee.edit.composite.matte (written fresh from the paper)"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.edit.composite.matte:refine"
+reuse = "own code; cv2.ximgproc.guidedFilter needs opencv-contrib, so the box-filter guided filter stays"
+
+[[method]]
+id = "fx-ops"
+primitive = "matte_ops"
+name = "wonhee.fx.ops (numpy + OpenCV)"
+source = "wonhee.fx.ops"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.ops:choke"
+reuse = "own glue over cv2 morphology/blur; kornia rejected for these (same ops, would pull torch into the CPU path)"
+
+[[method]]
+id = "fx-layers"
+primitive = "layer_order"
+name = "Premultiplied over/holdout stack"
+source = "wonhee.fx.ops"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.ops:over"
+reuse = "own: Porter-Duff over is four lines; nothing worth a dependency"
+
+[[method]]
+id = "opencv-lk"
+primitive = "point_track"
+name = "OpenCV pyramidal Lucas-Kanade + forward-backward check"
+source = "https://github.com/opencv/opencv (calcOpticalFlowPyrLK)"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.track2d:track_points"
+reuse = "taken: OpenCV's LK tracker; the fwd-bwd check pattern follows opencv samples/python/lk_track.py"
+
+[[method]]
+id = "alltracker"
+primitive = "point_track"
+name = "AllTracker dense long-range tracks"
+source = "https://github.com/aharley/alltracker"
+licence = "MIT"
+commercial = true
+vram_mb = 4000
+status = "candidate"
+module = ""
+reuse = "planned submodule: best commercial-safe dense tracker; also feeds RANSAC for planar tracks"
+
+[[method]]
+id = "cotracker3"
+primitive = "point_track"
+name = "CoTracker3"
+source = "https://github.com/facebookresearch/co-tracker"
+licence = "CC-BY-NC-4.0"
+commercial = false
+vram_mb = 3000
+status = "rejected"
+module = ""
+reuse = "rejected as default: non-commercial; AllTracker covers it"
+
+[[method]]
+id = "opencv-homography"
+primitive = "planar_track"
+name = "4-corner LK track + RANSAC homography (OpenCV)"
+source = "https://github.com/opencv/opencv (findHomography, samples/python/plane_tracker.py pattern)"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.track2d:track_plane"
+reuse = "taken: OpenCV's goodFeaturesToTrack + LK + findHomography(RANSAC); plane_tracker.py pattern, code re-written"
+
+[[method]]
+id = "alltracker-ransac"
+primitive = "planar_track"
+name = "AllTracker tracks + RANSAC homography"
+source = "https://github.com/aharley/alltracker"
+licence = "MIT"
+commercial = true
+vram_mb = 4000
+status = "candidate"
+module = ""
+reuse = "planned: dense tracks survive fingers over the screen and fast pans better than LK"
+
+[[method]]
+id = "cv2-warp"
+primitive = "corner_pin"
+name = "cv2.warpPerspective with premultiplied alpha"
+source = "OpenCV"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.ops:corner_pin"
+reuse = "taken: OpenCV"
+
+[[method]]
+id = "vipe"
+primitive = "camera_solve"
+name = "ViPE video pose engine"
+source = "https://github.com/nv-tlabs/vipe"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 12000
+status = "candidate"
+module = ""
+reuse = "planned CLI: avoid its Unik3D option (non-commercial weights)"
+
+[[method]]
+id = "ffmpeg-vidstab"
+primitive = "stabilize"
+name = "ffmpeg vidstabdetect/vidstabtransform"
+source = "https://github.com/georgmartius/vid.stab"
+licence = "GPL-2.0 (ffmpeg filter)"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "CLI only (ffmpeg filter), never imported; check the box's ffmpeg has --enable-libvidstab"
+
+[[method]]
+id = "opencv-dis"
+primitive = "optical_flow"
+name = "OpenCV DIS optical flow"
+source = "OpenCV"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.track2d:flow"
+reuse = "taken: cv2.DISOpticalFlow_create; fast CPU flow, fine for blur and mask warps"
+
+[[method]]
+id = "sea-raft"
+primitive = "optical_flow"
+name = "SEA-RAFT"
+source = "https://github.com/princeton-vl/SEA-RAFT"
+licence = "BSD-3-Clause"
+commercial = true
+vram_mb = 2000
+status = "candidate"
+module = ""
+reuse = "planned submodule when DIS flow is the weak link (retiming, inpaint propagation)"
+
+[[method]]
+id = "da2-small"
+primitive = "depth"
+name = "Depth Anything V2 Small (per frame)"
+source = "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 900
+status = "built"
+default = true
+module = "wonhee.analyze.depth:depth"
+reuse = "taken: transformers; flickers on video, so the bundle de-chatters it"
+
+[[method]]
+id = "vda-small"
+primitive = "depth"
+name = "Video Depth Anything Small"
+source = "https://github.com/DepthAnything/Video-Depth-Anything"
+licence = "Apache-2.0 (Small only; Base/Large CC-BY-NC)"
+commercial = true
+vram_mb = 2500
+status = "candidate"
+module = ""
+reuse = "planned submodule: temporally stable depth for parallax; Large stays out (non-commercial)"
+
+[[method]]
+id = "da3"
+primitive = "depth"
+name = "Depth Anything 3 Small/Base"
+source = "https://github.com/ByteDance-Seed/Depth-Anything-3"
+licence = "Apache-2.0 (Small/Base; Large/Giant CC-BY-NC)"
+commercial = true
+vram_mb = 3000
+status = "candidate"
+module = ""
+reuse = "planned: also gives camera poses, could stand in for ViPE on short clips"
+
+[[method]]
+id = "yunet"
+primitive = "face"
+name = "YuNet face detector (OpenCV zoo)"
+source = "https://github.com/opencv/opencv_zoo"
+licence = "MIT"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.analyze.faces:track"
+reuse = "taken (via ghost-editor's face_track pattern, MIT)"
+
+[[method]]
+id = "rtmlib"
+primitive = "pose"
+name = "rtmlib RTMW whole-body (ONNX)"
+source = "https://github.com/Tau-J/rtmlib"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "planned pip dep: CPU ONNX whole-body + hands; finger tips for the screen-insert holdout"
+
+[[method]]
+id = "faster-whisper"
+primitive = "words"
+name = "faster-whisper word timestamps"
+source = "https://github.com/SYSTRAN/faster-whisper"
+licence = "MIT"
+commercial = true
+vram_mb = 1500
+status = "built"
+default = true
+module = "wonhee.analyze.speech:WhisperTranscriber"
+reuse = "taken: pip dep already in wonhee"
+
+[[method]]
+id = "whisperx"
+primitive = "words"
+name = "WhisperX forced alignment"
+source = "https://github.com/m-bain/whisperX"
+licence = "BSD-2-Clause"
+commercial = true
+vram_mb = 3000
+status = "candidate"
+module = ""
+reuse = "planned when word edges matter (karaoke, punch-ins): wav2vec2 alignment is tighter than whisper's"
+
+[[method]]
+id = "beatgrid"
+primitive = "beat_grid"
+name = "wonhee beat grid (onset flux + period fit)"
+source = "wonhee.analyze.beatgrid"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.analyze.beatgrid:measure"
+reuse = "own; librosa used for tempo"
+
+[[method]]
+id = "ffmpeg-setpts"
+primitive = "time_remap"
+name = "ffmpeg trim/setpts/tpad (hold, speed, reverse)"
+source = "ffmpeg"
+licence = "LGPL-2.1 (binary)"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.techniques:freeze_cutout"
+reuse = "taken: ffmpeg filters; holds are numpy frame repeats in the techniques"
+
+[[method]]
+id = "practical-rife"
+primitive = "frame_interp"
+name = "Practical-RIFE 4.25"
+source = "https://github.com/hzwer/Practical-RIFE"
+licence = "MIT"
+commercial = true
+vram_mb = 2000
+status = "candidate"
+module = ""
+reuse = "planned submodule; never interpolate screen recordings (text smears)"
+
+[[method]]
+id = "ffmpeg-minterpolate"
+primitive = "frame_interp"
+name = "ffmpeg minterpolate"
+source = "ffmpeg"
+licence = "LGPL-2.1 (binary)"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "fallback only: warps on fast motion; not wired"
+
+[[method]]
+id = "fx-ease"
+primitive = "keyframe_ease"
+name = "wonhee.fx.ease (Penner curves)"
+source = "wonhee.fx.ease"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.ease:ease"
+reuse = "own: the standard Penner/CSS curves are a dozen lines; no package needed"
+
+[[method]]
+id = "lab-range"
+primitive = "secondary_mask"
+name = "Lab/HSV range key, softened"
+source = "wonhee.edit.chroma / wonhee.edit.skin"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.edit.chroma"
+reuse = "own"
+
+[[method]]
+id = "minimax-remover"
+primitive = "inpaint"
+name = "MiniMax-Remover"
+source = "https://github.com/zibojia/MiniMax-Remover"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 12000
+status = "candidate"
+module = ""
+reuse = "planned submodule: object removal in video from a mask"
+
+[[method]]
+id = "opencv-telea"
+primitive = "inpaint"
+name = "OpenCV Telea inpaint per frame"
+source = "OpenCV"
+licence = "Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "fallback only: smears, fine for a small static blemish; not wired"
+
+[[method]]
+id = "fx-punch"
+primitive = "reframe_crop"
+name = "wonhee.fx punch/crop path (face-safe, eased)"
+source = "wonhee.fx.techniques"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.fx.techniques:punch_plan"
+reuse = "own glue: word times + face box -> eased crop that never cuts the face"
+
+[[method]]
+id = "pyautoflip"
+primitive = "reframe_crop"
+name = "pyautoflip (AutoFlip port)"
+source = "https://pypi.org/project/pyautoflip/"
+licence = "MIT"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "planned pip dep for landscape->vertical with two subjects (ball + player)"
+
+[[method]]
+id = "pil-text"
+primitive = "text_render"
+name = "wonhee.edit.text (PIL, house presets)"
+source = "wonhee.edit.text"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.edit.text:render_layer"
+reuse = "own"
+
+[[method]]
+id = "skia"
+primitive = "text_render"
+name = "skia-python"
+source = "https://github.com/kyamagu/skia-python"
+licence = "BSD-3-Clause"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "planned if PIL text runs out (variable fonts, paths, text on a curve)"
+
+[[method]]
+id = "ffmpeg-sidechain"
+primitive = "audio_duck"
+name = "voice gate / sidechain duck (ffmpeg)"
+source = "wonhee.nodes.audio"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.nodes.audio"
+reuse = "taken: ffmpeg filters"
+
+[[method]]
+id = "rnnoise-demucs"
+primitive = "audio_denoise"
+name = "RNNoise (arnndn) + Demucs voice stem"
+source = "ffmpeg arnndn; https://github.com/facebookresearch/demucs"
+licence = "BSD-3-Clause / MIT"
+commercial = true
+vram_mb = 2000
+status = "built"
+default = true
+module = "wonhee.edit.audio"
+reuse = "taken"
+
+[[method]]
+id = "deepfilternet3"
+primitive = "audio_denoise"
+name = "DeepFilterNet3"
+source = "https://github.com/Rikorose/DeepFilterNet"
+licence = "MIT OR Apache-2.0"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "planned pip dep: better speech denoise than RNNoise at real-time CPU cost"
+
+[[method]]
+id = "ffmpeg-xfade"
+primitive = "transition"
+name = "ffmpeg xfade + wonhee expression customs"
+source = "wonhee.edit.montage.transitions"
+licence = "own"
+commercial = true
+vram_mb = 0
+status = "built"
+default = true
+module = "wonhee.edit.montage.transitions"
+reuse = "taken: ffmpeg's xfade set"
+
+[[method]]
+id = "gl-transitions"
+primitive = "transition"
+name = "gl-transitions shader collection"
+source = "https://github.com/gl-transitions/gl-transitions"
+licence = "MIT (per-shader headers vary)"
+commercial = true
+vram_mb = 0
+status = "candidate"
+module = ""
+reuse = "parked with polish transitions: needs a GL runner; xfade covers what the reels use"
+
+[[method]]
+id = "musetalk"
+primitive = "lipsync"
+name = "MuseTalk 1.5"
+source = "https://github.com/TMElyralab/MuseTalk"
+licence = "MIT (code); check weights"
+commercial = true
+vram_mb = 6000
+status = "candidate"
+module = ""
+reuse = "parked: dubbing is on request"
+
+# ------------------------------------------------------------------------------------------------------- techniques
+# chain: primitives in order. engine: where it runs (empty = not built). editorial ones are cuts, not effects.
+
+[[technique]]
+id = "text_behind_subject"
+name = "Text behind subject"
+aliases = ["title behind me", "text behind person", "depth text", "behind the runner", "over then behind reveal"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["alpha_matte", "edge_refine", "matte_ops", "layer_order", "text_render"]
+status = "built"
+purpose = ["hook"]
+priority = 1
+engine = "wonhee.fx.techniques:text_behind"
+note = "v2: holdout occluders (a hand or mug above the title) and the over-then-behind reveal; reads the bundle matte"
+
+[[technique]]
+id = "title_on_wall"
+name = "Title stuck to a wall, runner in front"
+aliases = ["text on wall", "tracked title", "3d tracked text"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["planar_track", "corner_pin", "alpha_matte", "layer_order", "text_render"]
+status = "partial"
+purpose = ["hook"]
+priority = 2
+engine = ""
+note = "planar track + corner pin exist (screen_insert); needs the title as the pinned layer + holdout"
+
+[[technique]]
+id = "freeze_cutout_intro"
+name = "Freeze-frame cutout + outline + label"
+aliases = ["introduce a person", "freeze and name", "character intro", "stats freeze", "player card"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["time_remap", "alpha_matte", "matte_ops", "text_render"]
+status = "built"
+purpose = ["hook", "clarity"]
+priority = 1
+engine = "wonhee.fx.techniques:freeze_cutout"
+
+[[technique]]
+id = "spotlight"
+name = "Spotlight / dim the rest"
+aliases = ["focus on him", "darken background", "isolate subject"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["alpha_matte", "matte_ops"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.fx.techniques:spotlight"
+
+[[technique]]
+id = "selective_desaturation"
+name = "Selective desaturation (subject in colour)"
+aliases = ["colour pop", "only him in colour", "sin city"]
+section = "colour"
+kind = "effect"
+chain = ["alpha_matte", "matte_ops"]
+status = "built"
+purpose = ["emphasis"]
+priority = 2
+engine = "wonhee.fx.techniques:spotlight"
+
+[[technique]]
+id = "loupe"
+name = "Masked magnification loupe"
+aliases = ["magnifier", "zoom circle", "look closer", "detail bubble"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["point_track", "keyframe_ease"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.fx.techniques:loupe"
+
+[[technique]]
+id = "screen_insert"
+name = "Screen insert (phone/monitor) with finger holdout"
+aliases = ["replace screen", "app demo on phone", "corner pin screen", "screen replacement"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["planar_track", "corner_pin", "alpha_matte", "layer_order", "matte_ops"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.fx.techniques:screen_insert"
+note = "fingers stay on top via a hand matte; reflection/blur match is a later pass"
+
+[[technique]]
+id = "chroma_key_wall"
+name = "Key a plain wall (no green screen)"
+aliases = ["green screen", "background swap", "chroma key"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["secondary_mask", "alpha_matte", "edge_refine"]
+status = "built"
+purpose = ["clarity", "hook"]
+priority = 2
+engine = "wonhee.edit.chroma"
+
+[[technique]]
+id = "object_recolour"
+name = "Recolour one object (jacket only)"
+aliases = ["change jacket colour", "recolor object", "secondary grade"]
+section = "colour"
+kind = "effect"
+chain = ["alpha_matte", "secondary_mask"]
+status = "partial"
+purpose = ["emphasis"]
+priority = 2
+engine = ""
+note = "skin.py does hue-range only; needs the object matte AND the hue range"
+
+[[technique]]
+id = "clone_twin"
+name = "Clone yourself (twin in one shot)"
+aliases = ["twins", "two of me", "clone"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["stabilize", "alpha_matte", "layer_order"]
+status = "missing"
+purpose = ["hook"]
+priority = 2
+engine = ""
+
+[[technique]]
+id = "photobash"
+name = "Photobash composite"
+aliases = ["paste into scene", "composite still"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["alpha_matte", "edge_refine", "matte_ops", "layer_order"]
+status = "built"
+purpose = ["hook"]
+priority = 3
+engine = "wonhee.edit.composite.scene:render"
+
+[[technique]]
+id = "talking_object"
+name = "Talking object (fruit face)"
+aliases = ["fruitface", "annoying orange", "face on object"]
+section = "masking/compositing"
+kind = "effect"
+chain = ["face", "point_track", "corner_pin"]
+status = "built"
+purpose = ["hook"]
+priority = 2
+engine = "wonhee.edit.fruitface"
+
+[[technique]]
+id = "sky_replace"
+name = "Sky replacement"
+aliases = ["new sky", "replace sky"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["alpha_matte", "matte_ops", "camera_solve"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "tracked_callout"
+name = "Tracked callout (dot, line, label)"
+aliases = ["label that follows", "arrow on him", "pointer", "annotation follows", "name tag follows"]
+section = "tracking"
+kind = "effect"
+chain = ["point_track", "keyframe_ease", "text_render"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.fx.techniques:callout"
+
+[[technique]]
+id = "blur_follow"
+name = "Blur / pixelate that follows (faces, private screens)"
+aliases = ["censor", "blur face", "hide screen", "keep window"]
+section = "tracking"
+kind = "effect"
+chain = ["alpha_matte", "point_track"]
+status = "partial"
+purpose = ["clarity"]
+priority = 2
+engine = ""
+note = "the wake-up reel's keep-windows were hand-built on the SAM track; no named one-step tool yet"
+
+[[technique]]
+id = "stabilize_shot"
+name = "Stabilize a handheld shot"
+aliases = ["stabilise", "remove shake", "smooth camera"]
+section = "tracking"
+kind = "effect"
+chain = ["stabilize"]
+status = "missing"
+purpose = ["clarity"]
+priority = 2
+engine = ""
+
+[[technique]]
+id = "remove_boom_mic"
+name = "Remove an object while the camera pans (boom mic)"
+aliases = ["remove mic", "paint out", "object removal moving camera"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["point_track", "stabilize", "inpaint", "stabilize"]
+status = "missing"
+purpose = ["clarity"]
+priority = 3
+engine = ""
+note = "track/stabilize region -> inpaint -> restore motion + grain"
+
+[[technique]]
+id = "add_camera_shake"
+name = "Add camera shake / impact"
+aliases = ["shake", "impact shake", "earthquake"]
+section = "animation controls"
+kind = "effect"
+chain = ["keyframe_ease"]
+status = "partial"
+purpose = ["emphasis"]
+priority = 3
+engine = "wonhee.edit.montage.fx.warp"
+
+[[technique]]
+id = "hard_cut_on_beat"
+name = "Cut on the beat"
+aliases = ["beat cut", "beat sync", "cut to music"]
+section = "transitions"
+kind = "editorial"
+chain = ["beat_grid"]
+status = "built"
+purpose = ["hook", "emphasis"]
+priority = 1
+engine = "wonhee.edit.beats"
+
+[[technique]]
+id = "xfade_transitions"
+name = "Dissolve / wipe / zoom transitions"
+aliases = ["crossfade", "zoom transition", "wipe", "glitch transition"]
+section = "transitions"
+kind = "effect"
+chain = ["transition"]
+status = "built"
+purpose = ["polish"]
+priority = 3
+engine = "wonhee.edit.montage.transitions"
+
+[[technique]]
+id = "whip_pan"
+name = "Whip pan transition"
+aliases = ["swish pan", "whip"]
+section = "transitions"
+kind = "effect"
+chain = ["transition", "optical_flow"]
+status = "partial"
+purpose = ["hide-a-cut", "polish"]
+priority = 3
+engine = "wonhee.edit.montage.transitions"
+
+[[technique]]
+id = "subject_wipe"
+name = "Wipe through the subject (mask transition)"
+aliases = ["walk-through transition", "mask transition"]
+section = "transitions"
+kind = "effect"
+chain = ["alpha_matte", "transition"]
+status = "missing"
+purpose = ["hide-a-cut"]
+priority = 3
+engine = ""
+
+[[technique]]
+id = "morph_cut"
+name = "Morph cut"
+aliases = ["smooth jump cut", "morph"]
+section = "transitions"
+kind = "effect"
+chain = ["optical_flow", "frame_interp"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "match_cut"
+name = "Match cut"
+aliases = ["graphic match", "shape match"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "partial"
+purpose = ["hook", "hide-a-cut"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+note = "a cut choice; the EDL plays it. Matching shapes by alpha_matte centroid is a later helper"
+
+[[technique]]
+id = "j_cut"
+name = "J-cut (sound before picture)"
+aliases = ["j cut", "audio lead"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "partial"
+purpose = ["hide-a-cut", "clarity"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+note = "EDL audio entries can start before their picture; no named helper"
+
+[[technique]]
+id = "l_cut"
+name = "L-cut (sound runs over the next shot)"
+aliases = ["l cut", "audio tail"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "partial"
+purpose = ["hide-a-cut", "clarity"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+
+[[technique]]
+id = "cutaway"
+name = "Cutaway / B-roll cover"
+aliases = ["b-roll", "cover the cut", "insert shot"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = ["words"]
+status = "partial"
+purpose = ["clarity", "hide-a-cut"]
+priority = 1
+engine = "wonhee.edit.illustrate"
+
+[[technique]]
+id = "cold_open"
+name = "Cold open (payoff first)"
+aliases = ["start with the ending", "flash forward", "hook first"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "partial"
+purpose = ["hook"]
+priority = 1
+engine = "wonhee.edit.edl:render"
+
+[[technique]]
+id = "callback"
+name = "Callback (repeat an earlier beat)"
+aliases = ["call back", "bookend", "loop back"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "partial"
+purpose = ["emphasis"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+
+[[technique]]
+id = "jump_cut"
+name = "Jump cut (dead air out)"
+aliases = ["cut the pauses", "jump cuts", "tighten"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = ["words"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.timeline"
+note = "pause trimming on word times; pair with punch_in to hide the jump"
+
+[[technique]]
+id = "loop_seam"
+name = "Seamless loop"
+aliases = ["loop", "infinite loop"]
+section = "editorial storytelling"
+kind = "editorial"
+chain = []
+status = "built"
+purpose = ["hook"]
+priority = 2
+engine = "wonhee.analyze.loops"
+
+[[technique]]
+id = "freeze_frame"
+name = "Freeze frame (hold)"
+aliases = ["hold frame", "pause the shot", "record scratch"]
+section = "speed/time"
+kind = "effect"
+chain = ["time_remap"]
+status = "built"
+purpose = ["emphasis", "hook"]
+priority = 1
+engine = "wonhee.fx.techniques:freeze_cutout"
+
+[[technique]]
+id = "speed_ramp"
+name = "Speed ramp"
+aliases = ["ramp", "slow then fast", "time ramp"]
+section = "speed/time"
+kind = "effect"
+chain = ["time_remap", "keyframe_ease", "frame_interp"]
+status = "partial"
+purpose = ["emphasis"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+note = "constant speed per clip only"
+
+[[technique]]
+id = "velocity_edit"
+name = "Velocity edit"
+aliases = ["velocity", "beat velocity"]
+section = "speed/time"
+kind = "effect"
+chain = ["time_remap", "beat_grid", "keyframe_ease", "frame_interp"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "reverse_rewind"
+name = "Rewind / reverse"
+aliases = ["reverse", "rewind", "play backwards"]
+section = "speed/time"
+kind = "effect"
+chain = ["time_remap"]
+status = "missing"
+purpose = ["hook"]
+priority = 3
+engine = ""
+
+[[technique]]
+id = "slow_motion"
+name = "Smooth slow motion"
+aliases = ["slowmo", "slow-mo"]
+section = "speed/time"
+kind = "effect"
+chain = ["time_remap", "frame_interp"]
+status = "partial"
+purpose = ["emphasis"]
+priority = 3
+engine = "wonhee.edit.edl:render"
+note = "frame duplication only; RIFE is the upgrade; never on screen recordings"
+
+[[technique]]
+id = "punch_in"
+name = "Punch-in on emphasis words"
+aliases = ["zoom in on word", "punch in", "push in", "hide jump cut zoom", "emphasis zoom"]
+section = "reframing/layouts"
+kind = "effect"
+chain = ["words", "face", "keyframe_ease", "reframe_crop"]
+status = "built"
+purpose = ["emphasis", "hide-a-cut"]
+priority = 1
+engine = "wonhee.fx.techniques:punch_in"
+
+[[technique]]
+id = "vertical_reframe"
+name = "Landscape to vertical, keeping the action"
+aliases = ["reframe", "auto reframe", "9:16 crop", "keep ball and player"]
+section = "reframing/layouts"
+kind = "effect"
+chain = ["point_track", "face", "reframe_crop"]
+status = "missing"
+purpose = ["clarity"]
+priority = 2
+engine = ""
+note = "track both -> framing priorities -> smoothed crop; pyautoflip is the candidate method"
+
+[[technique]]
+id = "split_screen"
+name = "Split screen / stacked layout"
+aliases = ["side by side", "stack", "top and bottom"]
+section = "reframing/layouts"
+kind = "effect"
+chain = []
+status = "built"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.edit.compose"
+
+[[technique]]
+id = "picture_in_picture"
+name = "Picture in picture"
+aliases = ["pip", "facecam corner", "inset"]
+section = "reframing/layouts"
+kind = "effect"
+chain = []
+status = "partial"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.edit.edl:render"
+note = "EDL box placement; no rounded/shadowed inset preset"
+
+[[technique]]
+id = "ken_burns"
+name = "Ken Burns on stills"
+aliases = ["pan and zoom photo", "slow zoom"]
+section = "reframing/layouts"
+kind = "effect"
+chain = ["keyframe_ease"]
+status = "built"
+purpose = ["polish"]
+priority = 3
+engine = "wonhee.edit.montage.effects"
+
+[[technique]]
+id = "depth_parallax"
+name = "2.5D parallax from a photo"
+aliases = ["3d photo", "parallax", "depth zoom"]
+section = "reframing/layouts"
+kind = "effect"
+chain = ["depth", "inpaint", "camera_solve"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+note = "depth layers -> fill gaps -> virtual camera"
+
+[[technique]]
+id = "karaoke_captions"
+name = "Karaoke captions (word by word)"
+aliases = ["word highlight captions", "animated captions", "tiktok captions"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["words", "text_render", "keyframe_ease"]
+status = "partial"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.compose"
+note = "transcript -> word times -> per-word style; compose has a karaoke template, IG native captions are preferred"
+
+[[technique]]
+id = "ig_caption_slot"
+name = "Instagram-native caption slot"
+aliases = ["caption", "native text", "ig text"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["face", "text_render"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.igtext"
+
+[[technique]]
+id = "keyword_pops"
+name = "Keyword photo pops"
+aliases = ["photo pops", "pop images on words"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["words", "keyframe_ease"]
+status = "built"
+purpose = ["emphasis", "clarity"]
+priority = 2
+engine = "wonhee.edit.wordpops"
+
+[[technique]]
+id = "data_overlay"
+name = "Data overlay (numbers, count-up, chart)"
+aliases = ["stats", "count up", "number on screen", "chart overlay"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["text_render", "keyframe_ease"]
+status = "partial"
+purpose = ["clarity", "hook"]
+priority = 1
+engine = "wonhee.edit.explainer"
+note = "data is the point (Muk): explainer + viz draw it; no tracked/eased count-up node yet"
+
+[[technique]]
+id = "lower_third"
+name = "Lower third / name tag"
+aliases = ["name tag", "title card", "who is this"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["face", "text_render"]
+status = "partial"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.fx.techniques:callout"
+
+[[technique]]
+id = "draw_on_annotation"
+name = "Draw-on circle / arrow"
+aliases = ["circle it", "arrow", "highlight", "underline"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["point_track", "keyframe_ease"]
+status = "partial"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.fx.techniques:callout"
+
+[[technique]]
+id = "kinetic_type"
+name = "Kinetic typography"
+aliases = ["moving text", "animated title"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["text_render", "keyframe_ease", "words"]
+status = "partial"
+purpose = ["polish"]
+priority = 3
+engine = "wonhee.edit.compose"
+
+[[technique]]
+id = "extruded_3d_title"
+name = "3D extruded title"
+aliases = ["3d text", "extruded text"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["text_render", "camera_solve"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "progress_bar"
+name = "Progress bar"
+aliases = ["timer bar", "progress"]
+section = "titles/captions/motion graphics"
+kind = "effect"
+chain = ["keyframe_ease"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "ease_presets"
+name = "Easing presets (overshoot, snap, smooth)"
+aliases = ["easing", "bounce", "overshoot"]
+section = "animation controls"
+kind = "effect"
+chain = ["keyframe_ease"]
+status = "built"
+purpose = ["polish"]
+priority = 2
+engine = "wonhee.fx.ease:ease"
+
+[[technique]]
+id = "parent_to_track"
+name = "Parent a layer to a track"
+aliases = ["attach to", "follow point", "stick to"]
+section = "animation controls"
+kind = "effect"
+chain = ["point_track", "keyframe_ease"]
+status = "built"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.fx.techniques:callout"
+
+[[technique]]
+id = "object_removal"
+name = "Remove an object"
+aliases = ["erase", "remove person", "clean plate"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["alpha_matte", "inpaint"]
+status = "missing"
+purpose = ["clarity"]
+priority = 3
+engine = ""
+
+[[technique]]
+id = "background_blur"
+name = "Background blur / separation"
+aliases = ["portrait mode", "blur background", "bokeh"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["alpha_matte", "depth"]
+status = "built"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.edit.vfx"
+
+[[technique]]
+id = "lens_looks"
+name = "Lens looks (zoom blur, prism, soft light, flash, relight)"
+aliases = ["dreamy", "prism", "glow", "flash look", "relight"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["alpha_matte"]
+status = "built"
+purpose = ["polish"]
+priority = 3
+engine = "wonhee.edit.vfx"
+
+[[technique]]
+id = "generative_restyle"
+name = "Generative restyle (anime, clay, etc.)"
+aliases = ["ai style", "anime filter", "restyle"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["depth", "alpha_matte"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "lip_sync_dub"
+name = "Lip-sync dub"
+aliases = ["dub", "lipsync", "make him say"]
+section = "vfx cleanup/stylization"
+kind = "effect"
+chain = ["face", "lipsync"]
+status = "missing"
+purpose = ["polish"]
+priority = 3
+parked = true
+engine = ""
+
+[[technique]]
+id = "base_grade"
+name = "Base grade / LUT / film look"
+aliases = ["grade", "lut", "film look", "colour correct"]
+section = "colour"
+kind = "effect"
+chain = []
+status = "built"
+purpose = ["polish"]
+priority = 2
+engine = "wonhee.edit.looks"
+
+[[technique]]
+id = "palette_match"
+name = "Match a reference palette"
+aliases = ["match colours", "palette pull", "grade like this"]
+section = "colour"
+kind = "effect"
+chain = []
+status = "built"
+purpose = ["polish"]
+priority = 3
+engine = "wonhee.edit.recolor"
+
+[[technique]]
+id = "audio_duck_bed"
+name = "Duck music under voice"
+aliases = ["duck", "sidechain", "music under talking"]
+section = "sound"
+kind = "effect"
+chain = ["words", "audio_duck"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.nodes.audio"
+
+[[technique]]
+id = "voice_cleanup"
+name = "Voice clean-up / isolate"
+aliases = ["denoise", "remove background noise", "isolate voice"]
+section = "sound"
+kind = "effect"
+chain = ["audio_denoise"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.audio"
+
+[[technique]]
+id = "sfx_on_cuts"
+name = "Sound effects on cuts and pops"
+aliases = ["whoosh", "sfx", "riser", "pop sound"]
+section = "sound"
+kind = "effect"
+chain = ["beat_grid"]
+status = "built"
+purpose = ["emphasis"]
+priority = 2
+engine = "wonhee.edit.sfx.cues"
+
+[[technique]]
+id = "silence_cut"
+name = "Silence cut"
+aliases = ["auto-editor", "remove silence", "cut dead air"]
+section = "timeline/delivery"
+kind = "editorial"
+chain = ["words"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.timeline"
+
+[[technique]]
+id = "best_take"
+name = "Pick the best take"
+aliases = ["takes", "best take", "remove stumbles"]
+section = "timeline/delivery"
+kind = "editorial"
+chain = ["words"]
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.takes:rank_takes"
+
+[[technique]]
+id = "multicam_sync"
+name = "Multi-device sync (clap)"
+aliases = ["sync cameras", "clap sync", "dayx"]
+section = "timeline/delivery"
+kind = "editorial"
+chain = ["beat_grid"]
+status = "built"
+purpose = ["clarity"]
+priority = 2
+engine = "wonhee.edit.dayx"
+
+[[technique]]
+id = "safe_zone_master"
+name = "Safe zones + loudness master"
+aliases = ["export", "deliver", "loudness"]
+section = "timeline/delivery"
+kind = "editorial"
+chain = []
+status = "built"
+purpose = ["clarity"]
+priority = 1
+engine = "wonhee.edit.edl:master"
