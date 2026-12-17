@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import time
 from datetime import datetime
@@ -111,9 +112,10 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
                 if not forever:
                     log(f"corpus extract: intern governor says wait ({why}), stopping")
                     break
-                if why != waiting:       # one line per change of reason, not one per poll
+                kind = re.sub(r"-?\d+(\.\d+)?", "#", why)   # one line per kind of reason, not per changing number
+                if kind != waiting:
                     log(f"corpus extract: waiting for the intern governor: {why}")
-                    waiting = why
+                    waiting = kind
                 time.sleep(120)
                 continue
             if waiting:
