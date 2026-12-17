@@ -1,0 +1,95 @@
+{
+ "diagram": {
+  "title": "How wonhee is built",
+  "note": "every caller gets the same service; every step is typed, versioned and cached",
+  "hot_label": "one request, from your clips to a checked post",
+  "zones": [
+   {
+    "label": "who drives it",
+    "role": "io",
+    "modules": [
+     {
+      "label": "you",
+      "nodes": [
+       {"id": "cli", "label": "CLI", "sub": "62 commands", "shape": "pill", "role": "person", "hot": true}
+      ]
+     },
+     {
+      "label": "agents",
+      "role": "agent",
+      "nodes": [
+       {"id": "mcp", "label": "MCP server", "sub": "108 tools", "shape": "hex"},
+       {"id": "bots", "label": "Telegram, Paperclip", "sub": "same service underneath", "shape": "hex"}
+      ]
+     }
+    ]
+   },
+   {
+    "label": "the studio",
+    "role": "core",
+    "modules": [
+     {
+      "label": "service",
+      "nodes": [
+       {"id": "svc", "label": "one function per action", "sub": "cut, illustrate, board, sponge", "hot": true}
+      ]
+     },
+     {
+      "label": "nodes",
+      "nodes": [
+       {"id": "nodes", "label": "59 typed nodes", "sub": "versioned, cached by inputs", "hot": true},
+       {"id": "check", "label": "checks", "sub": "layout, audio, golden compare", "shape": "diamond", "role": "gate", "hot": true}
+      ]
+     },
+     {
+      "label": "warm workers",
+      "role": "agent",
+      "nodes": [
+       {"id": "warm", "label": "models stay loaded", "sub": "jobs queue", "shape": "hex"}
+      ]
+     }
+    ]
+   },
+   {
+    "label": "engines and store",
+    "role": "store",
+    "modules": [
+     {
+      "label": "engines",
+      "role": "core",
+      "nodes": [
+       {"id": "eng", "label": "pixels, audio, speech", "sub": "shots, embeddings"},
+       {"id": "art", "label": "art library", "sub": "205 seeded effects"}
+      ]
+     },
+     {
+      "label": "store",
+      "nodes": [
+       {"id": "db", "label": "SQLite + media", "sub": "content-addressed", "shape": "cyl"},
+       {"id": "cards", "label": "sponge cards", "sub": "posts into a build backlog", "shape": "doc"}
+      ]
+     },
+     {
+      "label": "measured",
+      "nodes": [
+       {"id": "gauge", "label": "gauge", "sub": "CPU, RAM, VRAM, GPU traces", "role": "io"}
+      ]
+     }
+    ]
+   }
+  ],
+  "edges": [
+   ["cli", "svc", "", "hot"],
+   ["mcp", "svc"],
+   ["bots", "svc"],
+   ["svc", "nodes", "", "hot"],
+   ["nodes", "check", "", "hot"],
+   ["svc", "warm"],
+   ["nodes", "eng"],
+   ["nodes", "art"],
+   ["nodes", "db"],
+   ["svc", "cards"],
+   ["gauge", "warm", "measures"]
+  ]
+ }
+}

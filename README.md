@@ -18,6 +18,12 @@ Everything on this page was made by wonhee: three carousel covers in three looks
 assets, no image generator, **no generated video**. wonhee edits what you actually shot, and makes it look like a
 studio cut it.
 
+```bash
+git clone https://github.com/Muxite/wonhee && cd wonhee
+scripts/bootstrap.sh                                # system packages, uv, Chromium, .env, then `wonhee doctor`
+uv run wonhee illustrate run talk.mp4 --handle @you # your first edited reel
+```
+
 <table><tr>
 <td width="42%"><img src="docs/assets/readme/hero.jpg" alt="A swiss-style board slide rendered by wonhee: black grotesk title wonhee on off-white, shoot it // cut it // ship it, two seeded art tiles, a terminal running wonhee illustrate and wonhee cut, and 58 nodes in red."></td>
 <td>
@@ -30,7 +36,7 @@ studio cut it.
   cards, bands, splits, picture-in-picture, full-frame pushes, white flashes, one-word captions.
 - **Explains like a teacher.** Equations that pile up over your head, curve slides that draw themselves, yellow
   `STEP ONE` titles, a tier board that fills in as you rank things, a `Comment "WORD"` close.
-- **Grades and styles.** Steal a palette from anything you stare at, 203 seeded art effects, film looks, text
+- **Grades and styles.** Steal a palette from anything you stare at, 205 seeded art effects, film looks, text
   behind the subject, subject masks, depth, a face on any object.
 - **Makes every format.** Reels, carousels and covers in five looks, story cards, work-screen POV reels, product demos with a
   perfect cursor, data stills.
@@ -99,27 +105,17 @@ every project, every day.
 |---|---|
 | **Ideas** | `sponge` (posts into cards and a build backlog), `ideate` (ideas that cite what they build on), `scout` (trend search to shot list), `larp` (any mundane task as a pro moment), `history` (what you said before), `study` and `breakdown` (frame-exact reads of a reference edit) |
 | **Cut real footage** | `cut` (day-in-the-life reels: pace, exposure match, captions, key clicks), `dayx` (multi-device "day X of making Y", clap-synced, retakes dropped), `illustrate`, `dip_chain`, `word_pops` |
-| **Make it look like something** | 203 seeded [art effects](docs/ART.md), `recolor` (palette pull + regrade), `filter` / `vibe` / `look`, `text_behind`, `track` (subject masks), `fruitface` (a face on any object), `depth` |
+| **Make it look like something** | 205 seeded [art effects](docs/ART.md), `recolor` (palette pull + regrade), `filter` / `vibe` / `look`, `text_behind`, `track` (subject masks), `fruitface` (a face on any object), `depth` |
 | **Formats** | `board` (carousels and covers in five looks, swiss included), `wrapped` (story cards), `worksim` (work-screen POV reels), `demo` (real sites, perfect cursor), `slop` (repo card sets), `picmerge`, `photobash`, `viz` |
 | **Check** | `breakdown --golden` (pass/warn/fail against a reference), `board` layout checks, `audio --check`, `card check` (who it's for, what it earns) |
 | **Ship and learn** | `export`, `publish muksite`, `postgame` (insights screenshots into numbers and a post-game analysis per post) |
 
-46 commands, 58 typed nodes, 53 agent tools. Every action is a CLI command **and** an MCP tool, so Claude, the
+62 commands, 59 typed nodes, 108 MCP tools (counted on this commit). Every action is a CLI command **and** an MCP tool, so Claude, the
 Paperclip agents and the Telegram bridge can run the whole studio on their own, end to end.
 
 ## How it's built
 
-```mermaid
-flowchart LR
-    A["CLI · MCP server · Telegram bridge · Paperclip agents"] --> B["Service: one function per user action"]
-    B --> C["Nodes: typed, versioned, cached steps"]
-    C --> D["Engines: pixels, audio, speech, shots, embeddings"]
-    C --> E["Art library: 203 deterministic effects"]
-    C --> F[("Store: SQLite + content-addressed media")]
-    B --> G["Warm workers: models stay loaded, jobs queue"]
-    B --> S["Sponge: posts into cards and a build backlog"]
-    H["gauge: CPU, RAM, VRAM and GPU traces"] -.measures.-> G
-```
+![How wonhee is built: the CLI, MCP server and bots call one service; typed, cached nodes run engines, the art library and the store; checks gate the output; gauge measures the warm workers](docs/assets/readme/diagram.svg)
 
 - **Design first.** A written [vision](docs/VISION.md), a [design](docs/DESIGN.md) with contracts and a drift
   register, and [S/M/L lanes](docs/PROCESS.md) for changes.
