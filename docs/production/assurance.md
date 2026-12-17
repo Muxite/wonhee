@@ -24,7 +24,7 @@ Spec keys the checks read (added to EDL v1, ignored by the renderer):
  "review": {"ask": ["Does the cold open make sense before the title (0-1.2 s)?"], "decide": []}}
 ```
 
-**Effect budget** (gate `effects`, `wonhee/review/fxbudget.py`; Muk 2026-12-17: "everyone can fancy edit, not
+**Effect budget** (gate `effects`, `wonhee/review/fxbudget.py`, run by `wonhee assure timeline`; Muk 2026-12-17: "everyone can fancy edit, not
 everyone has something good to say or show"). Every effect in the spec (`video[k].fx` items, which the renderer bakes
 in, and top-level `effects` for ones done elsewhere) names a catalogued technique (`wonhee fx map`) and a `purpose`
 (hook, clarity, emphasis, hide-a-cut, polish). Fail: unknown technique, missing or unknown purpose. Warn: a purpose the

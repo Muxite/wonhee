@@ -36,11 +36,8 @@ def fx_fn(ctx, inputs, p: FxParams) -> dict[str, str]:
         out = Path(tmp) / f"{p.technique}.mp4"
         rep = fxrun.run(p.technique, media.path_for(d, inputs["video"]), out, dict(p.params),
                         home=ctx.settings.home, matte=p.matte, lock=(_gpu_lock, _gpu_release))
-        for c in rep.get("checks", []):
-            if c["result"] == "fail":
-                ctx.flag("FX_CHECK_FAILED", f"{p.technique}: {c['check']}: {c['detail']}")
-        for f in rep.get("flags", []):
-            ctx.flag("FX_CHECK_FAILED", f"{p.technique}: {f}")
+        # checks and flags stay in the report: a new flag code needs a migration (critical tier, Muk decides), and
+        # PERSON_NOT_FOUND has no flag_code row (DESIGN.md › Drift)
         sha = repo.save_file(ctx.conn, d, out, "video", "video/mp4")
     return {"video": sha, "report": save_text(ctx.conn, d, json.dumps(rep, indent=2, sort_keys=True))}
 

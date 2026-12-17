@@ -477,13 +477,13 @@ def test_budget_reads_video_fx_in_timeline_time():
 
 
 def test_assure_timeline_includes_the_effects_gate(clip, tmp_path):
-    from wonhee.review import timeline
+    from wonhee import service
     spec = {"canvas": [1080, 1920], "fps": 30, "duration": 1.0,
             "video": [{"src": str(clip), "in": 0, "out": 1.0, "at": 0,
                        "fx": [{"technique": "spotlight", "dim": 0.5}]}]}
-    gates, _, _ = timeline.check_spec(spec, tmp_path)
-    g = next(g for g in gates if g.name == "effects")
-    assert g.status == "fail" and "no purpose" in g.detail
+    (tmp_path / "cut.json").write_text(json.dumps(spec))
+    text, ok = service.assure("timeline", tmp_path / "cut.json")
+    assert not ok and "effects" in text and "no purpose" in text
 
 
 # ---------------------------------------------------------------------------------------------- run + EDL fx

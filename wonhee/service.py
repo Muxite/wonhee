@@ -868,7 +868,11 @@ def assure(action: str, path: Path) -> tuple[str, bool]:
         spec_p = tl.find_spec(path)
         if spec_p is None:
             return f"no timeline spec in {path}", False
-        gs, asks, decides = tl.check_spec(json.loads(spec_p.read_text()), spec_p.parent)
+        spec = json.loads(spec_p.read_text())
+        gs, asks, decides = tl.check_spec(spec, spec_p.parent)
+        g = _effect_budget(spec, spec_p.parent)
+        if g is not None:
+            gs.append(g)
         name = spec_p.name
     elif action == "export":
         vid = tl.find_render(path)
@@ -3434,6 +3438,23 @@ def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None =
 
 
 # ---------------------------------------------------------------------------------------------- fx: techniques, primitives, methods
+
+def _effect_budget(spec: dict, base: Path):
+    """The `effects` gate (review/fxbudget.py) on a timeline spec. Lives here, not in review/timeline.py, because
+    that file is protected by .assure/policy.toml: a job must not edit its own checker."""
+    import tempfile
+
+    from wonhee.edit import edl
+    from wonhee.review import fxbudget
+    if not spec.get("effects") and not any(v.get("fx") for v in spec.get("video", [])):
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            res = edl.render(spec, Path(tmp) / "plan.mp4", plan=True, base=base)
+    except (ValueError, KeyError, IndexError, OSError):
+        res = None   # the resolve gate already failed; budget the raw times
+    return fxbudget.check(spec, res)
+
 
 def fx_map(purpose: str | None = None, status: str | None = None) -> str:
     """The technique catalog (wonhee/fx/catalog.toml): techniques by status and story purpose, and for each method
