@@ -6,7 +6,7 @@ from wonhee.db.migrate import migrate
 
 def test_migrate_fresh_and_idempotent(tmp_path):
     c = connect(tmp_path / "a.db")
-    assert migrate(c) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
+    assert migrate(c) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
     assert migrate(c) == []
 
 
@@ -86,7 +86,7 @@ def test_project_rebuild_keeps_rows_and_references(tmp_path):
       INSERT INTO project(id, title, kind, status, intent_id, created_at) VALUES (7,'p','scout','open',1,'now');
       INSERT INTO run(id, project_id, orchestrator, status, cost_cap_usd, started_at) VALUES (1,7,'fixed','done',1,'now');
     """)
-    assert migrate(c) == [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
+    assert migrate(c) == [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
     assert c.execute("SELECT title FROM project WHERE id=7").fetchone()[0] == "p"
     assert c.execute("SELECT count(*) FROM pragma_foreign_key_check").fetchone()[0] == 0
     assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -110,7 +110,7 @@ def test_0006_rebuild_keeps_projects_and_accepts_chain(tmp_path):
       INSERT INTO project(id, title, kind, created_at) VALUES (1,'s','scout','now');
       INSERT INTO project(id, title, kind, created_at) VALUES (2,'l','library','now');
     """)
-    assert migrate(c) == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
+    assert migrate(c) == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
     assert [r[0] for r in c.execute("SELECT title FROM project ORDER BY id")] == ["s", "l"]
     assert c.execute("SELECT count(*) FROM pragma_foreign_key_check").fetchone()[0] == 0
     assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -138,5 +138,4 @@ def test_literal_node_flags_seeded(conn):
     for p in Path(wonhee.__file__).parent.rglob("*.py"):
         emitted |= set(re.findall(r'flag\(\s*"([A-Z][A-Z0-9_]+)"', p.read_text()))
     codes = {r[0] for r in conn.execute("SELECT code FROM flag_code")}
-    known_missing = {"UNKNOWN_TRAIT"}  # drift D30: not yet approved for a migration
-    assert emitted - codes == known_missing
+    assert emitted <= codes
