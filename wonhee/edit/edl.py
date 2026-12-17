@@ -10,7 +10,9 @@ Spec (JSON), all times in seconds or event references, resolved against `clock` 
      "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop (the first strong one), drop:K (in time order), gap:N.start/.end
      "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,
                 "fit": "cover", "box": [0, 700, 1080, 962], "crop": [x, y, w, h], "audio": "keep", "gain_db": 0,
-                "loop": false}],
+                "loop": false,
+                "fx": [{"technique": "punch_in", "purpose": "emphasis", "times": [[1.0, 1.6]]}]}],  # wonhee/fx, baked first
+     "effects": [{"technique": "callout", "purpose": "clarity", "at": 1.0, "until": 2.5, "why": "..."}],  # done elsewhere: budget only
      "audio": [{"src": "song.m4a", "at": 0, "slices": [[1, 3], [3, 5], [3, 5]], "gain_db": 0}],
      "images": [{"src": "card.png", "at": 0, "until": "end", "xy": [0, 0]}],
      "text": [{"text": "hello", "style": "classic", "mode": "label_white", "at": 0, "until": "end",
@@ -149,6 +151,18 @@ def _has_audio(path: str) -> bool:
     return bool(out)
 
 
+def _fx_render(src: Path, fx: list[dict], out: Path) -> Path:
+    """A video entry's `fx` techniques (wonhee/fx) baked into a cached copy of its source, so the graph below stays
+    one ffmpeg pass. Each fx item: {"technique": ..., "purpose": ..., params...}; `wonhee assure timeline` checks the
+    purposes (the effect budget)."""
+    from wonhee.config import get_settings
+    from wonhee.fx import run as fxrun
+    from wonhee.service import _gpu_lock, _gpu_release
+    home = get_settings().home
+    dst, _ = fxrun.apply_chain(src, fx, Path(out).parent / "fx-cache", home=home, lock=(_gpu_lock, _gpu_release))
+    return dst
+
+
 def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = False, base: Path | None = None,
            plan: bool = False) -> dict:
     """Render a spec to `out`. Returns the resolved spec (numbers only), also written to <out>.resolved.json.
@@ -181,6 +195,8 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
 
     for k, v in enumerate(spec.get("video", [])):
         src = P(v["src"])
+        if v.get("fx") and not plan:
+            src = str(_fx_render(Path(src), v["fx"], out))
         at = R(v.get("at", 0), dur)
         until = R(v["until"], dur) if v.get("until") is not None else None
         speed = float(v.get("speed", 1))

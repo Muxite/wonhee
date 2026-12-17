@@ -261,7 +261,7 @@ def _label_spot(box, w: int, h: int, width_frac: float) -> tuple[float, float]:
 def freeze_cutout(src: Path, dst: Path, b: Bundle, *, at: float, hold: float = 1.6, label: str = "",
                   subject: str = "person", dim: float = 0.55, desat: float = 0.85, outline_frac: float = 0.006,
                   outline_colour: str = "#ffffff", pop: float = 0.04, label_preset: str = "sticker",
-                  label_size: float = 0.05) -> dict:
+                  label_size: float = 0.036) -> dict:
     """Play to `at`, hold that frame for `hold` s (background dimmed and greyed, subject cut out with an outline,
     popping up by `pop`, `label` beside them), then play on. Audio gets `hold` s of silence at the same point.
     Checks: the outline lies outside the subject, the label stays off the subject, the subject was found."""
@@ -450,7 +450,7 @@ def loupe(src: Path, dst: Path, *, box: tuple[float, float, float, float], start
 
 def callout(src: Path, dst: Path, *, label: str, b: Bundle | None = None, box: tuple[float, float, float, float] | None
             = None, start: float = 0.0, end: float | None = None, colour: str = "#ffd60a",
-            label_preset: str = "sticker", size_frac: float = 0.045) -> dict:
+            label_preset: str = "sticker", size_frac: float = 0.034) -> dict:
     """Dot on a tracked target (the box, tracked; or the bundle's face), a line drawn on to a label placed on the
     emptier side. The label is placed once (it must not chase the target) and checked against the target on every
     frame. Checks: the label never covers the target; the dot stays in frame."""

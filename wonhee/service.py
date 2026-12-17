@@ -3431,3 +3431,48 @@ def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None =
             return False, "give a format name"
         return True, _json.dumps(rank.prior_for(home, fmt, niche), indent=1)
     return False, f"unknown action {action}"
+
+
+# ---------------------------------------------------------------------------------------------- fx: techniques, primitives, methods
+
+def fx_map(purpose: str | None = None, status: str | None = None) -> str:
+    """The technique catalog (wonhee/fx/catalog.toml): techniques by status and story purpose, and for each method
+    upgrade (SAM 3.1, AllTracker, ...) how many techniques it would improve."""
+    from wonhee.fx import catalog as cat
+    return cat.map_text(cat.load(), purpose, status)
+
+
+def fx_why(technique: str) -> str:
+    """One technique's chain of primitives, the method that makes each, and the alternatives (with licences).
+    Accepts what a person would call it ("text behind me", "app demo on phone")."""
+    from wonhee.fx import catalog as cat
+    return cat.why_text(cat.load(), technique)
+
+
+def bundle(settings, src: Path, need: list[str], *, prompts: list[str] | None = None,
+           methods: dict[str, str] | None = None, force: bool = False, progress=None) -> str:
+    """Measure a clip's primitives once (matte per prompt, face, words, beats, depth), cached by content hash and
+    method version under <home>/bundle. GPU methods take the shared GPU lock."""
+    from wonhee.fx import bundle as bd
+    src = Path(src).expanduser()
+    chosen = {**bd.DEFAULT, **(methods or {})}
+    gpu = any(bd.METHODS[n][chosen[n]].gpu for n in need if n in bd.METHODS and chosen.get(n) in bd.METHODS[n])
+    token = _gpu_lock("wonhee: bundle " + ",".join(need)) if gpu else None
+    try:
+        b = bd.build(src, settings.home / "bundle", need, models_dir=settings.home / "models", prompts=prompts,
+                     methods=methods, force=force, progress=progress)
+    finally:
+        _gpu_release(token)
+    return bd.summary(b)
+
+
+def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None = None, *,
+           matte: str | None = None, progress=None) -> str:
+    """Run one hook/clarity technique (text_behind, freeze_cutout, spotlight, loupe, callout, punch_in,
+    screen_insert) on a clip. The primitives it needs are bundled first (cached). Writes <out> and
+    <out>.fx.json (the report with its checks). For text_behind pass text/preset/position/size_frac/at/colours in
+    params; occluders=["hand"] holds a hand above the title."""
+    from wonhee.fx import run as fxrun
+    rep = fxrun.run(technique, Path(src).expanduser(), Path(out).expanduser(), params, home=settings.home,
+                    matte=matte, progress=progress, lock=(_gpu_lock, _gpu_release))
+    return fxrun.summary(technique, Path(out), rep)

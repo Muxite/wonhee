@@ -44,6 +44,9 @@ class TextBehindParams(BaseModel):
     end: float | None = Field(default=None, gt=0, description="seconds: when the text disappears; none = clip end")
     every: int = Field(default=3, ge=1, le=12, description="run the person mask every Nth frame, blend between")
     sharpen: bool = True
+    matte: Literal["keyframes", "u2net", "birefnet", "sam2-track"] = Field(
+        default="keyframes", description="keyframes = the CPU person model every Nth frame (v1 behaviour); else the "
+        "clip bundle's matte by that method (wonhee/fx; sam2-track uses the GPU)")
 
 
 def text_behind_fn(ctx, inputs, p: TextBehindParams) -> dict[str, str]:
@@ -52,11 +55,18 @@ def text_behind_fn(ctx, inputs, p: TextBehindParams) -> dict[str, str]:
     spec = TextSpec(content=p.text.replace("\\n", "\n"), preset=p.preset, position=p.position,
                     size_frac=p.size_frac, width_frac=p.width_frac, colours=colours,
                     at=tuple(p.at) if p.at else None)
+    src = media.path_for(d, inputs["video"])
+    b = None
+    if p.matte != "keyframes":
+        from wonhee.service import bundle as make_bundle
+        from wonhee.fx import bundle as bd
+        make_bundle(ctx.settings, src, ["matte"], methods={"matte": p.matte})
+        b = bd.open_bundle(src, ctx.settings.home / "bundle")
     with tempfile.TemporaryDirectory(prefix="wonhee-textbehind-") as tmp:
         out = Path(tmp) / "text_behind.mp4"
-        rep = textbehind.text_behind(media.path_for(d, inputs["video"]), out, spec, start=p.start,
+        rep = textbehind.text_behind(src, out, spec, start=p.start,
                                      front_until=p.front_until, end=p.end, every=p.every,
-                                     models_dir=ctx.settings.home / "models", sharpen=p.sharpen)
+                                     models_dir=ctx.settings.home / "models", sharpen=p.sharpen, bundle=b)
         for code in rep["flags"]:
             ctx.flag(code, _FLAGS[code])
         sha = repo.save_file(ctx.conn, d, out, "video", "video/mp4")

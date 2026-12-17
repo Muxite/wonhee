@@ -303,6 +303,9 @@ def test_mcp_server_tools_and_call(settings):
                       "params", "out", "name", "voice_pitch", "voice_formant"},
         "stagecraft_show": {"job_id", "project_id"}, "stagecraft_review": {"job_id", "source_file"}, "stagecraft_retry": {"job_id", "project_id"},
         "assure_cut": {"action", "path"},
+        "fx_map": {"purpose", "status"}, "fx_why": {"technique"},
+        "fx_run": {"technique", "clip", "out", "params", "matte"},
+        "bundle": {"clip", "need", "prompts", "methods", "force"},
     })
     assert props == expected
     res = asyncio.run(mcp.call_tool("scout_show_run", {"run_id": 99}))

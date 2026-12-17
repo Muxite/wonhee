@@ -848,6 +848,40 @@ def depth(image: str, blur: float = 0.0, focus: float | None = None, out: str | 
 
 @mcp.tool()
 @_guard
+def fx_map(purpose: str | None = None, status: str | None = None) -> str:
+    """The editing-technique catalog: techniques by status (built/partial/missing) and story purpose (hook, clarity,
+    emphasis, hide-a-cut, polish), and which method upgrade (e.g. SAM 3.1) would improve the most techniques."""
+    return service.fx_map(purpose, status)
+
+
+@mcp.tool()
+@_guard
+def fx_why(technique: str) -> str:
+    """A technique's chain of primitives (matte, track, words...) and the method behind each, with licences. Takes
+    what a person would call it, e.g. "text behind me" or "app demo on phone"."""
+    return service.fx_why(technique)
+
+
+@mcp.tool()
+@_guard
+def fx_run(technique: str, clip: str, out: str, params: dict | None = None, matte: str | None = None) -> str:
+    """Run a hook/clarity technique on a clip: text_behind, freeze_cutout, spotlight, loupe, callout, punch_in,
+    screen_insert. Needed primitives are bundled first (cached). Writes out + <out>.fx.json with pass/fail checks."""
+    return service.fx_run(get_settings(), technique, _in_path(clip), _out_path(out), params, matte=matte)
+
+
+@mcp.tool()
+@_guard
+def bundle(clip: str, need: str = "matte", prompts: list[str] | None = None, methods: dict | None = None,
+           force: bool = False) -> str:
+    """Measure a clip's primitives once: matte (one per prompt), face, words, beats, depth. Cached by content and
+    method version, so a better method re-makes only its own output."""
+    return service.bundle(get_settings(), _in_path(clip), need.split(","), prompts=prompts, methods=methods,
+                          force=force)
+
+
+@mcp.tool()
+@_guard
 def atlas(file: str, out: str | None = None, faces: bool = True, force: bool = False) -> str:
     """Measure what is in a source file once ($0, CPU, cached by content): scene cuts, motion per second, stillest
     and busiest stretches, end-vs-start match, face boxes over time, and with sound the beats, gaps and drop. Read

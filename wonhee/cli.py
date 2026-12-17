@@ -386,6 +386,27 @@ def _cmd_packet(a, settings) -> int:
     return 0
 
 
+def _cmd_fx(a, settings) -> int:
+    import json
+    if a.sub == "map":
+        print(service.fx_map(a.purpose, a.status))
+    elif a.sub == "why":
+        print(service.fx_why(" ".join(a.technique)))
+    else:
+        text = service.fx_run(settings, a.technique, Path(a.clip), Path(a.out),
+                              json.loads(a.params) if a.params else {}, matte=a.matte, progress=print)
+        print(text)
+        return 1 if " FAIL " in f" {text} " else 0
+    return 0
+
+
+def _cmd_bundle(a, settings) -> int:
+    methods = dict(m.split("=", 1) for m in a.method or [])
+    print(service.bundle(settings, Path(a.clip), a.need.split(","), prompts=a.prompt or None, methods=methods,
+                         force=a.force, progress=print))
+    return 0
+
+
 def _cmd_atlas(a, settings) -> int:
     print(service.atlas(Path(a.file), cache_dir=settings.home / "atlas",
                         models_dir=None if a.no_faces else settings.home / "models",
@@ -1118,6 +1139,22 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--watch", action="store_true", help="also run the viewer (about $0.001)")
     s.add_argument("--intended", help="the intended joke, told to the viewer after it answers (runs it if needed)")
     s.set_defaults(fn=_cmd_packet)
+    s = sub.add_parser("fx", help="editing techniques: map (catalog by status/purpose + method upgrades), why "
+                                  "<technique> (its primitive chain), run <technique> <clip> --out (docs/production/"
+                                  "techniques.md)").add_subparsers(dest="sub", required=True)
+    n = s.add_parser("map"); n.add_argument("--purpose"); n.add_argument("--status"); n.set_defaults(fn=_cmd_fx)
+    n = s.add_parser("why"); n.add_argument("technique", nargs="+"); n.set_defaults(fn=_cmd_fx)
+    n = s.add_parser("run"); n.add_argument("technique"); n.add_argument("clip"); n.add_argument("--out", required=True)
+    n.add_argument("--params", help="JSON, e.g. '{\"text\": \"MAX\", \"occluders\": [\"hand\"]}'")
+    n.add_argument("--matte", help="matte method: sam2-track (default, GPU), birefnet, u2net")
+    n.set_defaults(fn=_cmd_fx)
+    s = sub.add_parser("bundle", help="measure a clip's primitives once (matte per prompt, face, words, beats, "
+                                      "depth), cached by content and method version")
+    s.add_argument("clip"); s.add_argument("--need", default="matte", help="comma list: matte,face,words,beats,depth")
+    s.add_argument("--prompt", action="append", help="what the matte follows (repeat: person, then hand)")
+    s.add_argument("--method", action="append", help="primitive=method, e.g. matte=birefnet")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=_cmd_bundle)
     s = sub.add_parser("atlas", help="measure what is in a source: cuts, motion, still/busy stretches, faces, loop "
                                      "match, beats and drop ($0, cached by content)")
     s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.atlas.json")
