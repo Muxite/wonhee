@@ -569,6 +569,16 @@ def card_check(paths: list[str]) -> str:
 
 @mcp.tool()
 @_guard
+def card_morning(day: str | None = None, push: bool = True, engine: str = "intern") -> str:
+    """Draft the day's 3 reel cards from the hot list (X velocity, scout picks) and the corpus top decile, remonbiz
+    template with 3 hook variants each; receipts point only at real sources or say "receipt needed". Writes
+    data/reel-cards/<day>/ and pushes to Drive reel-cards/<day>. Never posts."""
+    ok, text = service.cards_morning(get_settings(), day=day, push=push, engine=engine)
+    return text
+
+
+@mcp.tool()
+@_guard
 def card_schema() -> str:
     """The content card's JSON Schema 2020-12 (audience block, serial, credibility, originality, fresh evidence)."""
     return service.card_schema()

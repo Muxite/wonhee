@@ -1,0 +1,9 @@
+[Unit]
+Description=Wonhee morning reel cards, 07:30 Muk's time
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 America/Vancouver
+Persistent=true
+
+[Install]
+WantedBy=timers.target
