@@ -43,12 +43,13 @@ BASIS: dict[str, dict] = {
                 "recorded) and the plane skit (1.64M) are tails this range does not cover",
     },
     "carousel": {
-        "rows": [("2026-12-03 docker wrapped carousel (day 3)", 1206, 0)],
+        "rows": [("2026-12-03 docker wrapped carousel (day 3)", 1206, None)],
         "note": "one carousel with recorded views; 'what i eat' and 'monday to sunday' have likes only",
     },
     "photo": {
         "rows": [("2025-2026 photo posts 5, 7, 9, 10 (low)", 60, None), ("2025-2026 photo posts 5, 7, 9, 10 (high)", 122, None)],
-        "note": "registry gives only the 60-122 plays range of the four old photo posts",
+        "n": 4,
+        "note": "registry gives only the 60-122 plays range of the four old photo posts (rows = its two ends)",
     },
 }
 # Follows per 1K views when a bucket has fewer than 2 rows with follows: the relief/meme baseline
@@ -200,23 +201,28 @@ def why_slot(item: Item, n: int, day: date) -> str:
 # ---- predictions --------------------------------------------------------------------------------------------------
 
 def predict(bucket: str) -> dict:
-    """Views point = median of the bucket's rows, range = their min..max. Follows per 1K from the rows that recorded
-    follows when there are 2 or more, else the meme baseline (0.14), named as borrowed."""
+    """Views point = median of the bucket's rows, range = their min..max (a single row gets x0.5..x2, said so).
+    Follows per 1K = pooled follows / pooled views over the rows that recorded follows when there are 2 or more (a
+    median of mostly-zero rows would claim 0), else the meme baseline 0.14, named as borrowed."""
     b = BASIS[bucket]
     views = [v for _, v, _ in b["rows"] if v is not None]
-    fr = [f / v * 1000 for _, v, f in b["rows"] if f is not None and v]
-    n = len(b["rows"])
-    if len(fr) >= 2:
-        f_pt, f_lo, f_hi, f_note = round(statistics.median(fr), 2), round(min(fr), 2), round(max(fr), 2), \
-            f"follows/1K from {len(fr)} rows"
+    withf = [(v, f) for _, v, f in b["rows"] if f is not None and v]
+    n = b.get("n", len(b["rows"]))
+    lo, hi, pt = min(views), max(views), int(statistics.median(views))
+    spread = ""
+    if lo == hi:
+        lo, hi, spread = pt // 2, pt * 2, "; range is x0.5-x2 around one number (guess)"
+    if len(withf) >= 2:
+        fr = [f / v * 1000 for v, f in withf]
+        f_pt = round(sum(f for _, f in withf) / sum(v for v, _ in withf) * 1000, 2)
+        f_lo, f_hi, f_note = round(min(fr), 2), round(max(fr), 2), f"follows/1K pooled over {len(withf)} rows"
     else:
-        f_pt, f_lo, f_hi, f_note = MEME_FOLLOWS_PER_1K, 0.0, round(max(fr + [MEME_FOLLOWS_PER_1K * 3]), 2), \
-            f"follows/1K borrowed from the meme baseline 0.14 ({len(fr)} row(s) of this bucket recorded follows)"
+        f_pt, f_lo, f_hi = MEME_FOLLOWS_PER_1K, 0.0, round(MEME_FOLLOWS_PER_1K * 3, 2)
+        f_note = f"follows/1K borrowed from the meme baseline 0.14 ({len(withf)} rows of this bucket recorded follows)"
     thin = f"n={n}, under 5: a written guess to score, not a forecast" if n < 5 else f"n={n}"
-    return {"bucket": bucket, "views_point": int(statistics.median(views)), "views_low": min(views),
-            "views_high": max(views), "follows_per_1k_point": f_pt, "follows_per_1k_low": f_lo,
-            "follows_per_1k_high": f_hi, "basis": "; ".join(lbl for lbl, _, _ in b["rows"]), "basis_n": n,
-            "note": f"{thin}; {f_note}; {b['note']}"}
+    return {"bucket": bucket, "views_point": pt, "views_low": lo, "views_high": hi, "follows_per_1k_point": f_pt,
+            "follows_per_1k_low": f_lo, "follows_per_1k_high": f_hi,
+            "basis": "; ".join(lbl for lbl, _, _ in b["rows"]), "basis_n": n, "note": f"{thin}{spread}; {f_note}; {b['note']}"}
 
 
 def read_predictions(path: Path) -> list[dict]:

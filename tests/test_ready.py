@@ -137,3 +137,12 @@ def test_service_writes_pack_and_pushes_only_through_the_pusher(world, settings,
     assert (aud / "ready" / "2026-12-18" / "README.md").is_file()
     out = service.ready_posted(settings, "chaos", "2026-12-18")
     assert "posted" in out and rd.load_catalog(aud / "ready-catalog.json").items[1].status == "posted"
+
+
+def test_predict_buckets():
+    m = rd.predict("meme_reel")
+    assert m["basis_n"] == 5 and m["follows_per_1k_point"] > 0       # pooled, not a median of zeros
+    c = rd.predict("carousel")
+    assert c["basis_n"] == 1 and c["views_low"] < c["views_point"] < c["views_high"] and "x0.5-x2" in c["note"]
+    assert c["follows_per_1k_point"] == rd.MEME_FOLLOWS_PER_1K and "borrowed" in c["note"]
+    assert rd.predict("photo")["basis_n"] == 4
