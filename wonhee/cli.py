@@ -228,7 +228,14 @@ def _cmd_cut(a, settings) -> int:
     ok, text = service.cut(a.action, a.target, footage=a.footage, work=a.work, out=a.out, only=a.only, fit=a.fit,
                            slack=a.slack, keep=a.keep, target_luma=a.target_luma, src=a.src, dst=a.dst,
                            clicks_db=a.clicks, tz=a.tz, search=a.search, strength=a.strength, stack=a.stack,
-                           at=a.at, dur=a.dur, ref=a.ref, ref_in=a.ref_in)
+                           at=a.at, dur=a.dur, ref=a.ref, ref_in=a.ref_in, no_pin=a.no_pin, over_cap=a.over_cap)
+    print(text)
+    return 0 if ok else 1
+
+
+def _cmd_trend(a, settings) -> int:
+    ok, text = service.trend(a.action, a.project, refs=a.ref, clips=a.clip, bed=a.bed, over_cap=a.over_cap,
+                             progress=lambda m: print(f"  .. {m}", flush=True))
     print(text)
     return 0 if ok else 1
 
@@ -947,7 +954,20 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--dur", type=float, help="looks / fx / grid: seconds to process (looks default 3, fx and grid the rest)")
     s.add_argument("--ref", help="listen: the source the music bed was cut from; legible: the render without captions")
     s.add_argument("--ref-in", type=float, default=0.0, help="listen: where in --ref the bed starts (s)")
+    s.add_argument("--no-pin", metavar="WHY", help="beats: render a kind=trend project that has no pin/pin.json "
+                   "(the reason is logged in reel.json)")
+    s.add_argument("--over-cap", metavar="REASON", help="beats: render past the project's 3-version cap (reel.json); "
+                   "give Muk's reason, it is recorded")
     s.set_defaults(fn=_cmd_cut)
+    s = sub.add_parser("trend", help="trend reels: pin the refs' timing, drop, clips and taste questions before "
+                       "cutting, then build v1 on the refs' timeline (3-version cap; docs/playbooks/trend.md)")
+    s.add_argument("action", choices=["pin", "build", "v1"])
+    s.add_argument("project", help="the reel's project folder (pin/, reel.json, work/, outputs/ go in it)")
+    s.add_argument("--ref", action="append", default=[], help="pin: a trend example, URL or file (repeat)")
+    s.add_argument("--clip", action="append", default=[], help="pin: an input clip, in timeline order (repeat)")
+    s.add_argument("--bed", help="pin: the audio bed (default the first ref's audio)")
+    s.add_argument("--over-cap", metavar="REASON", help="build: render past the 3-version cap with Muk's reason")
+    s.set_defaults(fn=_cmd_trend)
     s = sub.add_parser("dayx", help="'day X of making Y': multi-device recordings (voice, iPad, face cam, laptop) in "
                        "one day folder -> synced, editorially cut 9:16 reel with re-take requests "
                        "(docs/production/dayx.md)")
