@@ -178,7 +178,7 @@ def call_flash(system: str, user: str, *, client=None) -> tuple[dict, dict]:
     model = FLASH_MODEL.removeprefix("openrouter/") if "openrouter.ai" in base else FLASH_MODEL
     c = client or httpx.Client(timeout=300)
     r = c.post(url, headers={"Authorization": f"Bearer {key}"},
-               json={"model": model, "max_tokens": 6000, "temperature": 0.7,
+               json={"model": model, "max_tokens": 16000, "temperature": 0.7, "reasoning": {"effort": "low"},
                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                      "response_format": {"type": "json_object"}, "usage": {"include": True}})
     if r.status_code != 200:
@@ -188,6 +188,10 @@ def call_flash(system: str, user: str, *, client=None) -> tuple[dict, dict]:
     cost = r.headers.get("x-litellm-response-cost") or u.get("cost")
     text = (j["choices"][0]["message"].get("content") or "").strip()
     text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    if not text.startswith("{") and "{" in text:  # stray prose around the object
+        text = text[text.index("{"):text.rindex("}") + 1]
+    if not text:
+        raise RuntimeError(f"flash empty reply (finish_reason={j['choices'][0].get('finish_reason')})")
     return json.loads(text), {"tokens_in": int(u.get("prompt_tokens") or 0),
                               "tokens_out": int(u.get("completion_tokens") or 0),
                               "usd": float(cost) if cost not in (None, "") else 0.0}
