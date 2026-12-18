@@ -272,6 +272,26 @@ def _cmd_postgame(a, settings) -> int:
     return 0
 
 
+def _cmd_ready(a, settings) -> int:
+    try:
+        if a.action == "score":
+            if not (a.item and a.snapshot):
+                print("ready score ITEM SNAPSHOT (a JSON file or a postgame slug)", file=sys.stderr)
+                return 2
+            print(service.ready_score(settings, a.item, a.snapshot))
+        elif a.action == "posted":
+            if not (a.item and a.date):
+                print("ready posted ITEM --date YYYY-MM-DD [--unconfirmed]", file=sys.stderr)
+                return 2
+            print(service.ready_posted(settings, a.item, a.date, confirmed=not a.unconfirmed))
+        else:
+            print(service.ready(settings, push=not a.no_push, repredict=a.repredict))
+    except (ValueError, FileNotFoundError) as e:
+        print(f"ready: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _cmd_card(a, settings) -> int:
     try:
         if a.cc == "schema":
@@ -1004,6 +1024,14 @@ def _parser() -> argparse.ArgumentParser:
     pi.add_argument("--clip-seconds", type=float, help="override the clip length read off the retention graph")
     pi.add_argument("--dry-run", action="store_true"); pi.add_argument("--force", action="store_true")
     pg.add_parser("schema"); s.set_defaults(fn=_cmd_postgame)
+    s = sub.add_parser("ready", help="the daily ready-to-post pack on Drive (files, caption, hashtags, slot, prediction); "
+                                     "never posts. `ready score ITEM SNAPSHOT` scores a prediction, `ready posted ITEM`")
+    s.add_argument("action", nargs="?", default="make", choices=["make", "score", "posted"])
+    s.add_argument("item", nargs="?"); s.add_argument("snapshot", nargs="?", help="score: JSON file or postgame slug")
+    s.add_argument("--no-push", action="store_true", help="write the local copy only")
+    s.add_argument("--repredict", action="store_true", help="append a fresh prediction row for every item")
+    s.add_argument("--date", help="posted: the day it went up"); s.add_argument("--unconfirmed", action="store_true")
+    s.set_defaults(fn=_cmd_ready)
     s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "
                                     "`score` writes the prediction-ledger row, `schema` prints the JSON Schema")
     cc = s.add_subparsers(dest="cc", required=True)

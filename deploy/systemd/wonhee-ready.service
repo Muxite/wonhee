@@ -1,0 +1,11 @@
+[Unit]
+Description=Wonhee ready pack: today's ready-to-post files, captions, hashtags, slots and predictions to Drive (never posts)
+After=network-online.target automax-drive-content.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/wonhee
+ExecStart=%h/.local/bin/uv run --no-sync wonhee ready
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=WONHEE_HOME=%h/projects/wonhee/data
+TimeoutStartSec=600

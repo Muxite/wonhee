@@ -576,6 +576,21 @@ def card_schema() -> str:
 
 @mcp.tool()
 @_guard
+def ready(push: bool = True, repredict: bool = False) -> str:
+    """Build today's ready-to-post pack (Drive content/ready-to-post/<date>/: files, caption, hashtags, slot, prediction
+    per finished unposted item). Never posts anything; Muk posts by hand."""
+    return service.ready(get_settings(), push=push, repredict=repredict)
+
+
+@mcp.tool()
+@_guard
+def ready_score(item: str, snapshot: str) -> str:
+    """Score a ready-pack prediction from a postgame snapshot (JSON text or a postgame slug with stored snapshots)."""
+    return service.ready_score(get_settings(), item, snapshot)
+
+
+@mcp.tool()
+@_guard
 def card_score(path: str, card_id: str | None = None, posted_at: str = "", reach: int | None = None,
                sends: int | None = None, saves: int | None = None, follows: int | None = None,
                keyword_comments: int | None = None, profile_visits: int | None = None, notes: str = "",

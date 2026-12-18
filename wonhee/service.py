@@ -2151,6 +2151,77 @@ def card_score(settings, path: str, card_id: str | None = None, posted_at: str =
     return f"{head}\n{json.dumps(row)}\ntarget unit: {unit}"
 
 
+def ready(settings, *, push: bool = True, repredict: bool = False, now=None, pusher=None) -> str:
+    """The daily ready-to-post pack (DESIGN Stage 6 "Ready pack"). Never posts: writes README.md + index.json locally
+    and pushes them to Drive content/ready-to-post/<date>/ through scripts/drive_safe.py."""
+    from datetime import datetime, timezone
+    from wonhee import ready as rd
+    now = now or datetime.now(timezone.utc)
+    aud = settings.home / "audience"
+    cat_path = aud / "ready-catalog.json"
+    if not cat_path.is_file():
+        raise FileNotFoundError(f"no catalog at {cat_path} (see docs/production/ready.md)")
+    pack = rd.build(rd.load_catalog(cat_path), content=settings.drive_content, projects=settings.home / "projects",
+                    predictions=aud / "predictions.csv", now=now, repredict=repredict, unlisted_since="2026-12-")
+    local = rd.write_pack(pack, aud / "ready" / pack["date"])
+    lines = [f"pack {pack['date']}: {sum('slot' in i for i in pack['items'])} slotted, "
+             f"{len(pack['not_slotted'])} not slotted, {len(pack['unlisted'])} unlisted; local {local}"]
+    for i in pack["items"]:
+        if "slot" in i:
+            p = i["prediction"]
+            lines.append(f"  {i['slot']['local']}  {i['id']}: {p['views_point']} views ({p['views_low']}-"
+                         f"{p['views_high']}), {p['follows_per_1k_point']} follows/1K, n={p['basis_n']}")
+        else:
+            lines.append(f"  skipped {i['id']}: {i['skipped']}")
+    if push:
+        lines.append((pusher or _drive_push_pack)(settings, local, f"{rd.DRIVE_DIR}/{pack['date']}", now))
+    return "\n".join(lines)
+
+
+def _drive_push_pack(settings, local, dest: str, now) -> str:
+    """drive_safe push --new-project; the same day again goes under <date>/outputs/r-<HHMM> (never overwrites)."""
+    import os
+    import subprocess
+    import sys
+    script = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
+    env = {**os.environ, "WONHEE_HOME": str(settings.home)}
+    run = lambda *a: subprocess.run([sys.executable, str(script), "push", *a], capture_output=True, text=True,  # noqa: E731
+                                    env=env)
+    r = run("--new-project", str(local), dest)
+    if r.returncode and "already exists" in r.stderr:
+        dest = f"{dest}/outputs/r-{now.strftime('%H%M')}"
+        r = run(str(local), dest)
+    return (f"drive: content/{dest}" if r.returncode == 0 else f"drive push failed: {r.stderr.strip()[-300:]}")
+
+
+def ready_score(settings, item: str, snapshot: str) -> str:
+    """Score an item's prediction from a postgame snapshot: a JSON path or text, or a postgame slug (newest snapshot)."""
+    import json
+    from wonhee import postgame, ready as rd
+    if not snapshot.lstrip().startswith("{") and not Path(snapshot).is_file():
+        snaps = postgame.history(snapshot, settings.home / "postgame")
+        if not snaps:
+            raise FileNotFoundError(f"no snapshot file or postgame slug {snapshot!r}")
+        snap = snaps[-1]
+    else:
+        snap = postgame.load(snapshot)
+    row = rd.score(settings.home / "audience" / "predictions.csv", item, snap)
+    return json.dumps(row)
+
+
+def ready_posted(settings, item: str, posted: str, confirmed: bool = True) -> str:
+    """Mark a catalog item posted (or reported posted, unconfirmed) so the next pack drops it."""
+    from wonhee import ready as rd
+    path = settings.home / "audience" / "ready-catalog.json"
+    cat = rd.load_catalog(path)
+    hit = [i for i in cat.items if i.id == item]
+    if not hit:
+        raise ValueError(f"{item!r} not in {path}")
+    hit[0].status, hit[0].posted = ("posted" if confirmed else "reported_posted"), posted
+    rd.save_catalog(cat, path)
+    return f"{item}: {hit[0].status} {posted}"
+
+
 def postgame_schema() -> str:
     import json
     from wonhee import postgame
