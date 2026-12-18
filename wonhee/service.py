@@ -3587,7 +3587,7 @@ def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None =
 
 # ---------------------------------------------------------------------------------------------- morning reel cards
 
-def cards_morning(settings, *, day: str | None = None, push: bool = True, engine: str = "intern",
+def cards_morning(settings, *, day: str | None = None, push: bool = True, engine: str = "flash",
                   scout_db: str | None = None, progress=None) -> tuple[bool, str]:
     """3 reel cards from the hot list (X velocity + scout) and the corpus top decile, written to
     data/reel-cards/<day>/ and pushed to Drive reel-cards/<day> (drive_safe --new-project). Nothing is posted.
@@ -3612,20 +3612,34 @@ def cards_morning(settings, *, day: str | None = None, push: bool = True, engine
     c = store.connect(home)
     used, usage, err = "template", {"tokens_in": 0, "tokens_out": 0}, ""
     cards: list[dict] = []
-    if engine == "intern" and srcs:
-        if not pull.cap_allows(c, 0.0):
-            err = f"monthly cap US${pull.MONTHLY_CAP_USD:g} reached"
-        else:
-            t0 = time.time()
-            try:
-                out, usage = rc.call_intern(rc.SYSTEM, rc.prompt(srcs, rc.format_priors(home)))
-                cards = [x for x in out.get("cards", []) if isinstance(x, dict)][:rc.N_CARDS]
-                used = "intern"
-            except Exception as e:  # noqa: BLE001 - the template still gives Muk something real
-                err = str(e)[:200]
-            store.add_spend(c, "llm:cards:intern", 0.0, usage["tokens_in"] + usage["tokens_out"],
-                            f"{day} {usage['tokens_in']} in / {usage['tokens_out']} out, {time.time() - t0:.0f} s"
-                            + (f", failed: {err}" if err else ""))
+    # flash first (gateway Flash tier, a cent or so), then the free intern, then the plain template
+    order = {"flash": ["flash", "intern"], "intern": ["intern"]}.get(engine, [])
+    errs: list[str] = []
+    for eng in (order if srcs else []):
+        est = rc.FLASH_MAX_USD if eng == "flash" else 0.0
+        if not pull.cap_allows(c, est):
+            errs.append(f"{eng}: monthly cap US${pull.MONTHLY_CAP_USD:g} reached")
+            continue
+        t0 = time.time()
+        usage = {"tokens_in": 0, "tokens_out": 0, "usd": 0.0}
+        fail = ""
+        try:
+            call = rc.call_flash if eng == "flash" else rc.call_intern
+            out, usage = call(rc.SYSTEM, rc.prompt(srcs, rc.format_priors(home)))
+            cards = [x for x in out.get("cards", []) if isinstance(x, dict)][:rc.N_CARDS]
+            if not cards:
+                fail = "no cards in reply"
+        except Exception as e:  # noqa: BLE001 - fall through to the next engine
+            fail = str(e)[:200]
+        store.add_spend(c, f"llm:cards:{eng}", float(usage.get("usd") or 0.0),
+                        usage["tokens_in"] + usage["tokens_out"],
+                        f"{day} {usage['tokens_in']} in / {usage['tokens_out']} out, {time.time() - t0:.0f} s"
+                        + (f", failed: {fail}" if fail else ""))
+        if cards:
+            used = eng
+            break
+        errs.append(f"{eng}: {fail}")
+    err = "; ".join(errs)
     if not cards:
         cards = rc.template_cards(srcs)
         used = "template"

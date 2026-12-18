@@ -164,6 +164,35 @@ def call_intern(system: str, user: str, *, client=None) -> tuple[dict, dict]:
                               "tokens_out": int(u.get("completion_tokens") or 0)}
 
 
+FLASH_MODEL = os.environ.get("WONHEE_CARDS_FLASH_MODEL", "study")  # gateway Flash tier (automax litellm.yaml)
+FLASH_MAX_USD = 0.05                                                # per morning run; Flash text is ~US$0.01
+
+
+def call_flash(system: str, user: str, *, client=None) -> tuple[dict, dict]:
+    """Flash through the LiteLLM gateway (Muk OK'd Flash for first passes, 12-14). Text only, JSON out.
+    Returns (json, usage) with usage["usd"] from the gateway's cost header when present."""
+    import httpx
+    from wonhee.sponge import _gateway
+    base, key = _gateway()
+    url = f"{base}/chat/completions" if base.endswith("/v1") else f"{base}/v1/chat/completions"
+    model = FLASH_MODEL.removeprefix("openrouter/") if "openrouter.ai" in base else FLASH_MODEL
+    c = client or httpx.Client(timeout=300)
+    r = c.post(url, headers={"Authorization": f"Bearer {key}"},
+               json={"model": model, "max_tokens": 6000, "temperature": 0.7,
+                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                     "response_format": {"type": "json_object"}, "usage": {"include": True}})
+    if r.status_code != 200:
+        raise RuntimeError(f"flash {r.status_code}: {r.text[:300]}")
+    j = r.json()
+    u = j.get("usage") or {}
+    cost = r.headers.get("x-litellm-response-cost") or u.get("cost")
+    text = (j["choices"][0]["message"].get("content") or "").strip()
+    text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return json.loads(text), {"tokens_in": int(u.get("prompt_tokens") or 0),
+                              "tokens_out": int(u.get("completion_tokens") or 0),
+                              "usd": float(cost) if cost not in (None, "") else 0.0}
+
+
 def template_cards(srcs: list[dict]) -> list[dict]:
     """No intern: one plain card per top source, so the morning still has something real to react to."""
     out = []

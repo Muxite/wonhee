@@ -586,7 +586,7 @@ def card_check(paths: list[str]) -> str:
 
 @mcp.tool()
 @_guard
-def card_morning(day: str | None = None, push: bool = True, engine: str = "intern") -> str:
+def card_morning(day: str | None = None, push: bool = True, engine: str = "flash") -> str:
     """Draft the day's 3 reel cards from the hot list (X velocity, scout picks) and the corpus top decile, remonbiz
     template with 3 hook variants each; receipts point only at real sources or say "receipt needed". Writes
     data/reel-cards/<day>/ and pushes to Drive reel-cards/<day>. Never posts."""

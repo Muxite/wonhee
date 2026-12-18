@@ -93,3 +93,35 @@ def test_template_cards_pass_the_receipt_rule():
     cards = [rc.enforce(c, SRCS) for c in rc.template_cards(SRCS)]
     assert len(cards) == 2
     assert all(i["receipt"].startswith("https://") for c in cards for i in c["inserts"])
+
+
+def test_call_flash_parses_json_and_cost(monkeypatch):
+    import httpx
+    import wonhee.sponge as sp
+    monkeypatch.setattr(sp, "_gateway", lambda: ("http://gw/v1", "k"))
+    seen = {}
+
+    def handler(req):
+        seen["body"] = req.content
+        return httpx.Response(200, headers={"x-litellm-response-cost": "0.0123"},
+                              json={"choices": [{"message": {"content": '```json\n{"cards": [{"line1": "x"}]}\n```'}}],
+                                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+    out, u = rc.call_flash("sys", "user", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert out == {"cards": [{"line1": "x"}]}
+    assert u == {"tokens_in": 10, "tokens_out": 5, "usd": 0.0123}
+    assert b'"model": "study"' in seen["body"] or b'"model":"study"' in seen["body"]
+
+
+def test_morning_falls_back_flash_to_intern(settings, monkeypatch, tmp_path):
+    from wonhee import hotlist, service
+    srcs_hot = {"x_hot": [], "x_all": 0, "scout": [{"url": "https://a", "title": "A", "source": "HN",
+                                                     "action": "try", "score": 3.5, "one_line": "x"}]}
+    monkeypatch.setattr(hotlist, "hot_list", lambda *a, **k: srcs_hot)
+
+    def boom(*a, **k):
+        raise RuntimeError("gateway down")
+    monkeypatch.setattr(rc, "call_flash", boom)
+    monkeypatch.setattr(rc, "call_intern", lambda *a, **k: (
+        {"cards": [{"line1": "you are paying for a grep", "receipts": ["S1"]}]}, {"tokens_in": 1, "tokens_out": 1}))
+    ok, text = service.cards_morning(settings, day="2026-12-18", push=False)
+    assert "Engine: intern" in text and "flash: gateway down" in text

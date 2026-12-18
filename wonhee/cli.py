@@ -1072,7 +1072,8 @@ def _parser() -> argparse.ArgumentParser:
     cm = cc.add_parser("morning", help="3 reel cards from the hot list (X velocity, scout) and the corpus top "
                                        "decile -> data/reel-cards/<day>/ and Drive reel-cards/<day>; never posts")
     cm.add_argument("--day", metavar="YYYY-MM-DD"); cm.add_argument("--no-push", action="store_true")
-    cm.add_argument("--engine", choices=["intern", "template"], default="intern")
+    cm.add_argument("--engine", choices=["flash", "intern", "template"], default="flash",
+                    help="flash (gateway Flash tier, falls back to intern, then template) | intern | template")
     cm.add_argument("--scout-db", help="default ~/.local/share/automax/scout/scout.db (read-only)")
     cc.add_parser("schema"); s.set_defaults(fn=_cmd_card)
     s = sub.add_parser("ideate", help="ideas for posts and the b-roll to film, from saved posts + your brief "
