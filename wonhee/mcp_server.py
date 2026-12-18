@@ -882,43 +882,6 @@ def bundle(clip: str, need: str = "matte", prompts: list[str] | None = None, met
 
 @mcp.tool()
 @_guard
-def atlas(file: str, out: str | None = None, faces: bool = True, force: bool = False) -> str:
-    """Measure what is in a source file once ($0, CPU, cached by content): scene cuts, motion per second, stillest
-    and busiest stretches, end-vs-start match, face boxes over time, and with sound the beats, gaps and drop. Read
-    in/out points and caption-safe areas from it instead of guessing from frames."""
-    s = get_settings()
-    return service.atlas(_in_path(file), cache_dir=s.home / "atlas", models_dir=s.home / "models" if faces else None,
-                         out_dir=_out_path(out) if out else None, force=force)
-
-
-@mcp.tool()
-@_guard
-def clip_add(file: str, name: str, kind: str, anchor: str | None = None, audio: str = "keep", tags: str = "",
-             credit: str | None = None, source_url: str | None = None, notes: str = "") -> str:
-    """Put a reel part in the library (kind: meme, sound, reaction, broll, own) with the moment that matters. anchor:
-    "drop" or "cut" (measured), seconds, or "name=seconds". Timelines then use "lib:<name>" as a src and
-    "lib:<name>@anchor-0.5" as a time. Third-party media stays in data/, never in git."""
-    conn, s = _open()
-    try:
-        return service.clip_add(conn, s.home, _in_path(file), name=name, kind=kind, anchor=anchor, audio=audio,
-                                tags=tags, credit=credit, source_url=source_url, notes=notes)
-    finally:
-        conn.close()
-
-
-@mcp.tool()
-@_guard
-def clip_search(query: str | None = None, kind: str | None = None) -> str:
-    """List the reel library, or search it by words (name, tags, notes, anchor). Each part shows its anchor."""
-    conn, _s = _open()
-    try:
-        return service.clip_find(conn, query, kind=kind)
-    finally:
-        conn.close()
-
-
-@mcp.tool()
-@_guard
 def voice_check(text: str, kind: str = "") -> str:
     """Check a caption against the owner's voice rules before showing it (docs/production/voice.md; checkable lines
     by program). Read the whole page with voice_rules before writing captions."""
@@ -963,14 +926,6 @@ def review_packet(file: str, out: str | None = None, watch: bool = False, intend
     caption on/off, the loop seam as a last/first pair), the checks, the viewer's read (watch=true runs it, about
     $0.001), what nobody checked, and a reply template. Writes <stem>.packet.png and .md; send both with the draft."""
     return service.packet(_in_path(file), out_dir=_out_path(out) if out else None, watch_too=watch, intended=intended)
-
-
-@mcp.tool()
-@_guard
-def loop(file: str, length: float, earliest: float = 0.0, latest: float | None = None) -> str:
-    """Find the in-point of a `length` s window of a take whose last frame matches its first and is still around both
-    ends, so the Reels restart is invisible (pixels only, $0). Use it for POV-over-one-take reels and looping faces."""
-    return service.loop(_in_path(file), length, earliest=earliest, latest=latest)
 
 
 @mcp.tool()

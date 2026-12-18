@@ -49,11 +49,6 @@ def test_show_unknown_run(settings, capsys):
     assert "no run 99" in err and "Traceback" not in err
 
 
-def test_account_mark_unknown(settings, capsys):
-    assert main(["account", "mark", "@nobody", "ours"]) == 1
-    assert "nobody" in capsys.readouterr().err
-
-
 def test_unexpected_error_logged_not_printed(settings, capsys, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("kaboom")
@@ -235,12 +230,8 @@ def test_mcp_server_tools_and_call(settings):
                      "caption": {"file", "text", "style", "mode", "at", "start", "end", "out", "preview"},
                      "make_reel": {"format", "spec", "out", "final", "plan"},
                      "watch": {"file", "intended", "context", "out", "model"},
-                     "loop": {"file", "length", "earliest", "latest"},
                      "check_reel": {"file", "out"},
                      "review_packet": {"file", "out", "watch", "intended"},
-                     "atlas": {"file", "out", "faces", "force"},
-                     "clip_add": {"file", "name", "kind", "anchor", "audio", "tags", "credit", "source_url", "notes"},
-                     "clip_search": {"query", "kind"},
                      "voice_check": {"text", "kind"}, "voice_rules": set(),
                      "joke_card": {"action", "folder", "fields"},
                      "ideas": {"topic", "n", "top", "out", "model"},

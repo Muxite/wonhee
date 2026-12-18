@@ -40,7 +40,6 @@ subprocesses (ffmpeg, yt-dlp) get a minimal environment with no keys.
     uv run wonhee show project 2                     # the shot list
     uv run wonhee resume 3 --from fetch --set cost_cap_usd=3
     uv run wonhee db sql "SELECT * FROM v_trend_popularity"
-    uv run wonhee account mark some_friend friend
 
 Live smoke test (spends real money, cap $0.75): `uv run pytest -m live -s`.
 
@@ -230,13 +229,10 @@ renders, a few kinds of reel sit on top as small packages, and every draft is me
 uv run wonhee ideas "<topic>" --n 24              # ranked joke cards for a topic (paid, about $0.01)
 uv run wonhee joke new post/ --fields '{...}'     # the joke card first; build after the owner's OK
 uv run wonhee voice check "caption"               # the owner's voice rules (docs/production/voice.md)
-uv run wonhee atlas take.mp4                      # cuts, still/busy stretches, face boxes, beats: measured, cached
-uv run wonhee clip search "arms up drop"          # the library; in a spec: "src": "lib:bw_arms_up", "in": "lib:bw_arms_up@anchor-0.12"
 uv run wonhee beats sound.mp3                     # tempo, beats, pre-drop gap, drop (+ a strip picture)
 uv run wonhee make list                           # kinds of reel: switch_cut, list_loop
 uv run wonhee make list_loop spec.json            # 540 px draft; --final for 1080; missing footage = placeholder cards
 uv run wonhee make timeline spec.json --plan      # resolved times + the ffmpeg command, nothing rendered
-uv run wonhee loop take.mp4 --length 12           # in-point where the end frame matches the start
 uv run wonhee caption draft.mp4 --text "..." --preview   # where the native IG caption goes, Classic or Modern
 uv run wonhee check draft.mp4                     # format, black, frozen, silence, loudness, loop seam, safe zones
 uv run wonhee watch draft.mp4 --intended "..."    # a stranger's read from a cheap vision model (~$0.001)

@@ -192,11 +192,6 @@ def _cmd_chain(a, settings) -> int:
     return 0
 
 
-def _cmd_account(a, settings) -> int:
-    print(service.mark_account(_open(settings), a.handle, a.relation))
-    return 0
-
-
 def _cmd_larp(a, settings) -> int:
     print(service.larp(_open(settings), settings, build_deps(settings), a.task, image=a.image, video=a.video,
                        pick=a.pick, engine=a.engine, registers=a.register or None))
@@ -407,25 +402,6 @@ def _cmd_bundle(a, settings) -> int:
     return 0
 
 
-def _cmd_atlas(a, settings) -> int:
-    print(service.atlas(Path(a.file), cache_dir=settings.home / "atlas",
-                        models_dir=None if a.no_faces else settings.home / "models",
-                        out_dir=Path(a.out) if a.out else None, force=a.force))
-    return 0
-
-
-def _cmd_clip(a, settings) -> int:
-    conn = _open(settings)
-    if a.action == "add":
-        if not (a.file and a.name and a.kind):
-            raise SystemExit("clip add needs FILE --name NAME --kind KIND")
-        print(service.clip_add(conn, settings.home, Path(a.file), name=a.name, kind=a.kind, anchor=a.anchor,
-                               audio=a.audio, tags=a.tags, credit=a.credit, source_url=a.source, notes=a.notes))
-    else:
-        print(service.clip_find(conn, a.file if a.action == "search" else None, kind=a.kind))
-    return 0
-
-
 def _cmd_voice(a, settings) -> int:
     if a.action == "show":
         from wonhee.review import voice
@@ -459,11 +435,6 @@ def _cmd_assure(a, settings) -> int:
     text, ok = service.assure(a.action, Path(a.path))
     print(text)
     return 0 if ok else 1
-
-
-def _cmd_loop(a, settings) -> int:
-    print(service.loop(Path(a.file), a.length, earliest=a.earliest, latest=a.latest))
-    return 0
 
 
 def _cmd_watch(a, settings) -> int:
@@ -752,8 +723,6 @@ def _parser() -> argparse.ArgumentParser:
     n = s.add_parser("show", help="steps and final outputs of a chain run"); n.add_argument("run_id", type=int)
     n.set_defaults(fn=_cmd_chain)
     n = s.add_parser("exec", help=argparse.SUPPRESS); n.add_argument("run_id", type=int); n.set_defaults(fn=_cmd_chain)
-    s = sub.add_parser("account", help="account bookkeeping").add_subparsers(dest="sub", required=True).add_parser("mark")
-    s.add_argument("handle"); s.add_argument("relation", choices=list(service.RELATIONS)); s.set_defaults(fn=_cmd_account)
     s = sub.add_parser("db", help="database helpers").add_subparsers(dest="sub", required=True).add_parser("sql")
     s.add_argument("query"); s.set_defaults(fn=_cmd_sql)
     s = sub.add_parser("larp", help="frame any mundane task as a professional moment; optionally render it on media")
@@ -1155,22 +1124,6 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--method", action="append", help="primitive=method, e.g. matte=birefnet")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=_cmd_bundle)
-    s = sub.add_parser("atlas", help="measure what is in a source: cuts, motion, still/busy stretches, faces, loop "
-                                     "match, beats and drop ($0, cached by content)")
-    s.add_argument("file"); s.add_argument("--out", help="folder for <stem>.atlas.json")
-    s.add_argument("--no-faces", action="store_true", help="skip face tracking (faster)")
-    s.add_argument("--force", action="store_true", help="measure again even if cached")
-    s.set_defaults(fn=_cmd_atlas)
-    s = sub.add_parser("clip", help="the reel library: memes, sounds, reactions and b-roll with the moment that "
-                                    "matters (add, list, search)")
-    s.add_argument("action", choices=["add", "list", "search"])
-    s.add_argument("file", nargs="?", help="add: the file; search: the words")
-    s.add_argument("--name"); s.add_argument("--kind", choices=["meme", "sound", "reaction", "broll", "own"])
-    s.add_argument("--anchor", help="drop | cut (measured) | seconds | name=seconds")
-    s.add_argument("--audio", default="keep", choices=["keep", "replace", "mute"])
-    s.add_argument("--tags", default=""); s.add_argument("--credit"); s.add_argument("--source", help="source URL")
-    s.add_argument("--notes", default="")
-    s.set_defaults(fn=_cmd_clip)
     s = sub.add_parser("voice", help="the owner's voice rules: check a caption against them, or show them")
     s.add_argument("action", choices=["check", "show"]); s.add_argument("text", nargs="?", default="")
     s.add_argument("--kind", default="", help="the post's kind(s), comma separated, for scoped rules")
@@ -1186,11 +1139,6 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out"); s.add_argument("--model", help="OpenRouter model id (default: the configured one)")
     s.add_argument("--results", help="past posts and results (default docs/postgame/REGISTRY.md)")
     s.set_defaults(fn=_cmd_ideas)
-    s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
-    s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
-    s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")
-    s.add_argument("--latest", type=float, help="latest in-point")
-    s.set_defaults(fn=_cmd_loop)
     s = sub.add_parser("watch", help="a cheap vision model watches a draft as a stranger would (the joke it gets, "
                                      "dead stretches, the ending, one fix); about half a cent")
     s.add_argument("file", help="the draft video")
