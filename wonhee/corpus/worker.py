@@ -112,10 +112,12 @@ def run(home: Path, kind: str, *, forever: bool = False, limit: int | None = Non
                 if not forever:
                     log(f"corpus extract: intern governor says wait ({why}), stopping")
                     break
-                kind = re.sub(r"-?\d+(\.\d+)?", "#", why)   # one line per kind of reason, not per changing number
-                if kind != waiting:
+                # one line per kind of reason, not per changing number. Its own name: reusing `kind` here turned the
+                # lane into the reason text, so after the first wait the lane never claimed work again (12-18).
+                reason = re.sub(r"-?\d+(\.\d+)?", "#", why)
+                if reason != waiting:
                     log(f"corpus extract: waiting for the intern governor: {why}")
-                    waiting = kind
+                    waiting = reason
                 time.sleep(120)
                 continue
             if waiting:

@@ -229,3 +229,16 @@ def test_low_confidence_redo_only_when_another_model_made_it(tmp_path):
     assert worker.filler(c, "extract") == 0
     c.execute("UPDATE anatomy SET model='older-model' WHERE code='L1'")
     assert worker.filler(c, "extract") == 1
+
+
+def test_extract_lane_resumes_after_a_governor_wait(tmp_path, monkeypatch):
+    """Regression (12-18): the wait log reused the lane variable, so after one wait the lane claimed nothing."""
+    import wonhee.corpus.worker as w
+    answers = iter([(False, "cooling down 600 s"), (True, ""), (True, "")])
+    monkeypatch.setattr(w, "intern_filler_ok", lambda: next(answers))
+    monkeypatch.setattr(w, "quiet_now", lambda: False)
+    monkeypatch.setattr(w.time, "sleep", lambda s: None)
+    kinds = []
+    monkeypatch.setattr(w, "step", lambda home, c, kind, worker, log: kinds.append(kind) or True)
+    assert w.run(tmp_path, "extract", forever=True, limit=2, log=lambda m: None) == 2
+    assert kinds == ["extract", "extract"]
