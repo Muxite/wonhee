@@ -3596,7 +3596,7 @@ def cards_morning(settings, *, day: str | None = None, push: bool = True, engine
     import subprocess
     import sys
     import time
-    from datetime import date
+    from datetime import date, datetime
     from pathlib import Path
 
     from wonhee import hotlist, reel_cards as rc
@@ -3657,11 +3657,17 @@ def cards_morning(settings, *, day: str | None = None, push: bool = True, engine
     lines = [header] + [f"{x['card_id']}: {x.get('line1', '')}" for x in cards] + [f"local: {out_dir}"]
     if push and cards:
         drive = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
-        r = subprocess.run([sys.executable, str(drive), "push", "--new-project", str(out_dir), f"reel-cards/{day}"],
-                           capture_output=True, text=True, timeout=600,
-                           env={**__import__("os").environ, "WONHEE_HOME": str(home)})
-        lines.append(f"drive: reel-cards/{day} " + ("pushed" if r.returncode == 0 else
-                                                     f"NOT pushed: {(r.stderr or r.stdout).strip()[-300:]}"))
+        env = {**__import__("os").environ, "WONHEE_HOME": str(home)}
+        dest = f"reel-cards/{day}"
+        r = subprocess.run([sys.executable, str(drive), "push", "--new-project", str(out_dir), dest],
+                           capture_output=True, text=True, timeout=600, env=env)
+        if r.returncode != 0 and "already exists" in (r.stderr or r.stdout):
+            # a re-run the same day: never overwrite the morning's cards, add them beside it (as `wonhee ready` does)
+            dest = f"reel-cards/{day}/outputs/r-{datetime.now().strftime('%H%M')}"
+            r = subprocess.run([sys.executable, str(drive), "push", str(out_dir), dest],
+                               capture_output=True, text=True, timeout=600, env=env)
+        lines.append(f"drive: {dest} " + ("pushed" if r.returncode == 0 else
+                                          f"NOT pushed: {(r.stderr or r.stdout).strip()[-300:]}"))
     log("\n".join(lines))
     return bool(cards), "\n".join(lines)
 
