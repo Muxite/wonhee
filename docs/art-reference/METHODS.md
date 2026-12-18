@@ -10,7 +10,7 @@ Ruled out: a central focal point (centred shapes, symmetric spines, centred vign
 
 ## Colour
 
-Built in OKLCH (`wonhee/edit/viz/palette.py`): fix lightness per role first, then pick any hue, so contrast does not depend on hue. Roles: canvas, structure, optional structure2 (3-colour palettes), accent, ink; edge = structure pulled 30% toward the canvas; band = canvas 10% toward structure.
+Built in OKLCH (was `wonhee/edit/viz/palette.py`, archived 2026-12-18 to `archive/`; the live OKLCH palette is `wonhee/art/palette.py`): fix lightness per role first, then pick any hue, so contrast does not depend on hue. Roles: canvas, structure, optional structure2 (3-colour palettes), accent, ink; edge = structure pulled 30% toward the canvas; band = canvas 10% toward structure.
 
 - Dark canvas L .13-.16, structure L .47-.62, accent L .74-.90. Light canvas L .95-.97, structure L .40-.50, accent L .15-.58. Poster canvas is saturated (L .34-.89, C up to .19) with a pale or dark structure and a hot accent.
 - Measured gaps all passed: structure ΔL ≥ .25, accent ΔL ≥ .30 (`prototype/art4.py` prints them).

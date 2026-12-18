@@ -17,6 +17,9 @@ Before you change behaviour, find the DESIGN.md section that governs it. A bug f
 S-lane: test, then code. New behaviour edits the design **first** (M), or gets a spec the owner approves (L). If you
 find drift you can't fix now, add a row to DESIGN.md › Drift.
 
+**Feature freeze (2026-12-18):** no new module, command, MCP tool or node unless a reel posted that week needed it
+([PROCESS §6](docs/PROCESS.md)). Retired parts live in [archive/](archive/README.md), with how to restore them.
+
 ## How agents think here (Muk, 2026-12-15)
 
 "avoid fluff, avoid being overly hedged, avoid being 'too nice'. speed demands performance. the sooner we raise problems

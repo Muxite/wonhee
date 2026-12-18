@@ -118,3 +118,11 @@ Every published post, and every project that ends in a deliverable, gets a writt
 [postgame/README.md](postgame/README.md) with a due date, and it is not "done" until the PGA is written. The PGA
 records what we expected and why, the numbers, why it did or did not work, what went wrong in making it, and the
 concrete rules that follow (each written to the memory, playbook or TOOLS.md it belongs in).
+
+## 6. Feature freeze (rule 2026-12-18, from the prune audit)
+
+No new module, CLI command, MCP tool or node unless a reel **posted that week** needed it; name the post in the commit.
+Fixes, tuning and deletions are fine. The audit behind it: +40,315 lines in the 14 days to 2026-12-18 against one
+confirmed post; 16 of 64 commands and 21 of 60 nodes never ran. Unused parts go to `archive/` (outside the package, see
+[archive/README.md](../archive/README.md)), not into new features. Before building anything, check the toolbox
+(`wonhee node usage`, [TOOLS.md](TOOLS.md)) and the archive.
