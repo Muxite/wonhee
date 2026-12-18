@@ -233,6 +233,7 @@ uv run wonhee beats sound.mp3                     # tempo, beats, pre-drop gap, 
 uv run wonhee make list                           # kinds of reel: switch_cut, list_loop
 uv run wonhee make list_loop spec.json            # 540 px draft; --final for 1080; missing footage = placeholder cards
 uv run wonhee make timeline spec.json --plan      # resolved times + the ffmpeg command, nothing rendered
+uv run wonhee loop take.mp4 --length 12           # in-point where the end frame matches the start
 uv run wonhee caption draft.mp4 --text "..." --preview   # where the native IG caption goes, Classic or Modern
 uv run wonhee check draft.mp4                     # format, black, frozen, silence, loudness, loop seam, safe zones
 uv run wonhee watch draft.mp4 --intended "..."    # a stranger's read from a cheap vision model (~$0.001)
@@ -377,8 +378,8 @@ nonempty caption text. Then use that asset in both final finishing jobs when ask
 ## Post assistant
 
 A post is a small project with named slots (`post_create`, `post_slot_set`, `post_status` under `wonhee creative`). The
-node `text_style` reads a reference's text style. The take picker, placement and fit nodes (`take_pick`, `text_place`,
-`photo_fit`) never ran and were archived 2026-12-18 (`archive/README.md`). The numbers behind them are starting values that have not been tuned
+nodes `take_pick` and `text_style` pick takes and read a reference's text style. The placement and fit nodes
+(`text_place`, `photo_fit`) never ran and were archived 2026-12-18 (`archive/README.md`). The numbers behind them are starting values that have not been tuned
 on the owner's takes or reference slides: see [Post assistant](production/post-assistant.md).
 
 ## Chroma key (no real green screen needed)

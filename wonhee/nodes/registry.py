@@ -11,8 +11,8 @@ MODULES: list[str] = ["wonhee.nodes.subs", "wonhee.nodes.grab", "wonhee.nodes.tr
            "wonhee.nodes.teardown", "wonhee.nodes.larp", "wonhee.nodes.ideate", "wonhee.nodes.vibe",
            "wonhee.nodes.filter", "wonhee.nodes.filter_probe", "wonhee.nodes.audio", "wonhee.nodes.shots",
            "wonhee.nodes.viz", "wonhee.nodes.publish", "wonhee.nodes.slop", "wonhee.nodes.compose",
-           "wonhee.nodes.delivery", "wonhee.nodes.inspect", "wonhee.nodes.drive", "wonhee.nodes.textstyle",
-           "wonhee.nodes.montage", "wonhee.nodes.region", "wonhee.nodes.chroma", "wonhee.nodes.textbehind",
+           "wonhee.nodes.delivery", "wonhee.nodes.inspect", "wonhee.nodes.drive", "wonhee.nodes.takes",
+           "wonhee.nodes.textstyle", "wonhee.nodes.montage", "wonhee.nodes.region", "wonhee.nodes.chroma", "wonhee.nodes.textbehind",
            "wonhee.nodes.postgame", "wonhee.nodes.photobash", "wonhee.nodes.fx"]
 _loaded = False
 

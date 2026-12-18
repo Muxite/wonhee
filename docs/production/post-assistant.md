@@ -13,7 +13,7 @@ trusting a verdict, and record the change in this file.
 | Piece | Where | Runs as |
 |---|---|---|
 | Post project and slots | `wonhee/creative.py` (`post_create`, `post_slot_set`, `post_status`, `POST_FORMATS`) | `uv run wonhee creative <action> --data '{...}'` |
-| Take picker | archived 2026-12-18 (`archive/wonhee/edit/takes.py`) | never ran |
+| Take picker | `wonhee/edit/takes.py`, node `take_pick` | `uv run wonhee node run take_pick` |
 | Style reader | `wonhee/edit/textstyle.py`, node `text_style` | `uv run wonhee node run text_style` |
 | Placement | archived 2026-12-18 (`archive/wonhee/edit/place.py`) | never ran |
 | Fit check | archived 2026-12-18 (`archive/wonhee/edit/fit.py`) | never ran |

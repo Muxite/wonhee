@@ -22,14 +22,12 @@ gives it as a current procedure, and no commit touching it since 2026-12-13. Any
 | Item | Files (under `archive/`) | Evidence |
 |---|---|---|
 | `wonhee atlas` command, MCP `atlas`, `service.atlas` | `wonhee/analyze/atlas.py`, `tests/test_atlas.py` | command never invoked since 12-04; only caller besides the CLI/MCP was `clip add` |
-| `wonhee loop` command, MCP `loop`, `service.loop` | `wonhee/analyze/loops.py`, `tests/test_loops.py` | never invoked since 12-04; only importers were `atlas` and `service.loop` |
 | `wonhee clip add/list/search`, MCP `clip_add` / `clip_search`, `service.clip_add/clip_find/resolve_library`, the `lib:` hook in `service.make` | `wonhee/db/repo/library.py`, `tests/test_library.py` | never invoked since 12-04; the `component` table in the live DB has 0 rows, so no spec could use `lib:` |
 | `wonhee account mark`, `service.mark_account` | (code only, in `snippets/`) | never invoked since 12-04 |
 | node `poster` | `wonhee/nodes/poster.py`, `wonhee/edit/poster.py`, `test_poster_node` (in `snippets/tests.py.txt`) | never ran |
-| node `take_pick` | `wonhee/nodes/takes.py`, `wonhee/edit/takes.py`, `tests/test_take_pick.py` | never ran |
 | node `text_place` | `wonhee/nodes/place.py`, `wonhee/edit/place.py`, `tests/test_place.py` | never ran |
 | node `photo_fit` | `wonhee/nodes/fit.py`, `wonhee/edit/fit.py`, `tests/test_fit.py` | never ran |
-| post chains `image_post`, `talking_head`, `mixed_reel` | `docs/chains/*.json`, `tests/test_post_chains.py` | built on the three nodes above; no code loads them |
+| post chains `image_post`, `talking_head`, `mixed_reel` | `docs/chains/*.json`, `tests/test_post_chains.py` | `image_post` needs the archived `text_place` / `photo_fit`; all three stop at measurements (DESIGN gap) and no code loads them |
 | `wonhee/edit/viz/palette.py` | `wonhee/edit/viz/palette.py` | no importer (the live OKLCH palette is `wonhee/art/palette.py`) |
 
 `snippets/cli_mcp_service.py.txt` holds the removed CLI handlers and parser blocks, MCP tools and service functions,
@@ -59,9 +57,10 @@ Commands never invoked since 12-04 that stayed:
 | `fruitface` | built 12-15, commits since 12-13 |
 | `voice`, `joke` | AGENTS.md gives them as the current caption procedure (`wonhee voice check`, then `wonhee joke new`) |
 | `export` | `service.export` is how a stored carousel/images result becomes files (tests in test_carousel/test_infra rely on it) |
+| `loop` | `wonhee/fx/catalog.toml` (12-17) names `wonhee.analyze.loops` as the built engine of technique `loop_seam` |
 | `profile` | hands off to `gauge`, which has commits since 12-13; docs/profiling/GUIDE.md procedure |
 
-Nodes that never ran but stayed: `chroma_key` (AGENTS.md "key a plain wall" procedure; 12-13 footage plan P3),
+Nodes that never ran but stayed: `take_pick` (`wonhee.edit.takes:rank_takes` is the engine of fx technique `best_take` in `wonhee/fx/catalog.toml`), `chroma_key` (AGENTS.md "key a plain wall" procedure; 12-13 footage plan P3),
 `region_fx` (12-13 footage plan P3), `delivery_preview` (called by `creative_worker`, a live service), `text_style`
 (imported by the live `text` and `carousel` nodes), `fx_technique`, `photobash_scene`, `mask_cutout`, `viz_wavegen`,
 `text_behind` (their modules changed 12-17), `word_pops`, `frame_video`, `grid_plan` (`nodes/compose.py`, 12-14),

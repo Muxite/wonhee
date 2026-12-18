@@ -22,13 +22,6 @@
     s.add_argument("--notes", default="")
     s.set_defaults(fn=_cmd_clip)
 
-# ---- parser block 'loop' from wonhee/cli.py
-    s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
-    s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
-    s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")
-    s.add_argument("--latest", type=float, help="latest in-point")
-    s.set_defaults(fn=_cmd_loop)
-
 # ---- from wonhee/cli.py
 
 def _cmd_account(a, settings) -> int:
@@ -52,11 +45,6 @@ def _cmd_clip(a, settings) -> int:
                                audio=a.audio, tags=a.tags, credit=a.credit, source_url=a.source, notes=a.notes))
     else:
         print(service.clip_find(conn, a.file if a.action == "search" else None, kind=a.kind))
-    return 0
-
-
-def _cmd_loop(a, settings) -> int:
-    print(service.loop(Path(a.file), a.length, earliest=a.earliest, latest=a.latest))
     return 0
 
 
@@ -101,12 +89,6 @@ def clip_search(query: str | None = None, kind: str | None = None) -> str:
 
 @mcp.tool()
 @_guard
-def loop(file: str, length: float, earliest: float = 0.0, latest: float | None = None) -> str:
-    """Find the in-point of a `length` s window of a take whose last frame matches its first and is still around both
-    ends, so the Reels restart is invisible (pixels only, $0). Use it for POV-over-one-take reels and looping faces."""
-    return service.loop(_in_path(file), length, earliest=earliest, latest=latest)
-
-
 # ---- from wonhee/service.py
 
 def mark_account(conn, handle: str, relation: str) -> str:
@@ -194,18 +176,6 @@ def atlas(src: Path, *, cache_dir: Path, models_dir: Path | None = None, out_dir
     out.write_text(json.dumps(a, indent=1), encoding="utf-8")
     return "\n".join(at.summary(a) + [f"  not measured: {', '.join(a['not_measured'])}",
                                       f"-> {out}" + (" (cached)" if hit else "")])
-
-
-def loop(src: Path, length: float, *, earliest: float = 0.0, latest: float | None = None) -> str:
-    """Find where a take loops best: the in-point of a `length` s window whose last frame looks like its first, with
-    the picture still around both ends. Measured on pixels, no model."""
-    from wonhee.analyze.loops import loop_in_take
-
-    lp = loop_in_take(Path(src).expanduser(), length, earliest=earliest, latest=latest)
-    feel = "invisible" if lp.seam < 0.02 else "slight" if lp.seam < 0.04 else "visible"
-    alts = ", ".join(f"{s:.1f} s" for s, _ in lp.others) or "none"
-    return (f"loop {lp.start:.2f}-{lp.end:.2f} s: seam {lp.seam:.3f} ({feel} jump), motion {lp.motion:.3f}\n"
-            f"also good: {alts}\nuse it as a clip's \"in\": {lp.start:.2f} with \"out\": {lp.end:.2f}")
 
 
 # ---- from wonhee/service.py

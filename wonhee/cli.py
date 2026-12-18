@@ -437,6 +437,11 @@ def _cmd_assure(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_loop(a, settings) -> int:
+    print(service.loop(Path(a.file), a.length, earliest=a.earliest, latest=a.latest))
+    return 0
+
+
 def _cmd_watch(a, settings) -> int:
     print(service.watch(Path(a.file), intended=a.intended, context=a.context or "",
                         out_dir=Path(a.out) if a.out else None, model=a.model))
@@ -1139,6 +1144,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out"); s.add_argument("--model", help="OpenRouter model id (default: the configured one)")
     s.add_argument("--results", help="past posts and results (default docs/postgame/REGISTRY.md)")
     s.set_defaults(fn=_cmd_ideas)
+    s = sub.add_parser("loop", help="find the window of a take whose end matches its start (a seamless Reels loop)")
+    s.add_argument("file"); s.add_argument("--length", type=float, required=True, help="loop length in seconds")
+    s.add_argument("--earliest", type=float, default=0.0, help="earliest in-point")
+    s.add_argument("--latest", type=float, help="latest in-point")
+    s.set_defaults(fn=_cmd_loop)
     s = sub.add_parser("watch", help="a cheap vision model watches a draft as a stranger would (the joke it gets, "
                                      "dead stretches, the ending, one fix); about half a cent")
     s.add_argument("file", help="the draft video")

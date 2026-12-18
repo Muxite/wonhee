@@ -230,6 +230,7 @@ def test_mcp_server_tools_and_call(settings):
                      "caption": {"file", "text", "style", "mode", "at", "start", "end", "out", "preview"},
                      "make_reel": {"format", "spec", "out", "final", "plan"},
                      "watch": {"file", "intended", "context", "out", "model"},
+                     "loop": {"file", "length", "earliest", "latest"},
                      "check_reel": {"file", "out"},
                      "review_packet": {"file", "out", "watch", "intended"},
                      "voice_check": {"text", "kind"}, "voice_rules": set(),
