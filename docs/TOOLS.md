@@ -68,7 +68,7 @@ Reference sets already grabbed and what they showed: [production/references.md](
 | Colour grade video or photo | nodes `look`, `look_image`; `wonhee filter list\|apply\|make`; `wonhee vibe <photos> --like <refs>` | `wonhee/nodes/look.py`, `wonhee/filterstore.py`, [production/photo-looks.md](production/photo-looks.md). Filters export to .cube. |
 | Clean or measure audio (-14 LUFS, denoise, voice isolation) | `uv run wonhee audio <clip> [--check] [--isolate]` | `wonhee/edit/` audio, nodes `audio_check`, `audio_clean` |
 | Text/captions on photo or video | nodes `text_image`, `text_video`, `compose_video`, `burn_subtitles` | `wonhee/nodes/text.py`, `compose.py` |
-| Layouts, collage, carousel, poster | nodes `compose`, `carousel`, `poster`, `grid_plan` | [USAGE › Layouts](USAGE.md#layouts-meme-frame-sticker-frame-collage-pop-art) |
+| Layouts, collage, carousel | nodes `compose`, `carousel`, `grid_plan` | [USAGE › Layouts](USAGE.md#layouts-meme-frame-sticker-frame-collage-pop-art) |
 | Transitions, montage, sound effects | nodes `join_videos`, `video_fx`, `montage`, `sfx` | `wonhee/nodes/montage.py` |
 | A subject as a grid of text glyphs (red-on-black terminal look) with a motion smear, still or video | `uv run python -m wonhee.art render dots-glyph --source img --palette hue:18:dark:analogous`; video `uv run python -m wonhee.art.glyphvideo in.mp4 out.mp4` | `wonhee/art/glyphkit.py`, [art/dots.md](art/dots.md#glyph-grid-wonheeartglyphkitpy-effect-dots-glyph-video-python--m-wonheeartglyphvideo) |
 | Image effects, backdrops, covers (200+) | `uv run python -m wonhee.art list` | [ART.md](ART.md) |

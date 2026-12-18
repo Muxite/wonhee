@@ -13,10 +13,10 @@ trusting a verdict, and record the change in this file.
 | Piece | Where | Runs as |
 |---|---|---|
 | Post project and slots | `wonhee/creative.py` (`post_create`, `post_slot_set`, `post_status`, `POST_FORMATS`) | `uv run wonhee creative <action> --data '{...}'` |
-| Take picker | `wonhee/edit/takes.py`, node `take_pick` | `uv run wonhee node run take_pick` |
+| Take picker | archived 2026-12-18 (`archive/wonhee/edit/takes.py`) | never ran |
 | Style reader | `wonhee/edit/textstyle.py`, node `text_style` | `uv run wonhee node run text_style` |
-| Placement | `wonhee/edit/place.py`, node `text_place` | `uv run wonhee node run text_place` |
-| Fit check | `wonhee/edit/fit.py`, node `photo_fit` | `uv run wonhee node run photo_fit` |
+| Placement | archived 2026-12-18 (`archive/wonhee/edit/place.py`) | never ran |
+| Fit check | archived 2026-12-18 (`archive/wonhee/edit/fit.py`) | never ran |
 | Render knobs | node `text_image` (`TextParams`), node `carousel` (`text_style`) | `uv run wonhee node run ...` |
 
 No node needs a GPU. `text_place` and `photo_fit` load the person mask model when present (§3, flag

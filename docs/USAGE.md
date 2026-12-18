@@ -152,7 +152,7 @@ references: [docs/production/reels.md](production/reels.md). MCP: `reel` and `re
 wonhee also makes stills from data instead of footage (this absorbed `~/projects/vizkit` on 2026-10-19): a repo's
 file dependency graph, a disk-usage treemap, a commit heatmap, a lines-of-code-per-language bar, and WaveSim shader
 stills. They are ordinary nodes (`viz_depgraph`, `viz_diskviz`, `viz_history`, `viz_wavegen`), so a render chains
-into `look_image`, `filter_image`, `poster` or the new `mask_cutout`, and `publish_muksite` puts the result on the
+into `look_image`, `filter_image` or the new `mask_cutout`, and `publish_muksite` puts the result on the
 portfolio.
 
     uv sync --extra viz && uv run playwright install chromium-headless-shell   # graphs and treemaps render in Chromium
@@ -377,8 +377,8 @@ nonempty caption text. Then use that asset in both final finishing jobs when ask
 ## Post assistant
 
 A post is a small project with named slots (`post_create`, `post_slot_set`, `post_status` under `wonhee creative`). The
-nodes `take_pick`, `text_style`, `text_place` and `photo_fit` pick takes, read a reference's text style, place a line
-on a photo and check that a photo can carry it. The numbers behind them are starting values that have not been tuned
+node `text_style` reads a reference's text style. The take picker, placement and fit nodes (`take_pick`, `text_place`,
+`photo_fit`) never ran and were archived 2026-12-18 (`archive/README.md`). The numbers behind them are starting values that have not been tuned
 on the owner's takes or reference slides: see [Post assistant](production/post-assistant.md).
 
 ## Chroma key (no real green screen needed)

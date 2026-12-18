@@ -42,7 +42,7 @@ def test_every_role_resolves_to_a_bundled_file():
 
 def test_no_font_is_left_without_a_role():
     used = {r.file for r in T.ROLES.values()}
-    assert {p.name for p in FONT_FILES} - used <= {"NotoSans-Regular.ttf"}  # the spec-sheet poster's body face
+    assert {p.name for p in FONT_FILES} - used <= {"NotoSans-Regular.ttf"}  # spare face (archived poster used it)
 
 
 def _copyright(path: Path) -> str:

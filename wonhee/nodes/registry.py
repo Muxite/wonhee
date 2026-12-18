@@ -6,12 +6,14 @@ from wonhee.nodes.base import Node
 
 NODES: dict[str, Node] = {}
 # Node modules register themselves at import; each later task appends its module here.
-MODULES: list[str] = ["wonhee.nodes.subs", "wonhee.nodes.grab", "wonhee.nodes.translate", "wonhee.nodes.screen", "wonhee.nodes.burn",
-           "wonhee.nodes.look", "wonhee.nodes.text", "wonhee.nodes.carousel",
-           "wonhee.nodes.teardown", "wonhee.nodes.larp", "wonhee.nodes.ideate", "wonhee.nodes.vibe", "wonhee.nodes.filter", "wonhee.nodes.filter_probe", "wonhee.nodes.poster",
-           "wonhee.nodes.audio", "wonhee.nodes.shots", "wonhee.nodes.viz", "wonhee.nodes.publish", "wonhee.nodes.slop", "wonhee.nodes.compose", "wonhee.nodes.delivery", "wonhee.nodes.inspect", "wonhee.nodes.drive",
-           "wonhee.nodes.takes", "wonhee.nodes.place", "wonhee.nodes.textstyle", "wonhee.nodes.fit", "wonhee.nodes.montage", "wonhee.nodes.region", "wonhee.nodes.chroma", "wonhee.nodes.textbehind", "wonhee.nodes.postgame",
-           "wonhee.nodes.photobash", "wonhee.nodes.fx"]
+MODULES: list[str] = ["wonhee.nodes.subs", "wonhee.nodes.grab", "wonhee.nodes.translate", "wonhee.nodes.screen",
+           "wonhee.nodes.burn", "wonhee.nodes.look", "wonhee.nodes.text", "wonhee.nodes.carousel",
+           "wonhee.nodes.teardown", "wonhee.nodes.larp", "wonhee.nodes.ideate", "wonhee.nodes.vibe",
+           "wonhee.nodes.filter", "wonhee.nodes.filter_probe", "wonhee.nodes.audio", "wonhee.nodes.shots",
+           "wonhee.nodes.viz", "wonhee.nodes.publish", "wonhee.nodes.slop", "wonhee.nodes.compose",
+           "wonhee.nodes.delivery", "wonhee.nodes.inspect", "wonhee.nodes.drive", "wonhee.nodes.textstyle",
+           "wonhee.nodes.montage", "wonhee.nodes.region", "wonhee.nodes.chroma", "wonhee.nodes.textbehind",
+           "wonhee.nodes.postgame", "wonhee.nodes.photobash", "wonhee.nodes.fx"]
 _loaded = False
 
 
