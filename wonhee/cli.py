@@ -276,6 +276,11 @@ def _cmd_card(a, settings) -> int:
     try:
         if a.cc == "schema":
             print(service.card_schema())
+        elif a.cc == "morning":
+            ok, text = service.cards_morning(settings, day=a.day, push=not a.no_push, engine=a.engine,
+                                             scout_db=a.scout_db)
+            print(text)
+            return 0 if ok else 1
         elif a.cc == "check":
             text, ok = service.card_check(a.files)
             print(text)
@@ -853,7 +858,7 @@ def _parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=_cmd_sponge)
     s = sub.add_parser("corpus", help="standing niche corpus: Apify pulls, one fixed schema per post (local intern), "
                        "format medians with n, scatter page, ledger priors, agent-hours counter")
-    s.add_argument("action", choices=["pull", "work", "rank", "page", "status", "prior"])
+    s.add_argument("action", choices=["pull", "resnap", "work", "rank", "page", "status", "prior"])
     s.add_argument("format", nargs="?", help="prior: the format name")
     s.add_argument("--niche")
     s.add_argument("--force", action="store_true", help="pull: ignore every_hours")
@@ -1005,7 +1010,8 @@ def _parser() -> argparse.ArgumentParser:
     pi.add_argument("--dry-run", action="store_true"); pi.add_argument("--force", action="store_true")
     pg.add_parser("schema"); s.set_defaults(fn=_cmd_postgame)
     s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "
-                                    "`score` writes the prediction-ledger row, `schema` prints the JSON Schema")
+                                    "`score` writes the prediction-ledger row, `schema` prints the JSON Schema, "
+                                    "`morning` drafts the day's 3 reel cards")
     cc = s.add_subparsers(dest="cc", required=True)
     cp = cc.add_parser("check"); cp.add_argument("files", nargs="+", help="card JSON files (one card, a list, or "
                                                                           "{\"cards\": [...]})")
@@ -1015,6 +1021,11 @@ def _parser() -> argparse.ArgumentParser:
     for k in ("reach", "sends", "saves", "follows", "keyword-comments", "profile-visits"):
         cs.add_argument(f"--{k}", type=int)
     cs.add_argument("--notes"); cs.add_argument("--dry-run", action="store_true")
+    cm = cc.add_parser("morning", help="3 reel cards from the hot list (X velocity, scout) and the corpus top "
+                                       "decile -> data/reel-cards/<day>/ and Drive reel-cards/<day>; never posts")
+    cm.add_argument("--day", metavar="YYYY-MM-DD"); cm.add_argument("--no-push", action="store_true")
+    cm.add_argument("--engine", choices=["intern", "template"], default="intern")
+    cm.add_argument("--scout-db", help="default ~/.local/share/automax/scout/scout.db (read-only)")
     cc.add_parser("schema"); s.set_defaults(fn=_cmd_card)
     s = sub.add_parser("ideate", help="ideas for posts and the b-roll to film, from saved posts + your brief "
                                       "(data/brief/*.md), each tagged with where it came from")

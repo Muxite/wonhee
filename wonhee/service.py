@@ -3398,7 +3398,7 @@ def illustrate(settings, action: str, target: str, *, out: str | None = None, co
 def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None = None, force: bool = False,
            lane: str = "extract", forever: bool = False, limit: int | None = None, out: str | None = None,
            export: str | None = None, progress=None) -> tuple[bool, str]:
-    """The niche corpus (wonhee/corpus): pull (Apify, on a timer), work (prep = CPU lane, extract = intern lane),
+    """The niche corpus (wonhee/corpus): pull (Apify, on a timer), resnap (day 1/3/7 re-snapshots), work (prep = CPU lane, extract = intern lane),
     rank (format medians with n, promote new formats, priors.json, top-decile cards, the page), status (the
     counter), prior FORMAT (base rate + fresh_evidence for a content card), page (rebuild the scatter only)."""
     import json as _json
@@ -3410,6 +3410,8 @@ def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None =
     log = progress or (lambda s: None)
     if action == "pull":
         return True, _json.dumps(pull.pull(home, niche, force=force, log=log), indent=1)
+    if action == "resnap":
+        return True, _json.dumps(pull.resnap(home, niche, log=log), indent=1)
     if action == "work":
         n = worker.run(home, lane, forever=forever, limit=limit, log=log)
         return True, f"{lane}: {n} item(s)"
@@ -3497,3 +3499,70 @@ def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None =
     rep = fxrun.run(technique, Path(src).expanduser(), Path(out).expanduser(), params, home=settings.home,
                     matte=matte, progress=progress, lock=(_gpu_lock, _gpu_release))
     return fxrun.summary(technique, Path(out), rep)
+
+
+# ---------------------------------------------------------------------------------------------- morning reel cards
+
+def cards_morning(settings, *, day: str | None = None, push: bool = True, engine: str = "intern",
+                  scout_db: str | None = None, progress=None) -> tuple[bool, str]:
+    """3 reel cards from the hot list (X velocity + scout) and the corpus top decile, written to
+    data/reel-cards/<day>/ and pushed to Drive reel-cards/<day> (drive_safe --new-project). Nothing is posted.
+    engine: intern (free, local; falls back to template if it fails) or template (no model)."""
+    import json as _json
+    import subprocess
+    import sys
+    import time
+    from datetime import date
+    from pathlib import Path
+
+    from wonhee import hotlist, reel_cards as rc
+    from wonhee.corpus import pull, store
+    from wonhee.fsutil import write_atomic
+
+    log = progress or (lambda s: None)
+    home = Path(settings.home)
+    day = day or date.today().isoformat()
+    hot = hotlist.hot_list(Path(scout_db).expanduser() if scout_db else hotlist.SCOUT_DB)
+    corpus = rc.corpus_top(home)
+    srcs = rc.sources(hot, corpus)
+    c = store.connect(home)
+    used, usage, err = "template", {"tokens_in": 0, "tokens_out": 0}, ""
+    cards: list[dict] = []
+    if engine == "intern" and srcs:
+        if not pull.cap_allows(c, 0.0):
+            err = f"monthly cap US${pull.MONTHLY_CAP_USD:g} reached"
+        else:
+            t0 = time.time()
+            try:
+                out, usage = rc.call_intern(rc.SYSTEM, rc.prompt(srcs, rc.format_priors(home)))
+                cards = [x for x in out.get("cards", []) if isinstance(x, dict)][:rc.N_CARDS]
+                used = "intern"
+            except Exception as e:  # noqa: BLE001 - the template still gives Muk something real
+                err = str(e)[:200]
+            store.add_spend(c, "llm:cards:intern", 0.0, usage["tokens_in"] + usage["tokens_out"],
+                            f"{day} {usage['tokens_in']} in / {usage['tokens_out']} out, {time.time() - t0:.0f} s"
+                            + (f", failed: {err}" if err else ""))
+    if not cards:
+        cards = rc.template_cards(srcs)
+        used = "template"
+    cards = [rc.enforce(x, srcs) for x in cards]
+    for i, x in enumerate(cards, 1):
+        x["card_id"] = f"{day}-{i}"
+    header = (f"{len(hot['x_hot'])} hot X posts (of {hot['x_all']} scored), {len(hot['scout'])} scout picks, "
+              f"{len(corpus)} corpus top-decile cards. Engine: {used}" + (f" ({err})" if err else "") + ".")
+    out_dir = home / "reel-cards" / day
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_atomic(out_dir / "cards.md", rc.render_md(cards, day, header))
+    write_atomic(out_dir / "cards.json", _json.dumps({"day": day, "engine": used, "cards": cards, "sources": srcs,
+                                                       "hot_x": hot["x_hot"][:20], "scout": hot["scout"]},
+                                                      ensure_ascii=False, indent=1))
+    lines = [header] + [f"{x['card_id']}: {x.get('line1', '')}" for x in cards] + [f"local: {out_dir}"]
+    if push and cards:
+        drive = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
+        r = subprocess.run([sys.executable, str(drive), "push", "--new-project", str(out_dir), f"reel-cards/{day}"],
+                           capture_output=True, text=True, timeout=600,
+                           env={**__import__("os").environ, "WONHEE_HOME": str(home)})
+        lines.append(f"drive: reel-cards/{day} " + ("pushed" if r.returncode == 0 else
+                                                     f"NOT pushed: {(r.stderr or r.stdout).strip()[-300:]}"))
+    log("\n".join(lines))
+    return bool(cards), "\n".join(lines)
