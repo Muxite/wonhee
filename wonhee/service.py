@@ -2905,7 +2905,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
         tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
-        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0) -> tuple[bool, str]:
+        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0,
+        no_pin: str | None = None, over_cap: str | None = None) -> tuple[bool, str]:
     """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
     - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
       cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
@@ -2994,11 +2995,23 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         from wonhee.edit import beats, vfx
         if not t.is_file():
             return False, f"no such spec: {t}"
+        from wonhee import trend
+        # a project with reel.json: the trend pin gate and the 3-version cap (wonhee/trend.py)
+        proj = trend.find_project(t)
+        notes: list[str] = []
+        if proj is not None:
+            try:
+                notes = trend.gate(proj, no_pin=no_pin, over_cap=over_cap)
+            except trend.TrendError as e:
+                return False, str(e)
         try:
             r = beats.render(t, Path(out).expanduser() if out else None)
         except (beats.BeatsError, vfx.VfxError, json.JSONDecodeError) as e:
             return False, str(e)
-        msg = (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
+        if proj is not None:
+            notes.append(trend.record(proj, spec=t, out=str(Path(r["preview"]).parent), no_pin=no_pin,
+                                      over_cap=over_cap))
+        msg = "".join(f"{n}\n" for n in notes) + (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
                f"({len(r['shots']) - 1} boundaries)\n{r['seconds']} s, {r['frames']} frames at "
                f"{r['fps']} fps; plan.json beside them\n")
         if r.get("grid"):
@@ -3568,3 +3581,51 @@ def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None =
     rep = fxrun.run(technique, Path(src).expanduser(), Path(out).expanduser(), params, home=settings.home,
                     matte=matte, progress=progress, lock=(_gpu_lock, _gpu_release))
     return fxrun.summary(technique, Path(out), rep)
+
+
+def trend(action: str, project: str, refs: list[str] | None = None, clips: list[str] | None = None,
+          bed: str | None = None, over_cap: str | None = None, progress=None) -> tuple[bool, str]:
+    """Trend reels (wonhee/trend.py, docs/playbooks/trend.md). Actions:
+    - pin PROJECT --ref ... --clip ...: measure once, before any cut: each ref's drop, beat, shot cuts and 5 fps
+      sheet; every ref's audio aligned to the first (FFT xcorr); timing.md/json relative to the drop with the median
+      consensus; a sheet and probe of every clip; taste_questions.md (all five at once); pin.json (status, hashes).
+    - build (alias v1) PROJECT: a `cut beats` spec from the pin on the consensus timeline, the bed placed so the drop
+      lands where the refs put it, rendered by `cut beats`; taste_questions.md next to the output. Refused without a
+      pin and past the 3-version cap (reel.json) unless over_cap carries Muk's reason."""
+    import json
+    import shutil
+
+    from wonhee import trend as tr
+    proj = Path(project).expanduser().resolve()
+    try:
+        if action == "pin":
+            p = tr.pin(proj, refs or [], clips or [], bed=bed, progress=progress)
+            c = p["consensus"]
+            lines = [f"pinned {proj / 'pin'}: {len(p['refs'])} refs, {len(p['clips'])} clips",
+                     f"consensus drop at {c['drop_at']:.2f} s (spread {c['drop_spread']:.2f} s), beat {c['period']} s, "
+                     f"length {c['length']:.2f} s, {sum(k['consensus'] for k in c['cuts'])} agreed cuts"]
+            lines.append(f"anchor ref {c['anchor']} (best match to the others)"
+                         + (f"; NOT the same recording of the sound: ref {', '.join(map(str, c['outliers']))} "
+                            f"(left out of the consensus)" if c["outliers"] else ""))
+            lines += [f"  ref {r['n']} {Path(r['file']).name}: drop {r['drop']} s; to ref 1 {r['offset_to_ref1']:+.3f} s "
+                      f"(peak {r['xcorr_peak']}); to anchor {r['offset_to_anchor']:+.3f} s (peak {r['xcorr_peak_anchor']})"
+                      for r in p["refs"]]
+            lines += [f"  clip {x['n']} {Path(x['file']).name}: {x['duration']} s {x['size'][0]}x{x['size'][1]} "
+                      f"{x['fps']} fps {'audio' if x['audio'] else 'NO AUDIO'}" for x in p["clips"]]
+            lines.append(f"next: answer {proj / 'pin' / 'taste_questions.md'} with Muk, then wonhee trend v1 {proj}")
+            return True, "\n".join(lines)
+        if action in ("build", "v1"):
+            notes = tr.gate(proj, over_cap=over_cap)
+            n = len(tr.load_reel(proj)["versions"]) + 1
+            spec, more = tr.build_spec(proj, n)
+            ok, text = cut("beats", str(spec), out=str(proj / "outputs" / f"v{n}"), over_cap=over_cap)
+            if ok:
+                shutil.copy(proj / "pin" / "taste_questions.md", proj / "outputs" / f"v{n}" / "taste_questions.md")
+                lands = json.loads(spec.read_text())["_trend"]
+                more.append(f"bed in at {json.loads(spec.read_text())['audio']['in']:.3f} s: the drop lands at "
+                            f"{lands['drop_lands_at']:.2f} s (refs: {lands['drop_at']:.2f} s)")
+                more.append(f"taste questions: {proj / 'outputs' / f'v{n}' / 'taste_questions.md'}")
+            return ok, "\n".join([*[x for x in notes if not x.startswith("OVER CAP")], f"spec {spec}", *more, text])
+        return False, f"unknown trend action {action!r} (pin, build, v1)"
+    except tr.TrendError as e:
+        return False, str(e)
