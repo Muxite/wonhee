@@ -1,0 +1,10 @@
+[Unit]
+Description=Wonhee creators corpus daily (the pull itself only runs every 72 h; resnaps need a daily look)
+
+[Timer]
+OnCalendar=*-*-* 06:40:00 America/Vancouver
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

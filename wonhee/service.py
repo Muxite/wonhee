@@ -2032,6 +2032,77 @@ def card_score(settings, path: str, card_id: str | None = None, posted_at: str =
     return f"{head}\n{json.dumps(row)}\ntarget unit: {unit}"
 
 
+def ready(settings, *, push: bool = True, repredict: bool = False, now=None, pusher=None) -> str:
+    """The daily ready-to-post pack (DESIGN Stage 6 "Ready pack"). Never posts: writes README.md + index.json locally
+    and pushes them to Drive content/ready-to-post/<date>/ through scripts/drive_safe.py."""
+    from datetime import datetime, timezone
+    from wonhee import ready as rd
+    now = now or datetime.now(timezone.utc)
+    aud = settings.home / "audience"
+    cat_path = aud / "ready-catalog.json"
+    if not cat_path.is_file():
+        raise FileNotFoundError(f"no catalog at {cat_path} (see docs/production/ready.md)")
+    pack = rd.build(rd.load_catalog(cat_path), content=settings.drive_content, projects=settings.home / "projects",
+                    predictions=aud / "predictions.csv", now=now, repredict=repredict, unlisted_since="2026-12-")
+    local = rd.write_pack(pack, aud / "ready" / pack["date"])
+    lines = [f"pack {pack['date']}: {sum('slot' in i for i in pack['items'])} slotted, "
+             f"{len(pack['not_slotted'])} not slotted, {len(pack['unlisted'])} unlisted; local {local}"]
+    for i in pack["items"]:
+        if "slot" in i:
+            p = i["prediction"]
+            lines.append(f"  {i['slot']['local']}  {i['id']}: {p['views_point']} views ({p['views_low']}-"
+                         f"{p['views_high']}), {p['follows_per_1k_point']} follows/1K, n={p['basis_n']}")
+        else:
+            lines.append(f"  skipped {i['id']}: {i['skipped']}")
+    if push:
+        lines.append((pusher or _drive_push_pack)(settings, local, f"{rd.DRIVE_DIR}/{pack['date']}", now))
+    return "\n".join(lines)
+
+
+def _drive_push_pack(settings, local, dest: str, now) -> str:
+    """drive_safe push --new-project; the same day again goes under <date>/outputs/r-<HHMM> (never overwrites)."""
+    import os
+    import subprocess
+    import sys
+    script = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
+    env = {**os.environ, "WONHEE_HOME": str(settings.home)}
+    run = lambda *a: subprocess.run([sys.executable, str(script), "push", *a], capture_output=True, text=True,  # noqa: E731
+                                    env=env)
+    r = run("--new-project", str(local), dest)
+    if r.returncode and "already exists" in r.stderr:
+        dest = f"{dest}/outputs/r-{now.strftime('%H%M')}"
+        r = run(str(local), dest)
+    return (f"drive: content/{dest}" if r.returncode == 0 else f"drive push failed: {r.stderr.strip()[-300:]}")
+
+
+def ready_score(settings, item: str, snapshot: str) -> str:
+    """Score an item's prediction from a postgame snapshot: a JSON path or text, or a postgame slug (newest snapshot)."""
+    import json
+    from wonhee import postgame, ready as rd
+    if not snapshot.lstrip().startswith("{") and not Path(snapshot).is_file():
+        snaps = postgame.history(snapshot, settings.home / "postgame")
+        if not snaps:
+            raise FileNotFoundError(f"no snapshot file or postgame slug {snapshot!r}")
+        snap = snaps[-1]
+    else:
+        snap = postgame.load(snapshot)
+    row = rd.score(settings.home / "audience" / "predictions.csv", item, snap)
+    return json.dumps(row)
+
+
+def ready_posted(settings, item: str, posted: str, confirmed: bool = True) -> str:
+    """Mark a catalog item posted (or reported posted, unconfirmed) so the next pack drops it."""
+    from wonhee import ready as rd
+    path = settings.home / "audience" / "ready-catalog.json"
+    cat = rd.load_catalog(path)
+    hit = [i for i in cat.items if i.id == item]
+    if not hit:
+        raise ValueError(f"{item!r} not in {path}")
+    hit[0].status, hit[0].posted = ("posted" if confirmed else "reported_posted"), posted
+    rd.save_catalog(cat, path)
+    return f"{item}: {hit[0].status} {posted}"
+
+
 def postgame_schema() -> str:
     import json
     from wonhee import postgame
@@ -2715,7 +2786,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
         tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
-        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0) -> tuple[bool, str]:
+        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0,
+        no_pin: str | None = None, over_cap: str | None = None) -> tuple[bool, str]:
     """The footage-reel toolkit (engine wonhee/edit/cut.py; docs/production/footage.md). Actions:
     - scan TARGET=footage dir: measured table of every clip in the tree, nested folders included, outputs/ skipped;
       cached in `out` (default <dir>/footage.json) so a rescan reads only new clips.
@@ -2804,11 +2876,23 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         from wonhee.edit import beats, vfx
         if not t.is_file():
             return False, f"no such spec: {t}"
+        from wonhee import trend
+        # a project with reel.json: the trend pin gate and the 3-version cap (wonhee/trend.py)
+        proj = trend.find_project(t)
+        notes: list[str] = []
+        if proj is not None:
+            try:
+                notes = trend.gate(proj, no_pin=no_pin, over_cap=over_cap)
+            except trend.TrendError as e:
+                return False, str(e)
         try:
             r = beats.render(t, Path(out).expanduser() if out else None)
         except (beats.BeatsError, vfx.VfxError, json.JSONDecodeError) as e:
             return False, str(e)
-        msg = (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
+        if proj is not None:
+            notes.append(trend.record(proj, spec=t, out=str(Path(r["preview"]).parent), no_pin=no_pin,
+                                      over_cap=over_cap))
+        msg = "".join(f"{n}\n" for n in notes) + (f"wrote {r['preview']}\n      {r['blank']}\nevents sheet {r['events']} "
                f"({len(r['shots']) - 1} boundaries)\n{r['seconds']} s, {r['frames']} frames at "
                f"{r['fps']} fps; plan.json beside them\n")
         if r.get("grid"):
@@ -3279,7 +3363,7 @@ def illustrate(settings, action: str, target: str, *, out: str | None = None, co
 def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None = None, force: bool = False,
            lane: str = "extract", forever: bool = False, limit: int | None = None, out: str | None = None,
            export: str | None = None, progress=None) -> tuple[bool, str]:
-    """The niche corpus (wonhee/corpus): pull (Apify, on a timer), work (prep = CPU lane, extract = intern lane),
+    """The niche corpus (wonhee/corpus): pull (Apify, on a timer), resnap (day 1/3/7 re-snapshots), work (prep = CPU lane, extract = intern lane),
     rank (format medians with n, promote new formats, priors.json, top-decile cards, the page), status (the
     counter), prior FORMAT (base rate + fresh_evidence for a content card), page (rebuild the scatter only)."""
     import json as _json
@@ -3291,6 +3375,8 @@ def corpus(settings, action: str, *, niche: str | None = None, fmt: str | None =
     log = progress or (lambda s: None)
     if action == "pull":
         return True, _json.dumps(pull.pull(home, niche, force=force, log=log), indent=1)
+    if action == "resnap":
+        return True, _json.dumps(pull.resnap(home, niche, log=log), indent=1)
     if action == "work":
         n = worker.run(home, lane, forever=forever, limit=limit, log=log)
         return True, f"{lane}: {n} item(s)"
@@ -3378,3 +3464,138 @@ def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None =
     rep = fxrun.run(technique, Path(src).expanduser(), Path(out).expanduser(), params, home=settings.home,
                     matte=matte, progress=progress, lock=(_gpu_lock, _gpu_release))
     return fxrun.summary(technique, Path(out), rep)
+
+
+# ---------------------------------------------------------------------------------------------- morning reel cards
+
+def cards_morning(settings, *, day: str | None = None, push: bool = True, engine: str = "flash",
+                  scout_db: str | None = None, progress=None) -> tuple[bool, str]:
+    """3 reel cards from the hot list (X velocity + scout) and the corpus top decile, written to
+    data/reel-cards/<day>/ and pushed to Drive reel-cards/<day> (drive_safe --new-project). Nothing is posted.
+    engine: intern (free, local; falls back to template if it fails) or template (no model)."""
+    import json as _json
+    import subprocess
+    import sys
+    import time
+    from datetime import date, datetime
+    from pathlib import Path
+
+    from wonhee import hotlist, reel_cards as rc
+    from wonhee.corpus import pull, store
+    from wonhee.fsutil import write_atomic
+
+    log = progress or (lambda s: None)
+    home = Path(settings.home)
+    day = day or date.today().isoformat()
+    hot = hotlist.hot_list(Path(scout_db).expanduser() if scout_db else hotlist.SCOUT_DB)
+    corpus = rc.corpus_top(home)
+    srcs = rc.sources(hot, corpus)
+    c = store.connect(home)
+    used, usage, err = "template", {"tokens_in": 0, "tokens_out": 0}, ""
+    cards: list[dict] = []
+    # flash first (gateway Flash tier, a cent or so), then the free intern, then the plain template
+    order = {"flash": ["flash", "intern"], "intern": ["intern"]}.get(engine, [])
+    errs: list[str] = []
+    for eng in (order if srcs else []):
+        est = rc.FLASH_MAX_USD if eng == "flash" else 0.0
+        if not pull.cap_allows(c, est):
+            errs.append(f"{eng}: monthly cap US${pull.MONTHLY_CAP_USD:g} reached")
+            continue
+        t0 = time.time()
+        usage = {"tokens_in": 0, "tokens_out": 0, "usd": 0.0}
+        fail = ""
+        try:
+            call = rc.call_flash if eng == "flash" else rc.call_intern
+            out, usage = call(rc.SYSTEM, rc.prompt(srcs, rc.format_priors(home)))
+            cards = [x for x in out.get("cards", []) if isinstance(x, dict)][:rc.N_CARDS]
+            if not cards:
+                fail = "no cards in reply"
+        except Exception as e:  # noqa: BLE001 - fall through to the next engine
+            fail = str(e)[:200]
+        store.add_spend(c, f"llm:cards:{eng}", float(usage.get("usd") or 0.0),
+                        usage["tokens_in"] + usage["tokens_out"],
+                        f"{day} {usage['tokens_in']} in / {usage['tokens_out']} out, {time.time() - t0:.0f} s"
+                        + (f", failed: {fail}" if fail else ""))
+        if cards:
+            used = eng
+            break
+        errs.append(f"{eng}: {fail}")
+    err = "; ".join(errs)
+    if not cards:
+        cards = rc.template_cards(srcs)
+        used = "template"
+    cards = [rc.enforce(x, srcs) for x in cards]
+    for i, x in enumerate(cards, 1):
+        x["card_id"] = f"{day}-{i}"
+    header = (f"{len(hot['x_hot'])} hot X posts (of {hot['x_all']} scored), {len(hot['scout'])} scout picks, "
+              f"{len(corpus)} corpus top-decile cards. Engine: {used}" + (f" ({err})" if err else "") + ".")
+    out_dir = home / "reel-cards" / day
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_atomic(out_dir / "cards.md", rc.render_md(cards, day, header))
+    write_atomic(out_dir / "cards.json", _json.dumps({"day": day, "engine": used, "cards": cards, "sources": srcs,
+                                                       "hot_x": hot["x_hot"][:20], "scout": hot["scout"]},
+                                                      ensure_ascii=False, indent=1))
+    lines = [header] + [f"{x['card_id']}: {x.get('line1', '')}" for x in cards] + [f"local: {out_dir}"]
+    if push and cards:
+        drive = Path(__file__).resolve().parents[1] / "scripts" / "drive_safe.py"
+        env = {**__import__("os").environ, "WONHEE_HOME": str(home)}
+        dest = f"reel-cards/{day}"
+        r = subprocess.run([sys.executable, str(drive), "push", "--new-project", str(out_dir), dest],
+                           capture_output=True, text=True, timeout=600, env=env)
+        if r.returncode != 0 and "already exists" in (r.stderr or r.stdout):
+            # a re-run the same day: never overwrite the morning's cards, add them beside it (as `wonhee ready` does)
+            dest = f"reel-cards/{day}/outputs/r-{datetime.now().strftime('%H%M')}"
+            r = subprocess.run([sys.executable, str(drive), "push", str(out_dir), dest],
+                               capture_output=True, text=True, timeout=600, env=env)
+        lines.append(f"drive: {dest} " + ("pushed" if r.returncode == 0 else
+                                          f"NOT pushed: {(r.stderr or r.stdout).strip()[-300:]}"))
+    log("\n".join(lines))
+    return bool(cards), "\n".join(lines)
+
+
+def trend(action: str, project: str, refs: list[str] | None = None, clips: list[str] | None = None,
+          bed: str | None = None, over_cap: str | None = None, progress=None) -> tuple[bool, str]:
+    """Trend reels (wonhee/trend.py, docs/playbooks/trend.md). Actions:
+    - pin PROJECT --ref ... --clip ...: measure once, before any cut: each ref's drop, beat, shot cuts and 5 fps
+      sheet; every ref's audio aligned to the first (FFT xcorr); timing.md/json relative to the drop with the median
+      consensus; a sheet and probe of every clip; taste_questions.md (all five at once); pin.json (status, hashes).
+    - build (alias v1) PROJECT: a `cut beats` spec from the pin on the consensus timeline, the bed placed so the drop
+      lands where the refs put it, rendered by `cut beats`; taste_questions.md next to the output. Refused without a
+      pin and past the 3-version cap (reel.json) unless over_cap carries Muk's reason."""
+    import json
+    import shutil
+
+    from wonhee import trend as tr
+    proj = Path(project).expanduser().resolve()
+    try:
+        if action == "pin":
+            p = tr.pin(proj, refs or [], clips or [], bed=bed, progress=progress)
+            c = p["consensus"]
+            lines = [f"pinned {proj / 'pin'}: {len(p['refs'])} refs, {len(p['clips'])} clips",
+                     f"consensus drop at {c['drop_at']:.2f} s (spread {c['drop_spread']:.2f} s), beat {c['period']} s, "
+                     f"length {c['length']:.2f} s, {sum(k['consensus'] for k in c['cuts'])} agreed cuts"]
+            lines.append(f"anchor ref {c['anchor']} (best match to the others)"
+                         + (f"; NOT the same recording of the sound: ref {', '.join(map(str, c['outliers']))} "
+                            f"(left out of the consensus)" if c["outliers"] else ""))
+            lines += [f"  ref {r['n']} {Path(r['file']).name}: drop {r['drop']} s; to ref 1 {r['offset_to_ref1']:+.3f} s "
+                      f"(peak {r['xcorr_peak']}); to anchor {r['offset_to_anchor']:+.3f} s (peak {r['xcorr_peak_anchor']})"
+                      for r in p["refs"]]
+            lines += [f"  clip {x['n']} {Path(x['file']).name}: {x['duration']} s {x['size'][0]}x{x['size'][1]} "
+                      f"{x['fps']} fps {'audio' if x['audio'] else 'NO AUDIO'}" for x in p["clips"]]
+            lines.append(f"next: answer {proj / 'pin' / 'taste_questions.md'} with Muk, then wonhee trend v1 {proj}")
+            return True, "\n".join(lines)
+        if action in ("build", "v1"):
+            notes = tr.gate(proj, over_cap=over_cap)
+            n = len(tr.load_reel(proj)["versions"]) + 1
+            spec, more = tr.build_spec(proj, n)
+            ok, text = cut("beats", str(spec), out=str(proj / "outputs" / f"v{n}"), over_cap=over_cap)
+            if ok:
+                shutil.copy(proj / "pin" / "taste_questions.md", proj / "outputs" / f"v{n}" / "taste_questions.md")
+                lands = json.loads(spec.read_text())["_trend"]
+                more.append(f"bed in at {json.loads(spec.read_text())['audio']['in']:.3f} s: the drop lands at "
+                            f"{lands['drop_lands_at']:.2f} s (refs: {lands['drop_at']:.2f} s)")
+                more.append(f"taste questions: {proj / 'outputs' / f'v{n}' / 'taste_questions.md'}")
+            return ok, "\n".join([*[x for x in notes if not x.startswith("OVER CAP")], f"spec {spec}", *more, text])
+        return False, f"unknown trend action {action!r} (pin, build, v1)"
+    except tr.TrendError as e:
+        return False, str(e)

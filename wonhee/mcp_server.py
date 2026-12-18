@@ -131,7 +131,8 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         only: list[int] | None = None, fit: bool = False, slack: float = 0.7, keep: list[int] | None = None,
         target_luma: float = 105.0, src: str | None = None, dst: str | None = None, clicks_db: float = -3.0,
         tz: str = "America/Toronto", search: bool = False, strength: float = 0.85, stack: str | None = None,
-        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0) -> str:
+        at: float = 0.0, dur: float | None = None, ref: str | None = None, ref_in: float = 0.0,
+        no_pin: str | None = None, over_cap: str | None = None) -> str:
     """Footage reels (the dayinlife shape; docs/production/footage.md). action: scan (target = footage folder:
     measured table of every clip, nested folders included, outputs/ skipped, cached in footage.json), pace (target =
     edit.json: read-time gate per card; fit=True tightens cards by speeding whole shots up), match (set each shot's
@@ -153,7 +154,23 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,
-                           clicks_db, tz, search, strength, stack, at, dur, ref, ref_in)
+                           clicks_db, tz, search, strength, stack, at, dur, ref, ref_in, no_pin,
+                           over_cap)
+    return text if ok else "FAIL\n" + text
+
+
+@mcp.tool()
+@_guard
+def trend(action: str, project: str, refs: list[str] | None = None, clips: list[str] | None = None,
+          bed: str | None = None, over_cap: str | None = None) -> str:
+    """Trend reels (docs/playbooks/trend.md). action: pin (refs = trend examples, URLs or files; clips = input
+    clips in order; bed = audio bed, default the first ref): writes <project>/pin/ with each ref's drop, beat, shot
+    cuts and 5 fps sheet, ref audio aligned by FFT xcorr, timing.md/json relative to the drop with a median consensus,
+    a sheet of every clip, taste_questions.md and pin.json. build / v1: a cut-beats spec on the consensus timeline
+    with the bed placed so the drop lands where the refs put it, rendered; refused without a pin and past the
+    3-version cap unless over_cap gives Muk's reason. cut beats on a kind=trend project also needs the pin (no_pin =
+    a logged reason to skip it)."""
+    ok, text = service.trend(action, project, refs, clips, bed, over_cap)
     return text if ok else "FAIL\n" + text
 
 
@@ -569,9 +586,34 @@ def card_check(paths: list[str]) -> str:
 
 @mcp.tool()
 @_guard
+def card_morning(day: str | None = None, push: bool = True, engine: str = "flash") -> str:
+    """Draft the day's 3 reel cards from the hot list (X velocity, scout picks) and the corpus top decile, remonbiz
+    template with 3 hook variants each; receipts point only at real sources or say "receipt needed". Writes
+    data/reel-cards/<day>/ and pushes to Drive reel-cards/<day>. Never posts."""
+    ok, text = service.cards_morning(get_settings(), day=day, push=push, engine=engine)
+    return text
+
+
+@mcp.tool()
+@_guard
 def card_schema() -> str:
     """The content card's JSON Schema 2020-12 (audience block, serial, credibility, originality, fresh evidence)."""
     return service.card_schema()
+
+
+@mcp.tool()
+@_guard
+def ready(push: bool = True, repredict: bool = False) -> str:
+    """Build today's ready-to-post pack (Drive content/ready-to-post/<date>/: files, caption, hashtags, slot, prediction
+    per finished unposted item). Never posts anything; Muk posts by hand."""
+    return service.ready(get_settings(), push=push, repredict=repredict)
+
+
+@mcp.tool()
+@_guard
+def ready_score(item: str, snapshot: str) -> str:
+    """Score a ready-pack prediction from a postgame snapshot (JSON text or a postgame slug with stored snapshots)."""
+    return service.ready_score(get_settings(), item, snapshot)
 
 
 @mcp.tool()
