@@ -228,7 +228,14 @@ def _cmd_cut(a, settings) -> int:
     ok, text = service.cut(a.action, a.target, footage=a.footage, work=a.work, out=a.out, only=a.only, fit=a.fit,
                            slack=a.slack, keep=a.keep, target_luma=a.target_luma, src=a.src, dst=a.dst,
                            clicks_db=a.clicks, tz=a.tz, search=a.search, strength=a.strength, stack=a.stack,
-                           at=a.at, dur=a.dur, ref=a.ref, ref_in=a.ref_in)
+                           at=a.at, dur=a.dur, ref=a.ref, ref_in=a.ref_in, no_pin=a.no_pin, over_cap=a.over_cap)
+    print(text)
+    return 0 if ok else 1
+
+
+def _cmd_trend(a, settings) -> int:
+    ok, text = service.trend(a.action, a.project, refs=a.ref, clips=a.clip, bed=a.bed, over_cap=a.over_cap,
+                             progress=lambda m: print(f"  .. {m}", flush=True))
     print(text)
     return 0 if ok else 1
 
@@ -268,6 +275,26 @@ def _cmd_postgame(a, settings) -> int:
             print(service.postgame_add(a.snapshot, a.pga, a.dry_run, a.force))
     except (ValueError, FileNotFoundError) as e:
         print(f"postgame: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _cmd_ready(a, settings) -> int:
+    try:
+        if a.action == "score":
+            if not (a.item and a.snapshot):
+                print("ready score ITEM SNAPSHOT (a JSON file or a postgame slug)", file=sys.stderr)
+                return 2
+            print(service.ready_score(settings, a.item, a.snapshot))
+        elif a.action == "posted":
+            if not (a.item and a.date):
+                print("ready posted ITEM --date YYYY-MM-DD [--unconfirmed]", file=sys.stderr)
+                return 2
+            print(service.ready_posted(settings, a.item, a.date, confirmed=not a.unconfirmed))
+        else:
+            print(service.ready(settings, push=not a.no_push, repredict=a.repredict))
+    except (ValueError, FileNotFoundError) as e:
+        print(f"ready: {e}", file=sys.stderr)
         return 2
     return 0
 
@@ -952,7 +979,20 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--dur", type=float, help="looks / fx / grid: seconds to process (looks default 3, fx and grid the rest)")
     s.add_argument("--ref", help="listen: the source the music bed was cut from; legible: the render without captions")
     s.add_argument("--ref-in", type=float, default=0.0, help="listen: where in --ref the bed starts (s)")
+    s.add_argument("--no-pin", metavar="WHY", help="beats: render a kind=trend project that has no pin/pin.json "
+                   "(the reason is logged in reel.json)")
+    s.add_argument("--over-cap", metavar="REASON", help="beats: render past the project's 3-version cap (reel.json); "
+                   "give Muk's reason, it is recorded")
     s.set_defaults(fn=_cmd_cut)
+    s = sub.add_parser("trend", help="trend reels: pin the refs' timing, drop, clips and taste questions before "
+                       "cutting, then build v1 on the refs' timeline (3-version cap; docs/playbooks/trend.md)")
+    s.add_argument("action", choices=["pin", "build", "v1"])
+    s.add_argument("project", help="the reel's project folder (pin/, reel.json, work/, outputs/ go in it)")
+    s.add_argument("--ref", action="append", default=[], help="pin: a trend example, URL or file (repeat)")
+    s.add_argument("--clip", action="append", default=[], help="pin: an input clip, in timeline order (repeat)")
+    s.add_argument("--bed", help="pin: the audio bed (default the first ref's audio)")
+    s.add_argument("--over-cap", metavar="REASON", help="build: render past the 3-version cap with Muk's reason")
+    s.set_defaults(fn=_cmd_trend)
     s = sub.add_parser("dayx", help="'day X of making Y': multi-device recordings (voice, iPad, face cam, laptop) in "
                        "one day folder -> synced, editorially cut 9:16 reel with re-take requests "
                        "(docs/production/dayx.md)")
@@ -1009,6 +1049,14 @@ def _parser() -> argparse.ArgumentParser:
     pi.add_argument("--clip-seconds", type=float, help="override the clip length read off the retention graph")
     pi.add_argument("--dry-run", action="store_true"); pi.add_argument("--force", action="store_true")
     pg.add_parser("schema"); s.set_defaults(fn=_cmd_postgame)
+    s = sub.add_parser("ready", help="the daily ready-to-post pack on Drive (files, caption, hashtags, slot, prediction); "
+                                     "never posts. `ready score ITEM SNAPSHOT` scores a prediction, `ready posted ITEM`")
+    s.add_argument("action", nargs="?", default="make", choices=["make", "score", "posted"])
+    s.add_argument("item", nargs="?"); s.add_argument("snapshot", nargs="?", help="score: JSON file or postgame slug")
+    s.add_argument("--no-push", action="store_true", help="write the local copy only")
+    s.add_argument("--repredict", action="store_true", help="append a fresh prediction row for every item")
+    s.add_argument("--date", help="posted: the day it went up"); s.add_argument("--unconfirmed", action="store_true")
+    s.set_defaults(fn=_cmd_ready)
     s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "
                                     "`score` writes the prediction-ledger row, `schema` prints the JSON Schema, "
                                     "`morning` drafts the day's 3 reel cards")

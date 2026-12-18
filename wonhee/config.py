@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     home: Path = REPO_ROOT / "data"
     creator_path: Path = REPO_ROOT / "creator.yaml"
+    drive_content: Path = Path.home() / "drive" / "content"  # the rclone mount of Drive content/ (read-only use)
 
     llm_model: str = "openai/gpt-6-luna"
     llm_base_url: str = "https://openrouter.ai/api/v1"
