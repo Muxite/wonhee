@@ -275,7 +275,7 @@ def test_mcp_server_tools_and_call(settings):
         "postgame_add": {"snapshot", "dry_run", "force"},
         "postgame_ingest": {"slug", "posted", "images", "taken", "clip_seconds", "dry_run", "force"}, "postgame_schema": set(),
         "card_check": {"paths"}, "card_schema": set(), "card_morning": {"day", "push", "engine"},
-        "ready": {"push", "repredict"}, "stage": {"action", "slug", "core", "card"}, "ready_score": {"item", "snapshot"},
+        "ready": {"push", "repredict"}, "stage": {"action", "slug", "core", "card", "state"}, "ready_score": {"item", "snapshot"},
         "card_score": {"path", "card_id", "posted_at", "reach", "sends", "saves", "follows", "keyword_comments",
                        "profile_visits", "notes", "dry_run"},
         "stagecraft_list": {"limit"},

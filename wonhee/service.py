@@ -2032,11 +2032,11 @@ def card_score(settings, path: str, card_id: str | None = None, posted_at: str =
     return f"{head}\n{json.dumps(row)}\ntarget unit: {unit}"
 
 
-def stage_new(settings, slug: str, core: str, card: str = "") -> str:
+def stage_new(settings, slug: str, core: str, card: str = "", state: str = "brief") -> str:
     """Write Drive content/stage/<slug>/ (brief.md template for one of the four cores, notes.md, review.md), then
     regenerate BOARD.md. Staging only: nothing renders (DESIGN Stage 6 "Stage")."""
     from wonhee import stage as st
-    d = st.new(settings.drive_content / "stage", slug, core, card=card)
+    d = st.new(settings.drive_content / "stage", slug, core, card=card, state=state)
     b = stage_board(settings)
     return f"wrote {d}/brief.md (+ notes.md, review.md)\n{b}"
 

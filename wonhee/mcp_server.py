@@ -596,11 +596,11 @@ def card_morning(day: str | None = None, push: bool = True, engine: str = "flash
 
 @mcp.tool()
 @_guard
-def stage(action: str, slug: str = "", core: str = "", card: str = "") -> str:
+def stage(action: str, slug: str = "", core: str = "", card: str = "", state: str = "brief") -> str:
     """Drive content/stage: action `new` writes stage/<slug>/brief.md for core counter|consumer|ladder|research
     (+ notes.md, review.md); `board` regenerates stage/BOARD.md. Staging only: never renders or posts."""
     if action == "new":
-        return service.stage_new(get_settings(), slug, core, card=card)
+        return service.stage_new(get_settings(), slug, core, card=card, state=state)
     if action == "board":
         return service.stage_board(get_settings())
     raise ValueError("action: new | board")

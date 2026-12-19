@@ -297,7 +297,7 @@ def _cmd_ready(a, settings) -> int:
 def _cmd_stage(a, settings) -> int:
     try:
         if a.sc == "new":
-            print(service.stage_new(settings, a.slug, a.core, card=a.card or ""))
+            print(service.stage_new(settings, a.slug, a.core, card=a.card or "", state=a.state))
         else:
             print(service.stage_board(settings))
     except (ValueError, FileNotFoundError, FileExistsError) as e:
@@ -1049,6 +1049,7 @@ def _parser() -> argparse.ArgumentParser:
     sn = sc.add_parser("new", help="write stage/<slug>/brief.md for one of the four cores (+ notes.md, review.md)")
     sn.add_argument("slug"); sn.add_argument("--core", required=True, choices=["counter", "consumer", "ladder", "research"])
     sn.add_argument("--card", help="the reel card id it came from, e.g. 2026-12-19-2")
+    sn.add_argument("--state", choices=["idea", "brief"], default="brief", help="idea = parked for the lead to think about")
     sc.add_parser("board", help="regenerate stage/BOARD.md (slug, core, state, next action, owner, receipts)")
     s.set_defaults(fn=_cmd_stage)
     s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "

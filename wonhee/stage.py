@@ -17,7 +17,7 @@ from pathlib import Path
 
 from wonhee.fsutil import write_atomic
 
-STATES = ["brief", "pinned", "v1", "v2", "v3-decide", "ready", "posted", "killed"]
+STATES = ["idea", "brief", "pinned", "v1", "v2", "v3-decide", "ready", "posted", "killed"]
 CORES = {
     "counter": {
         "name": "The Counter", "rank": 1, "role": "the proof that never stops",
@@ -115,7 +115,7 @@ Vision: `content/stage/_vision/VISION.md`. Muk reviews this brief, not just the 
 """
 
 
-def new(stage: Path, slug: str, core: str, *, card: str = "", today: str = "") -> Path:
+def new(stage: Path, slug: str, core: str, *, card: str = "", today: str = "", state: str = "brief") -> Path:
     """Create stage/<slug>/ with brief.md, notes.md and review.md. Refuses an existing brief (never overwrites)."""
     if not _SLUG.match(slug):
         raise ValueError(f"slug {slug!r}: lowercase letters, digits and dashes")
@@ -125,7 +125,9 @@ def new(stage: Path, slug: str, core: str, *, card: str = "", today: str = "") -
     if (d / "brief.md").exists():
         raise FileExistsError(f"{d / 'brief.md'} exists; edit it instead")
     d.mkdir(parents=True, exist_ok=True)
-    write_atomic(d / "brief.md", brief_md(slug, core, card=card, today=today))
+    if state not in ("idea", "brief"):
+        raise ValueError("a new reel starts as idea or brief")
+    write_atomic(d / "brief.md", brief_md(slug, core, card=card, today=today).replace("state: brief", f"state: {state}", 1))
     for name, body in (("notes.md", f"# Muk's notes: {slug}\n\n"),
                        ("review.md", f"# Review: {slug}\n\nReviewer verdicts (pass/fix, timestamps) and analyst "
                                      f"notes, newest first. Analysis after posting goes to content/analysis/.\n")):
@@ -186,15 +188,15 @@ def state_of(fm: dict, d: Path, project: Path | None, ready: dict[str, str]) -> 
     dirs = [d] + ([project] if project else [])
     ev = 0
     if _pinned(*dirs):
-        ev = 1
+        ev = 2
     n = _versions(*dirs)
     if n:
-        ev = max(ev, min(n, 3) + 1)  # v1=2, v2=3, v3-decide=4
+        ev = max(ev, min(n, 3) + 2)  # v1=3, v2=4, v3-decide=5
     st = ready.get(fm.get("slug", d.name))
     if st in ("ready", "held"):
-        ev = max(ev, 5)
+        ev = max(ev, 6)
     elif st in ("posted", "reported_posted"):
-        ev = 6
+        ev = 7
     return STATES[max(idx, ev)]
 
 
@@ -234,7 +236,7 @@ def board(stage: Path, *, projects: Path | None = None, catalog: Path | None = N
         f, m, n = receipts(text, stage.parent)
         core = fm.get("core", "?")
         rank = CORES.get(core, {}).get("rank", 9)
-        rows.append((STATES.index(st) == 7, rank, d.name,
+        rows.append((st == "killed", rank, d.name,
                      f"| {d.name} | {core} | {st} | {fm.get('next', '?')} | {fm.get('owner', '?')} | "
                      f"{f} ok" + (f", {m} missing" if m else "") + (f", {n} needed" if n else "") + " |"))
     rows.sort()

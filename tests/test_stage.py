@@ -71,3 +71,14 @@ def test_board_rows_in_rank_order_killed_last_and_ready_catalog(tmp_path):
     assert "| ladder-01 | ladder | ready |" in md and "| consumer-01 | consumer | killed |" in md
     assert "STAGING ONLY" in md and "2026-12-19 07:30" in md
     assert st.write_board(root).name == "BOARD.md"
+
+
+def test_idea_state_sits_before_brief_and_evidence_still_moves_it(tmp_path):
+    root = tmp_path / "content" / "stage"
+    d = st.new(root, "stats-trap-01", "consumer", state="idea")
+    fm = st.front_matter((d / "brief.md").read_text())
+    assert fm["state"] == "idea" and st.state_of(fm, d, None, {}) == "idea"
+    (d / "outputs" / "v1").mkdir(parents=True)
+    assert st.state_of(fm, d, None, {}) == "v1"
+    with pytest.raises(ValueError):
+        st.new(root, "x", "consumer", state="ready")
