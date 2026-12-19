@@ -87,9 +87,11 @@ Hand-offs are assignments: maker → `wonhee-lead` (status `todo`, preview + fil
    1. Re-read the task's comments posted since your run started; a new comment from Muk is part of this round.
    2. Post the hand-off comment (`POST …/issues/{id}/comments`, check for 201): what changed, the local
       `outputs/vN` path, the listen result, any `Conflict:` lines. Attach preview + blank.
-   3. **Last call of the run**, separately: assign the task to `wonhee-lead`, status `todo`. Paperclip kills your
-      run when the task is reassigned; a comment sent in the same PATCH can be lost (it was, twice, on AUT-261).
-   Don't push drafts to Drive: the lead pushes the version that passes review. On a `fix`, the same task comes back
+   3. **Last call of the run**, separately. A task labelled `flow:wonhee.deliverable` (made by `flow start`,
+      automax D-054): set its status `done`; Paperclip itself sends it to the reviewer, then to approval, and back
+      to you on a `fix` (do not assign it to anyone). Any other task: assign it to `wonhee-lead`, status `todo`. A
+      comment sent in the same PATCH can be lost (it was, twice, on AUT-261), so post it first.
+   Don't push drafts to Drive: the reviewer pushes the version it passes (flow tasks), or the lead (other tasks). On a `fix`, the same task comes back
    with the reviewer's notes; first `git -C <worktree> rebase main` so tools added since you started are there.
 
 ## Fixed

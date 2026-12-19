@@ -45,7 +45,8 @@ you read first and update before you stop. One Paperclip task is one conversatio
 - **Use Wonhee's tools first** (`uv run wonhee node list`, `docs/TOOLS.md`). A project's own scripts are fine
   for that project; promote anything reused (AGENTS.md › Shared work).
 - **Team hand-off** (tasks from `wonhee-lead`): follow `docs/families/content.md` step 5 exactly: re-read new
-  comments, post the hand-off comment on its own, and only then, as the last call, assign the task to `wonhee-lead`
+  comments, post the hand-off comment on its own, and only then, as the last call: a `flow:wonhee.deliverable` task
+  is set `done` (Paperclip routes it to review); any other task is assigned to `wonhee-lead`
   with status `todo` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`, no
   comment in that PATCH; Paperclip refuses `in_review` for an agent); it routes review. A task Muk assigned you directly goes back to
   Muk as `in_review`, as before.
