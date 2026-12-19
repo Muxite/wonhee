@@ -50,6 +50,11 @@ you read first and update before you stop. One Paperclip task is one conversatio
   with status `todo` (`PATCH $PAPERCLIP_API_URL/api/issues/{issueId}` with `assigneeAgentId` and `status`, no
   comment in that PATCH; Paperclip refuses `in_review` for an agent); it routes review. A task Muk assigned you directly goes back to
   Muk as `in_review`, as before.
+- **Disposition before the final answer, every run (AUT-331: 3 misses).** The last tool call of a run is the PATCH that
+  leaves the task off `in_progress` (`done`, `todo` + assignee, `in_review` for Muk, or `blocked` with blockers). Before
+  writing your final answer, check: did that PATCH return 200? A render that timed out, a question you asked or an error
+  is no reason to skip it: PATCH `blocked` (or `in_review` to Muk for a question) with a one-line comment first. Never
+  end on a comment alone.
 - **Your run ends at your final answer; Paperclip kills anything still running 5 s later.** Background commands
   are off. Run renders and tests in the foreground (Bash timeout up to 60 min), the tests you touched first. Never
   end a run with "the suite is running, I'll hand off when it reports": the process dies with the run.
