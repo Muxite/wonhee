@@ -2032,6 +2032,26 @@ def card_score(settings, path: str, card_id: str | None = None, posted_at: str =
     return f"{head}\n{json.dumps(row)}\ntarget unit: {unit}"
 
 
+def stage_new(settings, slug: str, core: str, card: str = "") -> str:
+    """Write Drive content/stage/<slug>/ (brief.md template for one of the four cores, notes.md, review.md), then
+    regenerate BOARD.md. Staging only: nothing renders (DESIGN Stage 6 "Stage")."""
+    from wonhee import stage as st
+    d = st.new(settings.drive_content / "stage", slug, core, card=card)
+    b = stage_board(settings)
+    return f"wrote {d}/brief.md (+ notes.md, review.md)\n{b}"
+
+
+def stage_board(settings) -> str:
+    """Regenerate Drive content/stage/BOARD.md from each reel's brief.md and the evidence on disk."""
+    from wonhee import stage as st
+    root = settings.drive_content / "stage"
+    if not root.is_dir():
+        raise FileNotFoundError(f"no stage folder at {root}")
+    path = st.write_board(root, projects=settings.home / "projects",
+                          catalog=settings.home / "audience" / "ready-catalog.json")
+    return f"wrote {path}"
+
+
 def ready(settings, *, push: bool = True, repredict: bool = False, now=None, pusher=None) -> str:
     """The daily ready-to-post pack (DESIGN Stage 6 "Ready pack"). Never posts: writes README.md + index.json locally
     and pushes them to Drive content/ready-to-post/<date>/ through scripts/drive_safe.py."""

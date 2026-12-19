@@ -596,6 +596,18 @@ def card_morning(day: str | None = None, push: bool = True, engine: str = "flash
 
 @mcp.tool()
 @_guard
+def stage(action: str, slug: str = "", core: str = "", card: str = "") -> str:
+    """Drive content/stage: action `new` writes stage/<slug>/brief.md for core counter|consumer|ladder|research
+    (+ notes.md, review.md); `board` regenerates stage/BOARD.md. Staging only: never renders or posts."""
+    if action == "new":
+        return service.stage_new(get_settings(), slug, core, card=card)
+    if action == "board":
+        return service.stage_board(get_settings())
+    raise ValueError("action: new | board")
+
+
+@mcp.tool()
+@_guard
 def card_schema() -> str:
     """The content card's JSON Schema 2020-12 (audience block, serial, credibility, originality, fresh evidence)."""
     return service.card_schema()

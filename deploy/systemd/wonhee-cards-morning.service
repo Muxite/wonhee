@@ -1,5 +1,5 @@
 [Unit]
-Description=Wonhee morning reel cards: 3 cards from the hot list + corpus to Drive reel-cards/<day> (never posts)
+Description=Wonhee morning: stage BOARD.md, then reel cards: 3 cards from the hot list + corpus to Drive reel-cards/<day> (never posts)
 After=network-online.target
 
 [Service]
@@ -9,5 +9,7 @@ Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=WONHEE_CAPPED=1
 MemoryMax=2G
 MemorySwapMax=0
+# stage board first ('-': a board failure never blocks the cards); fast, no model
+ExecStart=-%h/projects/wonhee/.venv/bin/python -m wonhee.cli stage board
 ExecStart=%h/projects/wonhee/.venv/bin/python -m wonhee.cli card morning
 TimeoutStartSec=1800

@@ -294,6 +294,18 @@ def _cmd_ready(a, settings) -> int:
     return 0
 
 
+def _cmd_stage(a, settings) -> int:
+    try:
+        if a.sc == "new":
+            print(service.stage_new(settings, a.slug, a.core, card=a.card or ""))
+        else:
+            print(service.stage_board(settings))
+    except (ValueError, FileNotFoundError, FileExistsError) as e:
+        print(f"stage: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _cmd_card(a, settings) -> int:
     try:
         if a.cc == "schema":
@@ -1031,6 +1043,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--repredict", action="store_true", help="append a fresh prediction row for every item")
     s.add_argument("--date", help="posted: the day it went up"); s.add_argument("--unconfirmed", action="store_true")
     s.set_defaults(fn=_cmd_ready)
+    s = sub.add_parser("stage", help="Drive content/stage: one folder per reel (brief, pin, versions, review, notes) "
+                                     "and BOARD.md; staging only, never renders or posts")
+    sc = s.add_subparsers(dest="sc", required=True)
+    sn = sc.add_parser("new", help="write stage/<slug>/brief.md for one of the four cores (+ notes.md, review.md)")
+    sn.add_argument("slug"); sn.add_argument("--core", required=True, choices=["counter", "consumer", "ladder", "research"])
+    sn.add_argument("--card", help="the reel card id it came from, e.g. 2026-12-19-2")
+    sc.add_parser("board", help="regenerate stage/BOARD.md (slug, core, state, next action, owner, receipts)")
+    s.set_defaults(fn=_cmd_stage)
     s = sub.add_parser("card", help="content cards (the audience-block contract): `check` runs the hard gates, "
                                     "`score` writes the prediction-ledger row, `schema` prints the JSON Schema, "
                                     "`morning` drafts the day's 3 reel cards")
