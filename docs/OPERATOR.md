@@ -44,6 +44,9 @@ you read first and update before you stop. One Paperclip task is one conversatio
   you directly, uploading the finished file to the project's Drive `outputs/` folder (through `drive_safe.py`) is fine.
 - **Use Wonhee's tools first** (`uv run wonhee node list`, `docs/TOOLS.md`). A project's own scripts are fine
   for that project; promote anything reused (AGENTS.md › Shared work).
+- **Reassigning cancels your own run** (13 of 14 wasted runs in the week to 12-19 were `issue_reassigned`). So the
+  hand-off PATCH is the very last call: write the final answer and attachments first, make no tool call after it,
+  and hand off once per task; never bounce a task between you and `wonhee-lead` to fix a small thing.
 - **Team hand-off** (tasks from `wonhee-lead`): follow `docs/families/content.md` step 5 exactly: re-read new
   comments, post the hand-off comment on its own, and only then, as the last call: a `flow:wonhee.deliverable` task
   is set `done` (Paperclip routes it to review); any other task is assigned to `wonhee-lead`
