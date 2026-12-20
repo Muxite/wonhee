@@ -31,7 +31,7 @@ REVIEW_FPS = 5.0
 HOOK_S = 1.5
 # Every digit run on screen is a number, inside words too ("p99", "3x", "Qwen3"): names with digits are receipted
 # through series.json facts. Signs, grouping, decimals and exponents stay part of the number they belong to.
-NUM_RE = re.compile(r"(?<![\d.])((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
+NUM_RE = re.compile(r"(?<!\d)(?<!\d\.)((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
 REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
 CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
 
@@ -269,7 +269,8 @@ def secret_scan(text: str) -> list[str]:
     """Secret-shape patterns found in OCR text, also with each line's spaces removed (OCR reads "sk-abc" as
     "sk- abc", and a split token matches no pattern)."""
     found = []
-    variants = [text, "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines()), re.sub(r"\s+", "", text)]
+    variants = [text, re.sub(r"([-_:=/])\s+", r"\1", text),                # "sk- abc" -> "sk-abc", word edge kept
+                "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines()), re.sub(r"\s+", "", text)]
     for pat in rig.SECRET_SHAPES + [CANARY_RE]:
         if any(pat.search(v) for v in variants):
             found.append(pat.pattern[:40])
@@ -573,6 +574,9 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
             options.append(f"(hook drafts failed: {type(e).__name__})")
     checked = []
     for h in options:
+        if rig.secret_hits(h) or secret_scan(h):      # never written anywhere, not even as a held option
+            checked.append(("(a drafted hook held: secret shape)", ["secret"]))
+            continue
         _, bad = receipts_for_text(h, allowed, logged)
         checked.append((h, bad))
     usable = [h for h, bad in checked if not bad and not h.startswith("(")]

@@ -121,6 +121,7 @@ def test_split_secret_is_found():
     assert sr.secret_scan("note CANARY-3-0a1b2c")
     assert sr.secret_scan("sk-abcdefghij\nklmnopqrstu") and sr.secret_scan("CANARY-\nabcdef")
     assert sr.numbers_in("38.8,999") == ["38.8", "999"]
+    assert sr.numbers_in("latency...999 ms") and sr.secret_scan("using sk- abcdefghijklmnopqrstu")
 
 
 def test_receipted_cut_passes_strict_checks(tmp_path):
@@ -132,10 +133,12 @@ def test_receipted_cut_passes_strict_checks(tmp_path):
     md, js = sr.write_review(r)
     assert md.name == "dayx_rig_preview_v1.review.md" and "Verdict: PASS" in md.read_text()
     assert sr.write_review(r)[0].name == "dayx_rig_preview_v1.review-2.md"        # never overwrites
-    out = sr.pack(js, tmp_path / "ready", hook_fn=lambda *a: ["WE HIT 999 TOK/S", "ONE GPU, 36.5 S BASELINE"])
+    out = sr.pack(js, tmp_path / "ready", hook_fn=lambda *a: ["WE HIT 999 TOK/S", "ONE GPU, 36.5 S BASELINE",
+                                                                  "sk-abcdefghijklmnopqrstu"])
     assert out.name == "fastest-agent-day-00-v1"
     hooks = (out / "hooks.md").read_text()
     assert "HELD (no receipt for 999)" in hooks and "ok: ONE GPU, 36.5 S BASELINE" in hooks
+    assert "sk-abc" not in hooks + (out / "caption.txt").read_text()
     assert (out / "fastest-agent-day-00.mp4").exists() and "268.1" in (out / "caption.txt").read_text()
     assert sr.pack(js, tmp_path / "ready").name == "fastest-agent-day-00-v2"
     with open(cut, "ab") as f:                   # the cut changes after its review: no pack
