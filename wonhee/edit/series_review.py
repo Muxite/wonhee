@@ -33,6 +33,9 @@ HOOK_S = 1.5
 # through series.json facts. Signs, grouping, decimals and exponents stay part of the number they belong to.
 NUM_RE = re.compile(r"(?<!\d)(?<!\d\.)((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
 REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
+# a speed claim: a number with a time unit ("38.8 s", "78 SECONDS", "3.1 min"); hours are run lengths, not speeds
+SPEED_RE = re.compile(NUM_RE.pattern + r"\s*(?:s|sec|secs|seconds?|min|mins|minutes?)(?![a-z])", re.I)
+OLD_SET_RE = re.compile(r"\bold\s+set\b", re.I)
 CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
 
 
@@ -175,6 +178,47 @@ def allowed_numbers(ep: int, cfg: dict, telemetry: list[dict], day: int | None) 
             for x in numbers_in(v["set"]):
                 ok.setdefault(x, f"the set's name {v['set']}")
     return ok
+
+
+def _key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def series_metric(cfg: dict, telemetry: list[dict]) -> tuple[str, str] | None:
+    """(set, metric) the series is scored on: series.json "metric" {"set", "unit"}, else the session's static
+    scoreboard row. None when neither names one."""
+    m = cfg.get("metric")
+    if isinstance(m, dict) and m.get("set") and m.get("unit"):
+        return str(m["set"]), str(m["unit"])
+    for e in telemetry:
+        if e.get("type") == "scoreboard" and e.get("mode", "static") == "static" and e.get("set") and e.get("metric"):
+            return str(e["set"]), str(e["metric"])
+    return None
+
+
+def series_speeds(pair: tuple[str, str], cfg: dict, telemetry: list[dict]) -> dict[str, str]:
+    """speed number -> source, for numbers measured on the series' own (set, metric): session scoreboard rows with
+    that set and metric, and ledger rows whose metric cell is that metric and that name the set."""
+    sk, mk = _key(pair[0]), _key(pair[1])
+    out: dict[str, str] = {}
+    for e in telemetry:
+        if e.get("type") in ("scoreboard", "scoreboard_live") and isinstance(e.get("value"), (int, float)) \
+                and _key(e.get("set", "")).startswith(sk) and _key(e.get("metric", "")) == mk:
+            out.setdefault(norm(f"{e['value']:g}"), f"session scoreboard ({e.get('set')}, {e.get('metric')})")
+    lp = cfg.get("ledger")
+    if lp and Path(lp).expanduser().is_file():
+        header, rows = ledger_rows(Path(lp).expanduser())
+        if "metric" in header and "before → after" in header:
+            mi, bi = header.index("metric"), header.index("before → after")
+            for n, cells in enumerate(rows, 1):
+                if _key(cells[mi]) == mk and any(sk in _key(c) for c in cells):
+                    for x in numbers_in(cells[bi]):
+                        out.setdefault(x, f"ledger row {n} ({pair[0]}, {pair[1]})")
+    return out
+
+
+def speed_claims(text: str) -> list[str]:
+    return [norm(m.group(1)) for m in SPEED_RE.finditer(text)]
 
 
 def logged_texts(telemetry: list[dict]) -> list[str]:
@@ -441,7 +485,41 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
     checks.append(Check("receipts", not rec_bad, True,
                         f"{len(rec_ok)} numbers receipted, {len(rec_bad)} not", rec_bad + rec_ok[:12]))
 
-    # 6. leak gate (strict): the studio gate's verdict, the canary test, and a secret scan of every reviewed frame
+    # 6. one metric (strict): every speed on screen is on the series' (set, metric), or sits beside an "old set"
+    # label in the same caption or band. Two speeds from different sets read as one number to a viewer.
+    pair = series_metric(cfg, tel)
+    one_bad, one_ok = [], []
+    claims = [(f"{b['beat']} caption", b.get("caption", "")) for b in beats]
+    claims += [(f"{b['beat']} chip", f"{v.get('value')} s per {v.get('per')} ({v.get('set')})")
+               for b in beats for v in b.get("chip", []) if isinstance(v.get("value"), (int, float))]
+    if pair is None:
+        if any(speed_claims(t) for _, t in claims):
+            one_bad.append("speeds on screen but no series metric (series.json \"metric\" or a static scoreboard row)")
+    else:
+        speeds = series_speeds(pair, cfg, tel)
+        for b in beats:                       # chips are typed: their set and metric must be the series' own
+            for v in b.get("chip", []):
+                if v.get("set") and (not _key(v["set"]).startswith(_key(pair[0]))
+                                     or _key(f"s per {v.get('per', '')}") != _key(pair[1])):
+                    one_bad.append(f"{b['beat']} chip shows {v.get('set')} s per {v.get('per')}, series is "
+                                   f"{pair[0]} {pair[1]}")
+        seen = set()
+        for where, text in claims + [(f"{t:.1f}s {k}", " ".join(x for x, _ in ocr_lines(bands_[k], min_conf=0)))
+                                     for t, bands_, _ in ocr for k in ("banner", "captions")]:
+            for x in speed_claims(text):
+                if (x, text) in seen:
+                    continue
+                seen.add((x, text))
+                if x in speeds:
+                    one_ok.append(f"{x} s: {speeds[x]}")
+                elif not OLD_SET_RE.search(text):
+                    one_bad.append(f"{where} {text[:80]!r}: {x} is not a {pair[0]} '{pair[1]}' number; label it "
+                                   f"'old set' or cut it")
+    checks.append(Check("one metric", not one_bad, True,
+                        (f"series metric {pair[0]}, {pair[1]}: " if pair else "") +
+                        f"{len(set(one_ok))} speeds on it, {len(one_bad)} off it", one_bad[:10] + sorted(set(one_ok))[:4]))
+
+    # 7. leak gate (strict): the studio gate's verdict, the canary test, and a secret scan of every reviewed frame
     leak = []
     red = folder / "redaction.json"
     try:

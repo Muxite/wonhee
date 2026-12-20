@@ -20,7 +20,7 @@ GAINS = """# ledger
 |---|---|---|---|---|---|---|---|---|---|---|
 | 12-19 | model | swap model | tasks/h | 568 → 1,487 | 2.62x | gate | keep | MoE | 19ca73e191 | banked |
 | 12-20 | harness | miroflow | useful/h | 4.3 → 22.5 | 5.2x | 35 tasks | keep | 78 s per task | 2aac20188c | banked |
-| 12-20 | baseline | Claude on simpleqa | s per correct answer | — → 36.5 | baseline | 50 x 3 seeds | reference | cloud | | no |
+| 12-20 | baseline | Claude on simpleqa-50-v1 | s per correct answer | — → 36.5 | baseline | 50 x 3 seeds | reference | cloud | | no |
 | 12-20 | runtime | spec decode | tok/s | 165.6 → 268.1 | 1.62x | L1 | keep | | e18f | day 0 |
 """
 
@@ -148,7 +148,7 @@ def test_receipted_cut_passes_strict_checks(tmp_path):
 
 
 def test_banked_number_fails_receipts_until_revealed(tmp_path):
-    cut = make(tmp_path, [("hook", 1.5, "MY AGENT ANSWERS IN 78 SECONDS"), ("intro", 2.5, "DAY 0")])
+    cut = make(tmp_path, [("hook", 1.5, "MY AGENT DID 78 TASKS"), ("intro", 2.5, "DAY 0")])
     r = sr.review(cut)
     assert r["verdict"] == "FAIL" and r["strict_fail"] == ["receipts"]
     assert any("78" in x for x in check(r, "receipts")["items"])
@@ -192,3 +192,26 @@ def test_dayx_ingest_skips_the_rig_board(tmp_path):
     for n in ("board.mp4", "face-01.mp4", "voice-01.wav", "dayx_rig_preview_v1.mp4"):
         (tmp_path / n).write_bytes(b"x")
     assert [p.name for p in session.media_files(tmp_path)] == ["face-01.mp4", "voice-01.wav"]
+
+
+def test_speed_claims_and_series_speeds(tmp_path):
+    assert sr.speed_claims("78 SECONDS ON ONE GPU, 38.8s/answer, 3.1 min, 9 hours, 50 sets") == ["78", "38.8", "3.1"]
+    (tmp_path / "GAINS.md").write_text(GAINS)
+    cfg = {"ledger": str(tmp_path / "GAINS.md")}
+    pair = sr.series_metric(cfg, [SB])
+    assert pair == ("SimpleQA-50", "s per correct answer")
+    sp = sr.series_speeds(pair, cfg, [SB, {"type": "scoreboard_live", "set": "boss-12", "value": 157.7,
+                                           "metric": "s per grounded answer"}])
+    assert "38.8" in sp and "36.5" in sp and "157.7" not in sp and "78" not in sp
+    assert sr.series_metric({"metric": {"set": "X-9", "unit": "s per task"}}, [SB]) == ("X-9", "s per task")
+
+
+def test_two_speed_metrics_fail_unless_old_set_labelled(tmp_path):
+    cut = make(tmp_path / "a", [("hook", 1.5, "AN ANSWER IN 78 SECONDS"), ("intro", 1.5, "DAY 0 OF ONE GPU")])
+    r = sr.review(cut)
+    assert "one metric" in r["strict_fail"]
+    assert any("78" in x and "old set" in x for x in check(r, "one metric")["items"])
+    cut = make(tmp_path / "b", [("hook", 1.5, "38.8 SECONDS PER CORRECT ANSWER"),
+                                ("intro", 1.5, "OLD SET: 78 SECONDS PER TASK")])
+    r = sr.review(cut)
+    assert check(r, "one metric")["ok"], check(r, "one metric")
