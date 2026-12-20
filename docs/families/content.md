@@ -30,6 +30,7 @@ segment, the fear and the signal the piece is built to win. Unsure whether he al
 | Drive | `scripts/drive_safe.py` | footage read-only; the maker never pushes drafts, the lead pushes the version that passed review |
 | Trend / beat-cut reels | `uv run wonhee cut beats spec.json` ([footage.md › Beat cuts](../production/footage.md#beat-cuts-trend-reels)) | one continuous music bed, dips, inserts, per-shot fx, an `events.jpg` for review |
 | Past results | `docs/postgame/` | what worked; reuse the winners' structure |
+| Series receipts | Drive `docs/reports/local-models/GAINS.md` (x-factors ledger), `content/series/<series>/day-NN/` logs | a series episode (`stage/<series>/SERIES.md`) shows only logged numbers; banked improvements are revealed one per episode |
 
 Past deliverables to borrow from: `data/projects/*/STATUS.md` (each says how to re-render it).
 

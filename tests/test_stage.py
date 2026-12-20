@@ -82,3 +82,20 @@ def test_idea_state_sits_before_brief_and_evidence_still_moves_it(tmp_path):
     assert st.state_of(fm, d, None, {}) == "v1"
     with pytest.raises(ValueError):
         st.new(root, "x", "consumer", state="ready")
+
+
+def test_board_lists_series_episodes_and_trials_first(tmp_path):
+    root = tmp_path / "content" / "stage"
+    st.new(root, "counter-01", "counter", today="2026-12-19")
+    series = root / "fastest-agent"
+    series.mkdir()
+    (series / "SERIES.md").write_text("# series\n")
+    for sub in ("ep-00", "ep-01", "trials/t01"):
+        (series / sub).mkdir(parents=True)
+        (series / sub / "brief.md").write_text(
+            f"---\nslug: fastest-agent/{sub}\ncore: series\nstate: brief\nowner: wonhee-lead\nnext: review\n---\n")
+    (root / "loose" / "deep").mkdir(parents=True)          # no SERIES.md: nested briefs are not rows
+    (root / "loose" / "deep" / "brief.md").write_text("---\ncore: counter\n---\n")
+    text = st.board(root, now=datetime(2026, 12, 20, 8, 0))
+    rows = [l.split("|")[1].strip() for l in text.splitlines() if l.startswith("| ") and "reel" not in l]
+    assert rows == ["fastest-agent/ep-00", "fastest-agent/ep-01", "fastest-agent/trials/t01", "counter-01"]

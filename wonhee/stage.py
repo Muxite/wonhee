@@ -216,15 +216,29 @@ def ready_states(catalog: Path | None) -> dict[str, str]:
     return out
 
 
+SERIES_RANK = 0  # a named series Muk approved outranks the single-trial cores (fastest-agent, 2026-12-20)
+
+
+def series_briefs(stage: Path) -> list[Path]:
+    """Every stage/<slug>/brief.md, plus the briefs inside a series folder (one holding SERIES.md): its episodes
+    (<series>/<ep>/brief.md) and one level more for groups such as trials (<series>/trials/<t>/brief.md)."""
+    stage = Path(stage)
+    found = set(stage.glob("*/brief.md"))
+    for s in stage.glob("*/SERIES.md"):
+        found |= set(s.parent.glob("*/brief.md")) | set(s.parent.glob("*/*/brief.md"))
+    return sorted(found)
+
+
 def board(stage: Path, *, projects: Path | None = None, catalog: Path | None = None, mode: str = "STAGING ONLY",
           now: datetime | None = None) -> str:
-    """BOARD.md text: one row per stage/<slug>/brief.md, in core rank order."""
+    """BOARD.md text: one row per brief (series_briefs), series first, then core rank order."""
     stage = Path(stage)
     ready = ready_states(catalog)
     rows = []
-    for b in sorted(stage.glob("*/brief.md")):
+    for b in series_briefs(stage):
         d = b.parent
-        if d.name.startswith("_"):
+        name = d.relative_to(stage).as_posix()
+        if any(part.startswith("_") for part in d.relative_to(stage).parts):
             continue
         text = b.read_text()
         fm = front_matter(text)
@@ -235,9 +249,9 @@ def board(stage: Path, *, projects: Path | None = None, catalog: Path | None = N
         st = state_of(fm, d, proj, ready)
         f, m, n = receipts(text, stage.parent)
         core = fm.get("core", "?")
-        rank = CORES.get(core, {}).get("rank", 9)
-        rows.append((st == "killed", rank, d.name,
-                     f"| {d.name} | {core} | {st} | {fm.get('next', '?')} | {fm.get('owner', '?')} | "
+        rank = SERIES_RANK if "/" in name else CORES.get(core, {}).get("rank", 9)
+        rows.append((st == "killed", rank, name,
+                     f"| {name} | {core} | {st} | {fm.get('next', '?')} | {fm.get('owner', '?')} | "
                      f"{f} ok" + (f", {m} missing" if m else "") + (f", {n} needed" if n else "") + " |"))
     rows.sort()
     stamp = (now or datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %Z").strip()
