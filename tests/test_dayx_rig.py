@@ -248,3 +248,21 @@ def test_session_name_and_day_are_sanitised(tmp_path):
     s = rig.load(f)
     assert s.name == "held" and s.day == "?"
     assert "CANARY" not in json.dumps(rig.default_plan(s))
+
+
+def test_newline_before_the_command_in_the_same_event_is_not_its_enter(tmp_path):
+    enter = (T0 + 5.0) - (T0 + 0.852)
+    evs = [[0.01, "o", "$ "], [round(enter, 3), "o", "\r\n$ ask x "], [round(enter + 2.0, 3), "o", "\r\n"]]
+    f = _session(tmp_path / "day", {"term1.cast": evs})
+    meta = json.loads((f / "telemetry.jsonl").read_text().splitlines()[0])
+    (f / "telemetry.jsonl").write_text(json.dumps(dict(meta, cmd="ask x")) + "\n")
+    s = rig.load(f)
+    errs, _ = rig.cmd_sync(s, s.casts["term1.cast"])
+    assert errs and max(errs) > 1.5
+
+
+def test_refusal_reasons_never_carry_residual_details(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)},
+                 residual={"term1.cast": {"CANARY-abcdefgh": 1}})
+    s = rig.load(f)
+    assert "CANARY" not in s.casts["term1.cast"].refused

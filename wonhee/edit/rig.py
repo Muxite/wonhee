@@ -157,16 +157,16 @@ def gate(folder: Path, s: Session) -> list[str]:
     if red is None:
         reason = "no redaction.json"
     elif red.get("verdict") != "clean":
-        reason = f"redaction verdict {red.get('verdict')!r}"
+        reason = "redaction verdict is not clean"
     elif s.canary is not None and s.canary.get("verdict") != "PASS":
-        reason = f"canary test {s.canary.get('verdict')!r}"
+        reason = "canary test did not PASS"
     else:
         reason = ""
     for name, c in s.casts.items():
         if reason:
             c.refused = reason
         elif (red.get("residual") or {}).get(name):
-            c.refused = f"residual hits {red['residual'][name]}"
+            c.refused = "residual hits in redaction.json"   # fixed text: the details never reach the plan
         elif name not in (red.get("artifacts") or {}):
             c.refused = "not listed in redaction.json"
         else:
@@ -242,11 +242,13 @@ def cmd_sync(s: Session, c: Cast) -> tuple[list[float], int]:
     """For each logged command (telemetry `cmd`, preexec time on the session clock), find that command's text in the
     cast stream, in order, and the first Enter after it; the error is |Enter time - preexec time|. Returns (errors,
     commands not found in the cast). Measured, not assumed: an unrelated newline cannot stand in for the Enter."""
-    pos, stream = [], ""
+    newlines, stream = [], ""   # (stream offset of each newline character, its event's session time)
     for e in c.events:
         if len(e) > 2 and e[1] == "o":
-            stream += vt.TOKEN_RE.sub(lambda m: m.group(7) or ("\n" if m.group(6) == "\n" else ""), e[2])
-            pos.append((len(stream), c.abs_t(float(e[0])), "\n" in e[2]))
+            piece = vt.TOKEN_RE.sub(lambda m: m.group(7) or ("\n" if m.group(6) == "\n" else ""), e[2])
+            t = c.abs_t(float(e[0]))
+            newlines += [(len(stream) + i, t) for i, ch in enumerate(piece) if ch == "\n"]
+            stream += piece
     errs, missing, cursor = [], 0, 0
     for e in s.telemetry:
         if e.get("type") != "cmd":
@@ -257,7 +259,7 @@ def cmd_sync(s: Session, c: Cast) -> tuple[list[float], int]:
             missing += 1
             continue
         end = k + len(text)
-        enter = next((t for p, t, nl in pos if nl and p > end), None)
+        enter = next((t for p, t in newlines if p >= end), None)
         if enter is None:
             missing += 1
             continue
