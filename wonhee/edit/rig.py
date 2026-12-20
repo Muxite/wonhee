@@ -47,7 +47,7 @@ SECRET_SHAPES = [re.compile(p) for p in (
     r"\btskey-[A-Za-z0-9-]{10,}", r"\bAKIA[0-9A-Z]{16}\b", r"\bxox[abpr]-[A-Za-z0-9-]{10,}", r"\bAIza[0-9A-Za-z_-]{30,}",
     r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}", r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.",
     r"(?i)[A-Z0-9_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*[\"']?\s*[=:]\s*[\"']?[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
-    r"(?i)--?(?:api[-_]?key|token|secret|passw(?:or)?d|auth)(?:[ =]+['\"]?)[^\s*'\"]", r"\$'[^'*]{6,}'",
+    r"(?i)--?(?:api[-_]?key|token|secret|passw(?:or)?d|auth)[ =]+\S", r"\$'[^'*]{6,}'",   # flag value; $'..' quoting
     r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")]
 
 # xterm 16-colour palette, close to the board's colours.

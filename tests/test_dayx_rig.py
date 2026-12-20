@@ -178,7 +178,8 @@ def test_next_free_reserves_names_exclusively(tmp_path):
 
 
 @pytest.mark.parametrize("cmd", ["ask --api-key abcdefghijkl", "ask API_KEY=$'abcdefghijk'",
-                                 "ask --api-key 'abcd efghijkl'", "x --token=\"q1w2e3\""])
+                                 "ask --api-key 'abcd efghijkl'", "x --token=\"q1w2e3\"",
+                                 "x --password ' correct horse battery staple'"])
 def test_flag_and_ansi_quoted_secrets_are_held(cmd):
     assert rig.safe_caption(cmd) == rig.HELD
 
