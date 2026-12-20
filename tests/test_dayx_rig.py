@@ -23,8 +23,8 @@ def _session(folder, casts, verdict="clean", residual=None, canary="PASS", sync=
         lines += [json.dumps(e) for e in events]
         (folder / name).write_text("\n".join(lines) + "\n")
     tel = [{"v": 1, "t": T0 + 5.0, "type": "cmd", "cmd": "ask \"what is spec decoding?\"", "at": T0 + 5.0},
-           {"v": 1, "t": T0 + 1.0, "type": "scoreboard", "s_per_answer": 78, "grounded_pct": 49,
-            "agent_hours": 8.8, "mode": "pinned"}]
+           {"v": 1, "t": T0 + 1.0, "type": "scoreboard", "set": "SimpleQA-50", "metric": "s per correct answer",
+            "value": 38.8, "pct": 90, "agent_hours": 8.8, "mode": "static", "row": 33}]
     (folder / "telemetry.jsonl").write_text("\n".join(json.dumps(e) for e in tel) + "\n")
     return folder
 
@@ -101,7 +101,9 @@ def test_plan_follows_series_beats_and_scoreboard_comes_from_logged_rows(tmp_pat
     assert plan["beats"][0]["caption"] == "I'M 19." and plan["beats"][-1]["end"] == 40.0
     assert {b.get("insert") for b in plan["beats"] if b["lane"] == "board"} <= set(rig.INSERTS)
     assert rig.scoreboard_at(s, T0 + 0.5) is None                     # before any row: chip says receipt needed
-    assert rig.scoreboard_at(s, T0 + 2)["s_per_answer"] == 78
+    assert rig.scoreboard_at(s, T0 + 2)["value"] == 38.8
+    assert plan["beats"][-1]["chip"][0] == {"value": 38.8, "per": "correct answer", "pct": 90, "word": "correct",
+                                            "noun": "answer", "set": "SimpleQA-50", "row": 33}
     im = rig.chrome(rig.Image.new("RGB", (rig.W, rig.H)), 0, None, "x")
     assert im.size == (1080, 1920)
 
@@ -170,8 +172,23 @@ def test_board_refused_when_board_text_holds_a_secret(tmp_path):
 
 def test_scoreboard_insert_is_drawn_from_logged_rows_only():
     blank = rig.compose_chip(None)
-    full = rig.compose_chip({"s_per_answer": 78, "grounded_pct": 49, "agent_hours": 8.8})
-    assert blank.tobytes() != full.tobytes()
+    full = rig.compose_chip({"set": "SimpleQA-50", "metric": "s per correct answer", "value": 38.8, "pct": 90})
+    old = rig.compose_chip({"s_per_answer": 78, "grounded_pct": 49, "agent_hours": 8.8})   # names no set
+    assert blank.tobytes() != full.tobytes() and old.tobytes() == blank.tobytes()
+    assert rig.chip_view({"set": "x", "metric": "s per y", "value": float("nan")}) is None
+
+
+def test_tonight_and_tomorrow_come_from_studio_notes(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    tel = (f / "telemetry.jsonl").read_text()
+    tel += json.dumps({"v": 1, "t": T0 + 6, "type": "overnight", "what": "bench 50 questions", "started": T0 + 6,
+                       "expected_end": T0 + 9e3, "measures": "s per correct answer"}) + "\n"
+    tel += json.dumps({"v": 1, "t": T0 + 7, "type": "tomorrow", "line": "I halve the web lane"}) + "\n"
+    (f / "telemetry.jsonl").write_text(tel)
+    beats = rig.default_plan(rig.load(f))["beats"]
+    assert [b["beat"] for b in beats][-2:] == ["tonight", "tomorrow"]
+    assert beats[-2]["caption"] == "tonight: bench 50 questions" and beats[-1]["caption"] == "tomorrow: I halve the web lane"
+    assert beats[-2]["end"] == beats[-1]["start"] == 36.0
 
 
 def test_next_free_reserves_names_exclusively(tmp_path):

@@ -56,6 +56,11 @@ PALETTE = [(10, 10, 10), (248, 81, 73), (63, 185, 80), (214, 160, 40), (88, 150,
            (80, 190, 200), (220, 220, 220), (110, 110, 110), (255, 120, 110), (110, 220, 120), (240, 200, 90),
            (130, 180, 255), (220, 150, 240), (120, 220, 230), (250, 250, 250)]
 BG = (10, 10, 10)
+# Instagram 9:16 safe area at 1080x1920: the top 220 px sit under the Reels header, the bottom 450 under the caption
+# and username, and below y=1000 the right 120 px under the like/comment/share rail. Text stays inside.
+SAFE = (60, 220, 1020, 1470)
+RAIL_X, RAIL_Y = 960, 1000
+TOP = 390        # content starts under the banner band (SAFE top .. TOP)
 WHITE, GREY, GREEN, AMBER = (240, 240, 240), (150, 155, 160), (63, 185, 80), (214, 160, 40)
 
 
@@ -281,6 +286,24 @@ def board_frame(s: Session, abs_t: float) -> int:
     return max(0, min(frames - 1, int(round((abs_t - s.t0) * fps))))
 
 
+def chip_view(sb: dict | None) -> dict | None:
+    """What the chip may draw from one logged scoreboard row: its value, metric, percentage and the set it was
+    measured on. A row that names no set draws nothing (receipts rule: a number never shows without its set);
+    agent-hours are not drawn, since no ledger row backs them."""
+    sb = sb or {}
+    name, metric, value = sb.get("set"), sb.get("metric"), sb.get("value")
+    if not (isinstance(name, str) and name and isinstance(metric, str) and metric
+            and isinstance(value, (int, float)) and not isinstance(value, bool) and value == value):
+        return None
+    pct = sb.get("pct")
+    pct = pct if isinstance(pct, (int, float)) and not isinstance(pct, bool) and pct == pct else None
+    per = metric[6:] if metric.startswith("s per ") else metric
+    ws = per.split()
+    word = ws[0] if len(ws) > 1 else ""        # "correct answer" -> "90% correct", "per answer"
+    return {"value": value, "per": per, "pct": pct, "word": word, "noun": ws[-1] if ws else "", "set": name,
+            "row": sb.get("row")}
+
+
 def scoreboard_at(s: Session, abs_t: float) -> dict | None:
     """The last logged `scoreboard` row at or before abs_t (the pinned, ledger-backed value)."""
     best = None
@@ -305,6 +328,8 @@ def default_plan(s: Session, hook: str = "") -> dict:
     asks = [e for e in cmds if re.match(r"\s*(ask|research|run)\b", e["cmd"])]
     live = [e for e in s.telemetry if e.get("type") == "research_task" and not e.get("backfill")]
     tonight = [e for e in cmds if re.search(r"overnight|tonight|queue|nohup|schedule", e["cmd"])]
+    notes = {k: [e for e in s.telemetry if e.get("type") == k and isinstance(e.get(f), str) and e[f].strip()]
+             for k, f in (("overnight", "what"), ("tomorrow", "line"))}
     first = cmds[0]["t"] if cmds else s.t0
     concept_t = (asks[0]["t"] if asks else first) - 1.0
     beats = []
@@ -328,10 +353,27 @@ def default_plan(s: Session, hook: str = "") -> dict:
             src = {"lane": "board", "insert": "waterfall" if live else "scoreboard", "at": min(at, t_end - dur)}
             caption = "the scoreboard: logged, not typed"
         else:
-            at = (tonight[-1]["t"] if tonight else t_end - dur) - 0.5
+            # `studio overnight` and `studio tomorrow` notes are the logged rows for these lines; without them, the
+            # last overnight-looking command. With a tomorrow tease the beat splits in two halves.
+            on, tm = notes["overnight"], notes["tomorrow"]
+            at = ((on[-1]["t"] if on else tonight[-1]["t"] if tonight else t_end - dur) - 0.5)
             src = {"lane": "board", "insert": "agents", "at": min(at, t_end - dur)}
-            caption = safe_caption(tonight[-1]["cmd"].strip(), seen) if tonight else "tonight's run: receipt needed"
+            caption = (safe_caption("tonight: " + on[-1]["what"].strip()) if on
+                       else safe_caption(tonight[-1]["cmd"].strip(), seen) if tonight else "tonight's run: receipt needed")
+            if tm:
+                mid = (a + b) / 2
+                beats.append({"beat": name, "start": a, "end": mid, "caption": caption, **src})
+                beats.append({"beat": "tomorrow", "start": mid, "end": b,
+                              "caption": safe_caption("tomorrow: " + tm[-1]["line"].strip()), "lane": "board",
+                              "insert": "agents", "at": min(src["at"] + (mid - a), t_end - (b - mid))})
+                continue
         beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
+    for bt in beats:   # every chip row the beat can show, for the reviewer's exact receipts check
+        t_a = float(bt["at"])
+        t_b = t_a + (bt["end"] - bt["start"]) * float(bt.get("speed", 1.0))
+        rows = [scoreboard_at(s, t_a)] + [e for e in s.telemetry if e.get("type") == "scoreboard" and t_a < e["t"] <= t_b]
+        views = [v for v in (chip_view(r) for r in rows) if v]
+        bt["chip"] = [v for i, v in enumerate(views) if v not in views[:i]]
     return {"session": s.name, "day": s.day, "fps": FPS, "beats": beats,
             "casts": {(n if re.fullmatch(r"term[0-9]{1,3}\.cast", n) else f"cast-{i}"): ("refused: " + c.refused if c.refused
                       else "ok") for i, (n, c) in enumerate(s.casts.items())}}
@@ -432,29 +474,30 @@ def _wrap(d, text, f, width):
 def chrome(im: Image.Image, day, sb: dict | None, caption: str) -> Image.Image:
     """SERIES.md s4 layout: top banner, scoreboard chip top-right, captions centred."""
     d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, W, 170], fill=BG)
-    d.text((30, 30), f"Day {day}", fill=WHITE, font=_font(56, True))
-    d.text((30, 100), TITLE, fill=GREY, font=_font(28))
-    x0, y0, x1, y1 = 640, 20, W - 20, 150
+    d.rectangle([0, 0, W, TOP - 8], fill=BG)
+    d.text((SAFE[0], SAFE[1] + 12), f"Day {day}", fill=WHITE, font=_font(56, True))
+    d.text((SAFE[0], SAFE[1] + 84), TITLE, fill=GREY, font=_font(28))
+    x0, y0, x1, y1 = 600, SAFE[1] + 8, SAFE[2], SAFE[1] + 150
     d.rectangle([x0, y0, x1, y1], outline=WHITE, width=2, fill=BG)
-    if sb and isinstance(sb.get("s_per_answer"), (int, float)):
-        d.text((x0 + 16, y0 + 8), f"{sb['s_per_answer']:g}s", fill=WHITE, font=_font(58, True))
-        d.text((x0 + 16, y0 + 78), "per answer", fill=GREY, font=_font(22))
-        gp, ah = sb.get("grounded_pct"), sb.get("agent_hours")
-        d.text((x0 + 210, y0 + 18), f"{gp:g}% grounded" if isinstance(gp, (int, float)) else "receipt needed",
+    v = chip_view(sb)
+    if v:
+        d.text((x0 + 16, y0 + 8), f"{v['value']:g}s", fill=WHITE, font=_font(58, True))
+        d.text((x0 + 16, y0 + 78), f"per {v['noun']}", fill=GREY, font=_font(22))
+        d.text((x0 + 210, y0 + 18), f"{v['pct']:g}% {v['word']}" if v["pct"] is not None else "",
                fill=GREEN, font=_font(24, True))
-        d.text((x0 + 210, y0 + 54), f"{ah:.1f} agent-h" if isinstance(ah, (int, float)) else "receipt needed",
-               fill=AMBER, font=_font(24, True))
+        d.text((x0 + 210, y0 + 54), v["set"][:16], fill=AMBER, font=_font(24, True))
     else:
         d.text((x0 + 16, y0 + 40), "receipt needed", fill=AMBER, font=_font(30, True))
     if caption:
         f = _font(40, True)
-        lines = _wrap(d, caption, f, W - 120)[:3]
-        y = 1560
+        left, right = SAFE[0] + 14, RAIL_X - 14          # the caption band is below RAIL_Y: keep off the rail
+        lines = _wrap(d, caption, f, right - left)[:3]
+        y = SAFE[3] - 62 * len(lines)
+        cx = (left + right) / 2
         for ln in lines:
             w = d.textlength(ln, font=f)
-            d.rectangle([(W - w) / 2 - 14, y - 6, (W + w) / 2 + 14, y + 52], fill=(0, 0, 0))
-            d.text(((W - w) / 2, y), ln, fill=WHITE, font=f)
+            d.rectangle([cx - w / 2 - 14, y - 6, cx + w / 2 + 14, y + 52], fill=(0, 0, 0))
+            d.text((cx - w / 2, y), ln, fill=WHITE, font=f)
             y += 62
     return im
 
@@ -466,14 +509,13 @@ def compose_chip(sb: dict | None) -> Image.Image:
     d = ImageDraw.Draw(im)
     x0, y0, x1, y1 = 80, 560, W - 80, 1260
     d.rectangle([x0, y0, x1, y1], outline=WHITE, width=4)
-    if sb and isinstance(sb.get("s_per_answer"), (int, float)):
-        d.text((x0 + 50, y0 + 50), f"{sb['s_per_answer']:g}s", fill=WHITE, font=_font(200, True))
-        d.text((x0 + 60, y0 + 290), "per answer", fill=GREY, font=_font(48))
-        gp, ah = sb.get("grounded_pct"), sb.get("agent_hours")
-        d.text((x0 + 60, y0 + 400), f"{gp:g}% grounded" if isinstance(gp, (int, float)) else "grounded: receipt needed",
+    v = chip_view(sb)
+    if v:
+        d.text((x0 + 50, y0 + 50), f"{v['value']:g}s", fill=WHITE, font=_font(200, True))
+        d.text((x0 + 60, y0 + 290), f"per {v['per']}", fill=GREY, font=_font(48))
+        d.text((x0 + 60, y0 + 400), f"{v['pct']:g}% {v['word']}" if v["pct"] is not None else "",
                fill=GREEN, font=_font(64, True))
-        d.text((x0 + 60, y0 + 500), f"{ah:.1f} agent-hours" if isinstance(ah, (int, float))
-               else "agent-hours: receipt needed", fill=AMBER, font=_font(64, True))
+        d.text((x0 + 60, y0 + 500), f"set: {v['set'][:24]}", fill=AMBER, font=_font(64, True))
     else:
         d.text((x0 + 60, y0 + 300), "receipt needed", fill=AMBER, font=_font(90, True))
     return im
@@ -481,15 +523,16 @@ def compose_chip(sb: dict | None) -> Image.Image:
 
 def compose_term(term_img: Image.Image) -> Image.Image:
     im = Image.new("RGB", (W, H), BG)
-    im.paste(term_img, ((W - term_img.width) // 2, 230))
+    im.paste(term_img, ((W - term_img.width) // 2, TOP))
     return im
 
 
 def compose_board(crop: Image.Image, insert: str) -> Image.Image:
     im = Image.new("RGB", (W, H), BG)
-    scale = min((W - 40) / crop.width, 1250 / crop.height, 2.2)
+    room = SAFE[3] - TOP - 200       # leave the caption band clear
+    scale = min((W - 40) / crop.width, room / crop.height, 2.2)
     c = crop.resize((int(crop.width * scale), int(crop.height * scale)), Image.LANCZOS)
-    im.paste(c, ((W - c.width) // 2, 230 + max(0, (1250 - c.height) // 2)))
+    im.paste(c, ((W - c.width) // 2, TOP + max(0, (room - c.height) // 2)))
     return im
 
 

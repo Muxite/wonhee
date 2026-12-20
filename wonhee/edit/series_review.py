@@ -1,0 +1,553 @@
+"""Series review: is a Day N cut postable? Six checks, two of them strict, and a ready pack for a cut that passes.
+
+Why it exists: the fastest-agent series lives on receipts. Every number on screen must come from a logged row (the
+gains ledger, revealed by this episode or earlier, or the set's baseline; or the session's own logs), and nothing
+secret may show. Those two checks are strict: a failure exits non-zero and blocks the pack. The others (hook by
+1.5 s, length, captions inside the 9:16 safe area and readable muted, banner and chip present) are craft checks that
+the review lists for a fix but do not block. A cheap model may add subjective notes; it never decides a check.
+
+Layout knowledge comes from the rig (wonhee/edit/rig.py): the banner band is y < rig.TOP, the caption band is the
+bottom of the safe area, and the content between them is the recorded terminal or board. Text in the two chrome
+bands is what the episode claims; the content is a recording, receipted by construction (rendered from the casts
+and telemetry that passed the studio gate). OCR runs on the chrome bands at REVIEW_FPS for numbers and on whole
+frames for secret shapes; the render plan gives the exact caption and chip text as well.
+
+Series config: `series.json` in the cut's folder or a parent (ledger path, facts, target length, ready-to-post root).
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from wonhee.edit import rig
+
+REVIEW_FPS = 5.0
+HOOK_S = 1.5
+NUM_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(%|x|s\b|tok/s|k\b))?", re.I)
+REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
+CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
+
+
+class ReviewError(Exception):
+    pass
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool
+    strict: bool
+    detail: str
+    items: list[str] = field(default_factory=list)
+
+
+# ---------- config and inputs ----------
+def find_config(start: Path) -> tuple[dict, Path | None]:
+    for d in [start, *start.parents]:
+        p = d / "series.json"
+        if p.is_file():
+            return json.loads(p.read_text()), p
+    return {}, None
+
+
+def plan_for(cut: Path) -> Path | None:
+    m = re.search(r"_v(\d+)\.mp4$", cut.name)
+    if m:
+        p = cut.with_name(f"dayx_rig_plan_v{m.group(1)}.json")
+        if p.is_file():
+            return p
+    return None
+
+
+def read_jsonl(p: Path) -> list[dict]:
+    out = []
+    if p.is_file():
+        for line in p.read_text(errors="replace").splitlines():
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(e, dict):
+                out.append(e)
+    return out
+
+
+def probe(cut: Path) -> dict:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:format=duration", "-of", "json", str(cut)], capture_output=True, text=True)
+    if r.returncode:
+        raise ReviewError(f"ffprobe failed on {cut}: {r.stderr.strip()[-200:]}")
+    j = json.loads(r.stdout)
+    st = (j.get("streams") or [{}])[0]
+    return {"w": st.get("width"), "h": st.get("height"), "duration": float(j["format"]["duration"])}
+
+
+# ---------- numbers and the ledger ----------
+def norm(n: str) -> str:
+    """'1,487' -> '1487', '38.80' -> '38.8', '07' -> '7'."""
+    n = n.replace(",", "")
+    if "." in n:
+        n = n.rstrip("0").rstrip(".")
+    return n.lstrip("0") or "0"
+
+
+def numbers_in(text: str) -> list[str]:
+    return [norm(m.group(1)) for m in NUM_RE.finditer(text or "")]
+
+
+def ledger_rows(path: Path) -> tuple[list[str], list[list[str]]]:
+    """Header and rows of the first markdown table with a `revealed` column."""
+    header, rows = [], []
+    for line in path.read_text().splitlines():
+        s = line.strip()
+        if not (s.startswith("|") and s.endswith("|")):
+            if header and rows:
+                break
+            continue
+        if re.fullmatch(r"\|[\s|:-]+\|", s):
+            continue
+        cells = [c.strip() for c in s[1:-1].split("|")]
+        if not header:
+            if "revealed" in [c.lower() for c in cells]:
+                header = [c.lower() for c in cells]
+            continue
+        if len(cells) == len(header):
+            rows.append(cells)
+    return header, rows
+
+
+def allowed_numbers(ep: int, cfg: dict, telemetry: list[dict], day: int | None) -> dict[str, str]:
+    """number -> its receipt. Ledger rows count once revealed in day <= ep or when they are a baseline/reference;
+    session scoreboard rows count when they name their set; facts and the day number count as themselves."""
+    ok: dict[str, str] = {}
+    if day is not None:
+        ok.setdefault(norm(str(day)), "the episode's day number")
+    for k, why in (cfg.get("facts") or {}).items():
+        ok.setdefault(norm(str(k)), f"fact: {why}")
+    lp = cfg.get("ledger")
+    if lp:
+        p = Path(lp).expanduser()
+        if not p.is_file():
+            raise ReviewError(f"ledger {p} not found")
+        header, rows = ledger_rows(p)
+        ri = header.index("revealed")
+        skip = {header.index(c) for c in ("date", "trial") if c in header}
+        basis = header.index("n / basis") if "n / basis" in header else None
+        for n, cells in enumerate(rows, 1):
+            m = REVEALED_RE.match(cells[ri])
+            text = " ".join(cells).lower()
+            base = re.search(r"\b(baseline|reference)\b", " ".join(cells[i] for i, h in enumerate(header)
+                                                                   if h in ("factor", "verdict", "area")).lower())
+            if not ((m and int(m.group(1)) <= ep) or base):
+                continue
+            src = (f"ledger row {n} ({'revealed ' + cells[ri] if m else 'baseline'}; set: "
+                   f"{cells[basis] if basis is not None else '?'})")
+            for i, c in enumerate(cells):
+                if i in skip or i == ri:
+                    continue
+                for x in numbers_in(c):
+                    ok.setdefault(x, src)
+            del text
+    for e in telemetry:
+        if e.get("type") in ("scoreboard", "scoreboard_live") and rig.chip_view(e):
+            v = rig.chip_view(e)
+            for x in (v["value"], v["pct"]):
+                if isinstance(x, (int, float)):
+                    ok.setdefault(norm(f"{x:g}"), f"session scoreboard row (set {v['set']})")
+    return ok
+
+
+def logged_texts(telemetry: list[dict]) -> list[str]:
+    out = []
+    for e in telemetry:
+        for k in {"cmd": ("cmd",), "overnight": ("what", "measures"), "tomorrow": ("line",)}.get(e.get("type"), ()):
+            if isinstance(e.get(k), str):
+                out.append(" ".join(e[k].split()))
+    return out
+
+
+def receipts_for_text(text: str, allowed: dict[str, str], logged: list[str]) -> tuple[list[str], list[str]]:
+    """(receipted lines, unreceipted numbers) for one piece of on-screen text. A caption that quotes a logged row
+    verbatim (after a 'tonight:' / 'tomorrow:' label) is receipted by that row; otherwise each number needs one."""
+    body = " ".join(re.sub(r"^(tonight|tomorrow):\s*", "", text.strip(), flags=re.I).split())
+    nums = numbers_in(text)
+    if not nums:
+        return [], []
+    if body and any(body in t for t in logged):
+        return [f"{text!r}: quotes a logged session row"], []
+    good, bad = [], []
+    for x in nums:
+        (good if x in allowed else bad).append(x)
+    return [f"{x}: {allowed[x]}" for x in good], bad
+
+
+# ---------- frames and OCR ----------
+def frames(cut: Path, fps: float, out: Path) -> list[tuple[float, Path]]:
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(cut), "-vf", f"fps={fps},scale={rig.W}:{rig.H}",
+                    str(out / "f%05d.png")], check=True)
+    return [((i + 0.5) / fps, p) for i, p in enumerate(sorted(out.glob("f*.png")))]
+
+
+def ocr_words(img: Path, box: tuple[int, int, int, int] | None = None, psm: int = 11) -> list[dict]:
+    """Words with boxes (frame coordinates) and confidence, from tesseract TSV."""
+    from PIL import Image
+    src = img
+    tmp = None
+    if box:
+        tmp = img.with_name(img.stem + f"_{box[1]}.png")
+        Image.open(img).crop(box).save(tmp)
+        src = tmp
+    r = subprocess.run(["tesseract", str(src), "-", "--psm", str(psm), "tsv"], capture_output=True, text=True)
+    words = []
+    for line in r.stdout.splitlines()[1:]:
+        p = line.split("\t")
+        if len(p) < 12 or not p[11].strip():
+            continue
+        try:
+            conf = float(p[10])
+        except ValueError:
+            continue
+        x, y, w, h = (int(v) for v in p[6:10])
+        ox, oy = (box[0], box[1]) if box else (0, 0)
+        words.append({"text": p[11].strip(), "conf": conf, "box": (x + ox, y + oy, x + ox + w, y + oy + h),
+                      "line": tuple(p[1:5])})
+    return words
+
+
+def ocr_lines(words: list[dict], min_conf: float = 60) -> list[tuple[str, dict]]:
+    """Words joined into lines. Pieces with a gap under a third of the glyph height are glued (OCR splits "38.8s"
+    into "38" + ".8s"; read apart, the halves look like two unreceipted numbers)."""
+    lines: dict[tuple, list[dict]] = {}
+    for w in words:
+        if w["conf"] >= min_conf:
+            lines.setdefault(w["line"], []).append(w)
+    out = []
+    for ws in lines.values():
+        ws.sort(key=lambda w: w["box"][0])
+        text, prev = "", None
+        for w in ws:
+            if prev is not None:
+                gap = w["box"][0] - prev["box"][2]
+                text += "" if gap < (prev["box"][3] - prev["box"][1]) / 3 else " "
+            text += w["text"]
+            prev = w
+        text = re.sub(r"(\d)\s*([.,])\s*(\d)", r"\1\2\3", text)    # "38 . 8s" -> "38.8s"
+        out.append((text, ws[0]))
+    return out
+
+
+def ocr_text(img: Path) -> str:
+    return subprocess.run(["tesseract", str(img), "-", "--psm", "11"], capture_output=True, text=True).stdout
+
+
+def bands() -> dict[str, tuple[int, int, int, int]]:
+    """Chrome bands of a rig frame: banner (with the chip) above the content, captions below it."""
+    cap_top = rig.SAFE[3] - 62 * 3 - 20
+    return {"banner": (0, 0, rig.W, rig.TOP - 8), "captions": (0, cap_top, rig.W, rig.H)}
+
+
+def in_safe(b: tuple[int, int, int, int]) -> bool:
+    x0, y0, x1, y1 = b
+    sx0, sy0, sx1, sy1 = rig.SAFE
+    if x0 < sx0 or y0 < sy0 or x1 > sx1 or y1 > sy1:
+        return False
+    return not (y1 > rig.RAIL_Y and x1 > rig.RAIL_X)
+
+
+# ---------- the review ----------
+def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None = None, notes_fn=None,
+           progress=lambda m: None, fps: float = REVIEW_FPS) -> dict:
+    cut = cut.resolve()
+    if not cut.is_file():
+        raise ReviewError(f"no such cut: {cut}")
+    folder = cut.parent
+    cfg, cfg_path = find_config(folder)
+    pp = plan_for(cut)
+    plan = json.loads(pp.read_text()) if pp else None
+    tel = read_jsonl(folder / "telemetry.jsonl")
+    day = plan.get("day") if plan else None
+    ep = ep if ep is not None else day
+    if ep is None:
+        raise ReviewError("no episode number: pass --ep (no render plan beside the cut)")
+    lo, hi = target or tuple(cfg.get("target_s", (25, 45)))
+    info = probe(cut)
+    checks: list[Check] = []
+
+    # 1. hook by 1.5 s
+    beats = (plan or {}).get("beats", [])
+    hook = beats[0] if beats else None
+    hook_ok = bool(hook and float(hook["start"]) == 0 and float(hook["end"]) <= HOOK_S + 1e-6
+                   and hook.get("caption") and "receipt needed" not in hook["caption"])
+    # 2. length
+    checks_len = Check("length", lo <= info["duration"] <= hi, False,
+                       f"{info['duration']:.1f} s (target {lo:g}-{hi:g} s)")
+
+    allowed = allowed_numbers(int(ep), cfg, tel, day)
+    logged = logged_texts(tel)
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        progress(f"frames at {fps:g} fps")
+        fr = frames(cut, fps, tdp)
+        if not fr:
+            raise ReviewError("no frames decoded from the cut")
+        bx = bands()
+        progress(f"OCR of chrome bands and full frames, {len(fr)} frames")
+
+        def one(item):
+            t, p = item
+            return (t, {k: ocr_words(p, b) for k, b in bx.items()}, ocr_text(p))
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            ocr = list(ex.map(one, fr))
+
+    # hook seen on screen in the first 1.5 s
+    if hook_ok:
+        want = {w.lower() for w in re.findall(r"[A-Za-z]{3,}", hook["caption"])}
+        seen = {w["text"].lower().strip(".,!?\"'") for t, b, _ in ocr if t <= HOOK_S for w in b["captions"]
+                if w["conf"] >= 50}
+        frac = len(want & seen) / max(1, len(want))
+        hook_ok = frac >= 0.5
+        hook_detail = f"hook caption {hook['caption']!r}, {frac:.0%} of its words read by OCR before {HOOK_S} s"
+    else:
+        hook_detail = "no hook beat ending by 1.5 s with a real caption in the render plan" if plan else "no render plan"
+    checks.append(Check("hook", hook_ok, False, hook_detail))
+    checks.append(checks_len)
+
+    # 3. captions inside the safe area, readable muted
+    outside, small, read_frac = [], [], []
+    for b in beats:
+        want = {w.lower() for w in re.findall(r"[A-Za-z]{3,}", b.get("caption", ""))}
+        got = [w for t, bands_, _ in ocr if b["start"] <= t < b["end"] for w in bands_["captions"] if w["conf"] >= 50]
+        names = {w["text"].lower().strip(".,!?\"':") for w in got}
+        read_frac.append((b["beat"], len(want & names) / max(1, len(want))))
+    for t, bands_, _ in ocr:
+        for k in ("banner", "captions"):
+            for w in bands_[k]:
+                if w["conf"] < 60 or len(w["text"]) < 2:
+                    continue
+                if not in_safe(w["box"]):
+                    outside.append(f"{t:.1f}s {k} {w['text']!r} at {w['box']}")
+                if k == "captions" and w["box"][3] - w["box"][1] < 24:
+                    small.append(f"{t:.1f}s {w['text']!r} {w['box'][3] - w['box'][1]} px tall")
+    unread = [f"{n}: {f:.0%} of caption words read" for n, f in read_frac if f < 0.6]
+    checks.append(Check("captions", not outside and not unread and not small, False,
+                        f"{len(outside)} text boxes outside the 9:16 safe area, {len(unread)} beats hard to read muted, "
+                        f"{len(small)} words under 24 px", (outside[:8] + unread + small[:5])))
+
+    # 4. banner and chip present
+    miss = []
+    for b in beats:
+        mid = [x for x in ocr if b["start"] <= x[0] < b["end"]]
+        if not mid:
+            continue
+        words = " ".join(w["text"] for _, bands_, _ in mid for w in bands_["banner"] if w["conf"] >= 40)
+        if not re.search(rf"\bDay\s*{day if day is not None else ''}", words):
+            miss.append(f"{b['beat']}: banner 'Day {day}' not read")
+        if not re.search(r"\d+(\.\d+)?s|receipt", words):
+            miss.append(f"{b['beat']}: chip not read")
+    checks.append(Check("banner+chip", not miss and bool(beats), False,
+                        "banner and chip read in every beat" if not miss else f"{len(miss)} beats missing one", miss))
+
+    # 5. receipts (strict): exact text from the plan, then OCR numbers in the chrome bands
+    rec_ok, rec_bad = [], []
+    for b in beats:
+        good, bad = receipts_for_text(b.get("caption", ""), allowed, logged)
+        rec_ok += [f"{b['beat']} caption: {g}" for g in good]
+        rec_bad += [f"{b['beat']} caption {b.get('caption')!r}: {x} has no revealed/baseline ledger row or session row"
+                    for x in bad]
+        for v in b.get("chip", []):
+            for x in (v.get("value"), v.get("pct")):
+                if isinstance(x, (int, float)):
+                    k = norm(f"{x:g}")
+                    (rec_ok.append(f"{b['beat']} chip {k}: {allowed[k]}") if k in allowed
+                     else rec_bad.append(f"{b['beat']} chip {k} ({v.get('set')}): no receipt"))
+    plan_nums = {x for b in beats for x in numbers_in(b.get("caption", ""))}
+    ocr_bad = {}
+    for t, bands_, _ in ocr:
+        for k in ("banner", "captions"):
+            for text, _w in ocr_lines(bands_[k]):
+                for m in NUM_RE.finditer(text):
+                    x = norm(m.group(1))
+                    if len(x) < 2 and not m.group(2):
+                        continue              # lone digits: too noisy to read as claims (the plan check has them)
+                    if x not in allowed and x not in plan_nums:
+                        ocr_bad.setdefault(x, f"{t:.1f}s {k} {text!r}")
+    rec_bad += [f"on screen {x} ({where}): not in the plan and no receipt" for x, where in ocr_bad.items()]
+    if not plan:
+        rec_bad.append("no render plan: the exact caption and chip text cannot be checked")
+    checks.append(Check("receipts", not rec_bad, True,
+                        f"{len(rec_ok)} numbers receipted, {len(rec_bad)} not", rec_bad + rec_ok[:12]))
+
+    # 6. leak gate (strict): the studio gate's verdict, the canary test, and a secret scan of every reviewed frame
+    leak = []
+    red = folder / "redaction.json"
+    try:
+        verdict = json.loads(red.read_text()).get("verdict")
+    except (OSError, json.JSONDecodeError):
+        verdict = None
+    if verdict != "clean":
+        leak.append(f"redaction.json verdict {verdict!r} (needs 'clean')")
+    ct = folder / "canary-test.json"
+    if ct.is_file():
+        try:
+            cv = json.loads(ct.read_text()).get("verdict")
+        except json.JSONDecodeError:
+            cv = None
+        if cv not in ("pass", "clean"):
+            leak.append(f"canary-test.json verdict {cv!r}")
+    for n, st in ((plan or {}).get("casts") or {}).items():
+        if st != "ok" and not str(st).startswith("refused"):
+            leak.append(f"plan cast {n}: {st}")
+    hits = set()
+    for t, _, text in ocr:
+        for pat in rig.SECRET_SHAPES + [CANARY_RE]:
+            if pat.search(text):
+                hits.add(f"{t:.1f}s: {pat.pattern[:40]}")
+    leak += sorted(hits)[:20]
+    for b in beats:
+        if rig.secret_hits(b.get("caption", "")):
+            leak.append(f"{b['beat']} caption has a secret shape")
+    checks.append(Check("leak", not leak, True,
+                        f"studio gate {verdict!r}, {len(fr)} frames OCR-scanned for secret shapes, {len(hits)} hits",
+                        leak))
+
+    strict_fail = [c.name for c in checks if c.strict and not c.ok]
+    soft_fail = [c.name for c in checks if not c.strict and not c.ok]
+    verdict_s = "FAIL" if strict_fail else ("FIX" if soft_fail else "PASS")
+    notes = []
+    if notes_fn:
+        try:
+            notes = notes_fn(plan, info)
+        except Exception as e:    # subjective notes are optional
+            notes = [f"(no notes: {type(e).__name__}: {str(e)[:120]})"]
+    return {"cut": str(cut), "plan": str(pp) if pp else None, "config": str(cfg_path) if cfg_path else None,
+            "ep": int(ep), "day": day, "duration": info["duration"], "size": [info["w"], info["h"]],
+            "verdict": verdict_s, "strict_fail": strict_fail, "soft_fail": soft_fail,
+            "checks": [c.__dict__ for c in checks], "notes": notes, "fps": fps}
+
+
+def to_markdown(r: dict) -> str:
+    lines = [f"# Review: {Path(r['cut']).name}", "",
+             f"**Verdict: {r['verdict']}**" + (f" (strict: {', '.join(r['strict_fail'])})" if r["strict_fail"] else "")
+             + (f" (fix: {', '.join(r['soft_fail'])})" if r["soft_fail"] else ""), "",
+             f"Episode {r['ep']}, {r['duration']:.1f} s, {r['size'][0]}x{r['size'][1]}; plan `{Path(r['plan']).name if r['plan'] else 'none'}`; "
+             f"OCR at {r['fps']:g} fps. Strict checks (receipts, leak) block the pack; the rest list fixes.", "",
+             "| check | result | strict | detail |", "|---|---|---|---|"]
+    for c in r["checks"]:
+        lines.append(f"| {c['name']} | {'pass' if c['ok'] else 'FAIL'} | {'yes' if c['strict'] else 'no'} | "
+                     f"{c['detail'].replace('|', '/')} |")
+    for c in r["checks"]:
+        if c["items"]:
+            lines += ["", f"## {c['name']}", ""] + [f"- {x}" for x in c["items"][:30]]
+    if r["notes"]:
+        lines += ["", "## Notes (cheap model, subjective, decide nothing)", ""] + [f"- {n}" for n in r["notes"]]
+    return "\n".join(lines) + "\n"
+
+
+def next_free(folder: Path, stem: str, ext: str) -> Path:
+    p, n = folder / f"{stem}{ext}", 2
+    while True:
+        try:
+            with open(p, "x"):
+                return p
+        except FileExistsError:
+            p = folder / f"{stem}-{n}{ext}"
+            n += 1
+
+
+def write_review(r: dict) -> tuple[Path, Path]:
+    cut = Path(r["cut"])
+    md = next_free(cut.parent, f"{cut.stem}.review", ".md")
+    md.write_text(to_markdown(r))
+    js = md.with_suffix(".json")
+    js.write_text(json.dumps(r, indent=1))
+    return md, js
+
+
+# ---------- subjective notes and hooks (cheap model) ----------
+def llm_json(system: str, user: str) -> dict:
+    from wonhee import reel_cards
+    try:
+        return reel_cards.call_flash(system, user)[0]
+    except Exception:
+        return reel_cards.call_intern(system, user)[0]
+
+
+def model_notes(plan: dict | None, info: dict) -> list[str]:
+    from wonhee.llm import data_block
+    caps = "\n".join(f"{b['start']:.1f}-{b['end']:.1f}s {b['beat']}: {b.get('caption', '')}" for b in (plan or {}).get("beats", []))
+    j = llm_json("You review a 9:16 'Day N of building the fastest research agent on one GPU' reel for young CS viewers. "
+                 "Give at most 3 short subjective notes on hook strength, pacing and clarity. Never comment on numbers' "
+                 "truth. Reply JSON {\"notes\": [..]}.",
+                 data_block("BEATS", caps) + f"\nlength {info['duration']:.1f} s")
+    return [str(n)[:240] for n in (j.get("notes") or [])][:3]
+
+
+# ---------- ready pack ----------
+def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "", hook_fn=None,
+         keyword: str = "") -> Path:
+    """A ready-to-post folder for a cut whose review passed the strict checks: the cut, caption (hook + keyword),
+    hashtags, hook options (each one receipts-checked) and the review. Never overwrites: <root>/<name>-vK/."""
+    r = json.loads(review_json.read_text())
+    if r["strict_fail"]:
+        raise ReviewError(f"review failed strict checks {r['strict_fail']}: no pack")
+    cut = Path(r["cut"])
+    cfg, _ = find_config(cut.parent)
+    tel = read_jsonl(cut.parent / "telemetry.jsonl")
+    allowed = allowed_numbers(r["ep"], cfg, tel, r.get("day"))
+    logged = logged_texts(tel)
+    plan = json.loads(Path(r["plan"]).read_text()) if r.get("plan") else {"beats": []}
+    base_hook = plan["beats"][0]["caption"] if plan["beats"] else ""
+    keyword = keyword or cfg.get("keyword", "AGENT")
+    options = [base_hook] if base_hook else []
+    if hook_fn:
+        try:
+            options += [h for h in hook_fn(transcript, brief, allowed, plan) if h not in options]
+        except Exception as e:
+            options.append(f"(hook drafts failed: {type(e).__name__})")
+    checked = []
+    for h in options:
+        _, bad = receipts_for_text(h, allowed, logged)
+        checked.append((h, bad))
+    usable = [h for h, bad in checked if not bad and not h.startswith("(")]
+    hook = usable[0] if usable else ""
+    out_root.mkdir(parents=True, exist_ok=True)
+    stem = f"{cfg.get('slug', 'series')}-day-{int(r['day'] if r.get('day') is not None else r['ep']):02d}"
+    k = 1
+    while True:
+        out = out_root / f"{stem}-v{k}"
+        try:
+            out.mkdir()
+            break
+        except FileExistsError:
+            k += 1
+    shutil.copyfile(cut, out / f"{stem}.mp4")
+    tags = cfg.get("hashtags") or ["#buildinpublic", "#ai", "#computerscience", "#llm", "#coding"]
+    cta = cfg.get("cta", "comment {kw} and I'll send the setup").replace("{kw}", keyword)
+    (out / "caption.txt").write_text((hook.lower() if hook else "receipt needed: no receipted hook") + "\n\n"
+                                     + cta + "\n")
+    (out / "hashtags.txt").write_text(" ".join(tags) + "\n")
+    (out / "hooks.md").write_text("# Hook options (receipts-checked)\n\n" + "\n".join(
+        f"- {'ok' if not bad and not h.startswith('(') else 'HELD (no receipt for ' + ', '.join(bad) + ')'}: {h}"
+        for h, bad in checked) + "\n")
+    shutil.copyfile(review_json.with_suffix(".md"), out / "review.md")
+    (out / "pack.json").write_text(json.dumps({"cut": r["cut"], "review": str(review_json), "verdict": r["verdict"],
+                                               "hook": hook, "keyword": keyword, "ep": r["ep"]}, indent=1))
+    return out
+
+
+def draft_hooks(transcript: str, brief: str, allowed: dict[str, str], plan: dict) -> list[str]:
+    from wonhee.llm import data_block
+    nums = "\n".join(f"{k}: {v}" for k, v in list(allowed.items())[:40])
+    j = llm_json("Write 3 hooks (each under 12 words, said in the first 1.5 s) for a 'Day N of building the fastest "
+                 "research agent on one gaming GPU' reel. Use only numbers from RECEIPTS, or none. "
+                 "Reply JSON {\"hooks\": [..]}.",
+                 data_block("EPISODE BRIEF", brief[:3000]) + "\n" + data_block("TRANSCRIPT", transcript[:3000]) + "\n"
+                 + data_block("RECEIPTS (number: source)", nums) + "\n"
+                 + data_block("PLAN CAPTIONS", "\n".join(b.get("caption", "") for b in plan.get("beats", []))))
+    return [str(h).strip()[:120] for h in (j.get("hooks") or []) if str(h).strip()][:3]

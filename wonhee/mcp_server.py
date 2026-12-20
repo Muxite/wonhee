@@ -195,6 +195,20 @@ def dayx(action: str, target: str, force: bool = False, no_llm: bool = False, fr
 
 @mcp.tool()
 @_guard
+def series(action: str, cut: str, ep: int | None = None, target: str = "", no_llm: bool = False,
+           keyword: str = "") -> str:
+    """A Day N series cut. action review: six checks into <cut>.review.md beside the cut (hook by 1.5 s, length,
+    captions in the 9:16 safe area and readable muted, banner/chip, and the strict ones: every on-screen number has a
+    revealed/baseline ledger row or session row, and the leak gate passed); FAIL first line on a strict failure.
+    action pack: ready-to-post folder (cut, caption with hook + keyword, hashtags, receipts-checked hooks) for a cut
+    whose newest review passed the strict checks. target = lo-hi seconds; no_llm skips the cheap-model notes."""
+    _, settings = _open()
+    ok, text = service.series(settings, action, cut, ep, target, no_llm, keyword)
+    return text if ok else "FAIL\n" + text
+
+
+@mcp.tool()
+@_guard
 def demo(action: str, target: str, out: str | None = None, camera: str | None = None, audio: bool = True) -> str:
     """Record a real local site as a polished demo: human-like cursor, typing with rhythm and fixed typos, a soft
     camera that leads the eye, on a virtual clock so slow pages and dropped frames never show. action `record`

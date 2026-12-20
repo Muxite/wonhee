@@ -243,6 +243,13 @@ def _cmd_dayx(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_series(a, settings) -> int:
+    ok, text = service.series(settings, a.action, a.cut, a.ep, a.target or "", a.no_llm, a.keyword or "",
+                              progress=lambda m: print(f"  .. {m}", flush=True))
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_demo(a, settings) -> int:
     print(service.demo(a.action, a.target, a.out, a.camera, not a.no_audio))
     return 0
@@ -993,6 +1000,15 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--seconds", default="30-60", help="cut: target speech length, lo-hi seconds")
     s.add_argument("--hook", help="rig: the hook caption for beat 1 (from the episode brief)")
     s.set_defaults(fn=_cmd_dayx)
+    s = sub.add_parser("series", help="a Day N series cut: review (hook, length, safe-area captions, banner/chip, "
+                                      "strict receipts + leak; non-zero on a strict failure) or pack (ready-to-post)")
+    s.add_argument("action", choices=list(service.SERIES_ACTIONS))
+    s.add_argument("cut", help="the cut (.mp4); its render plan and session files sit beside it")
+    s.add_argument("--ep", type=int, help="episode number (default: the plan's day)")
+    s.add_argument("--target", help="review: target length lo-hi seconds (default series.json or 25-45)")
+    s.add_argument("--no-llm", action="store_true", help="no cheap-model notes or hook drafts")
+    s.add_argument("--keyword", help="pack: the comment keyword (default series.json)")
+    s.set_defaults(fn=_cmd_series)
     s = sub.add_parser("demo", help="record a real local site as a polished demo (cursor, typing, camera, "
                                     "virtual clock: no dropped frames or slow pages on screen)")
     s.add_argument("action", choices=["record", "compose", "check"])

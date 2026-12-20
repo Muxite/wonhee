@@ -3040,6 +3040,57 @@ def _shot_searcher():
     return search
 
 
+SERIES_ACTIONS = ("review", "pack")
+
+
+def series(settings, action: str, cut: str, ep: int | None = None, target: str = "", no_llm: bool = False,
+           keyword: str = "", progress=lambda m: None) -> tuple[bool, str]:
+    """A Day N series cut (engine wonhee/edit/series_review.py; docs/production/dayx.md § Series review).
+    review: six checks into <cut>.review.md (+ .json) beside the cut; receipts and leak are strict (ok=False on a
+    strict failure), hook by 1.5 s, length, safe-area captions and banner/chip are fixes. pack: for a cut whose
+    newest review passed the strict checks, a ready-to-post folder (cut, caption with hook + keyword, hashtags,
+    receipts-checked hook options, review) under series.json's ready_root, or beside the cut."""
+    from pathlib import Path
+
+    from wonhee.edit import series_review as sr
+
+    if action not in SERIES_ACTIONS:
+        return False, f"unknown action {action!r} ({', '.join(SERIES_ACTIONS)})"
+    c = Path(cut).expanduser()
+    try:
+        if action == "review":
+            tgt = None
+            if target:
+                lo, hi = (float(x) for x in target.split("-"))
+                tgt = (lo, hi)
+            r = sr.review(c, ep=ep, target=tgt, notes_fn=None if no_llm else sr.model_notes, progress=progress)
+            md, _ = sr.write_review(r)
+            lines = [f"{r['verdict']}: {md}"] + [f"  {'ok  ' if x['ok'] else 'FAIL'} {x['name']:<12} {x['detail']}"
+                                                for x in r["checks"]]
+            return not r["strict_fail"], "\n".join(lines)
+        reviews = sorted(c.parent.glob(f"{c.stem}.review*.json"), key=lambda p: p.stat().st_mtime)
+        if not reviews:
+            return False, f"no review beside {c.name}: run `wonhee series review {c}` first"
+        cfg, _ = sr.find_config(c.parent)
+        root = Path(cfg["ready_root"]).expanduser() if cfg.get("ready_root") else c.parent / "ready-to-post"
+        tx = ""
+        tp = c.parent / "dayx_transcript.json"
+        if tp.is_file():
+            import json
+            tx = " ".join(w.get("text", "") for w in json.loads(tp.read_text()).get("segments", []))
+        brief = ""
+        if cfg.get("briefs") and reviews:
+            import json
+            ep_n = json.loads(reviews[-1].read_text())["ep"]
+            bp = Path(cfg["briefs"]).expanduser() / f"ep-{ep_n:02d}" / "brief.md"
+            brief = bp.read_text() if bp.is_file() else ""
+        out = sr.pack(reviews[-1], root, transcript=tx, brief=brief, hook_fn=None if no_llm else sr.draft_hooks,
+                      keyword=keyword)
+        return True, f"pack: {out}\n" + (out / "caption.txt").read_text()
+    except (sr.ReviewError, ValueError, OSError) as e:
+        return False, str(e)
+
+
 DAYX_ACTIONS = ("pull", "ingest", "sync", "transcribe", "cut", "angle", "source", "retakes", "render", "run",
                 "deliver", "rig")
 
