@@ -269,3 +269,10 @@ def test_refusal_reasons_never_carry_residual_details(tmp_path):
                  residual={"term1.cast": {"CANARY-abcdefgh": 1}})
     s = rig.load(f)
     assert "CANARY" not in s.casts["term1.cast"].refused
+
+
+def test_odd_cast_names_never_reach_the_plan(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    shutil.copy(f / "term1.cast", f / "termCANARY-LEAK1234.cast")
+    s = rig.load(f)
+    assert "CANARY" not in json.dumps(rig.default_plan(s)) and list(s.casts) == ["term1.cast"]

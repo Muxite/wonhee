@@ -193,7 +193,9 @@ def load(folder: Path) -> Session:
     tel.sort(key=lambda e: e.get("t", 0))
     s = Session(folder, meta, _read(folder / "redaction.json"), _read(folder / "canary-test.json"), tel)
     sync = (meta.get("sync") or {}).get("casts") or {}
-    for p in sorted(folder.glob("term*.cast")):
+    for p in sorted(folder.glob("term*.cast")):   # only termN.cast names are used (a name is shown in the plan)
+        if not re.fullmatch(r"term[0-9]{1,3}\.cast", p.name):
+            continue
         header, events = read_cast(p)
         m = sync.get(p.name) or (meta.get("casts", {}).get(p.name) or {}).get("sync")
         start = float(m["start"]) if m and "start" in m else None
@@ -331,7 +333,8 @@ def default_plan(s: Session, hook: str = "") -> dict:
             caption = safe_caption(tonight[-1]["cmd"].strip(), seen) if tonight else "tonight's run: receipt needed"
         beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
     return {"session": s.name, "day": s.day, "fps": FPS, "beats": beats,
-            "casts": {n: ("refused: " + c.refused if c.refused else "ok") for n, c in s.casts.items()}}
+            "casts": {(n if re.fullmatch(r"term[0-9]{1,3}\.cast", n) else f"cast-{i}"): ("refused: " + c.refused if c.refused
+                      else "ok") for i, (n, c) in enumerate(s.casts.items())}}
 
 
 def source_time(beat: dict, out_t: float) -> float:
