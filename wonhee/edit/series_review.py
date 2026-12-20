@@ -33,8 +33,13 @@ HOOK_S = 1.5
 # through series.json facts. Signs, grouping, decimals and exponents stay part of the number they belong to.
 NUM_RE = re.compile(r"(?<!\d)(?<!\d\.)((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
 REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
-# a speed claim: a number with a time unit ("38.8 s", "78 SECONDS", "3.1 min"); hours are run lengths, not speeds
-SPEED_RE = re.compile(NUM_RE.pattern + r"\s*(?:s|sec|secs|seconds?|min|mins|minutes?)(?![a-z])", re.I)
+# a speed claim: a number with a time unit ("38.8 s", "78 SECONDS", "3.1 min", "780 ms") and its denominator if
+# said ("per correct answer", "/task"). Hours count only with a denominator: "9 hours" alone is a run length.
+SPEED_RE = re.compile(NUM_RE.pattern + r"\s*(ms|milliseconds?|msecs?|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?)"
+                      r"(?![a-z])(?:\s*(?:/|\bper\b|\ba\b|\beach\b)\s*([a-z][a-z ]{0,40}))?", re.I)
+UNITS = {"ms": "ms", "millisecond": "ms", "milliseconds": "ms", "msec": "ms", "msecs": "ms", "s": "s", "sec": "s",
+         "secs": "s", "second": "s", "seconds": "s", "min": "min", "mins": "min", "minute": "min", "minutes": "min",
+         "h": "h", "hr": "h", "hrs": "h", "hour": "h", "hours": "h"}
 OLD_SET_RE = re.compile(r"\bold\s+set\b", re.I)
 CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
 
@@ -113,7 +118,11 @@ def norm(n: str) -> str:
 
 
 def numbers_in(text: str) -> list[str]:
-    return [norm(m.group(1)) for m in NUM_RE.finditer(text or "")]
+    out = [norm(m.group(1)) for m in NUM_RE.finditer(text or "")]
+    # a dotted run ("Qwen3.0.999", "1.2.3") hides its later parts from NUM_RE: each part is a number too
+    for m in re.finditer(r"\d+(?:\.\d+){2,}", text or ""):
+        out += [norm(x) for x in m.group(0).split(".") if norm(x) not in out]
+    return out
 
 
 def ledger_rows(path: Path) -> tuple[list[str], list[list[str]]]:
@@ -184,6 +193,17 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
+def set_re(name: str) -> re.Pattern:
+    """The set's name as a whole token, hyphens optional, an optional version: SimpleQA-50 matches "simpleqa-50-v1"
+    and "SimpleQA50", never "SimpleQA-500"."""
+    parts = [re.escape(x) for x in re.split(r"[^a-z0-9]+", name.lower()) if x]
+    return re.compile(r"(?<![a-z0-9])" + r"[-_ ]?".join(parts) + r"(?:[-_ ]?v\d+)?(?![a-z0-9])", re.I)
+
+
+def same_set(a: str, series_set: str) -> bool:
+    return bool(set_re(series_set).fullmatch(str(a).strip()))
+
+
 def series_metric(cfg: dict, telemetry: list[dict]) -> tuple[str, str] | None:
     """(set, metric) the series is scored on: series.json "metric" {"set", "unit"}, else the session's static
     scoreboard row. None when neither names one."""
@@ -199,11 +219,11 @@ def series_metric(cfg: dict, telemetry: list[dict]) -> tuple[str, str] | None:
 def series_speeds(pair: tuple[str, str], cfg: dict, telemetry: list[dict]) -> dict[str, str]:
     """speed number -> source, for numbers measured on the series' own (set, metric): session scoreboard rows with
     that set and metric, and ledger rows whose metric cell is that metric and that name the set."""
-    sk, mk = _key(pair[0]), _key(pair[1])
+    srx, mk = set_re(pair[0]), _key(pair[1])
     out: dict[str, str] = {}
     for e in telemetry:
         if e.get("type") in ("scoreboard", "scoreboard_live") and isinstance(e.get("value"), (int, float)) \
-                and _key(e.get("set", "")).startswith(sk) and _key(e.get("metric", "")) == mk:
+                and same_set(e.get("set", ""), pair[0]) and _key(e.get("metric", "")) == mk:
             out.setdefault(norm(f"{e['value']:g}"), f"session scoreboard ({e.get('set')}, {e.get('metric')})")
     lp = cfg.get("ledger")
     if lp and Path(lp).expanduser().is_file():
@@ -211,14 +231,36 @@ def series_speeds(pair: tuple[str, str], cfg: dict, telemetry: list[dict]) -> di
         if "metric" in header and "before → after" in header:
             mi, bi = header.index("metric"), header.index("before → after")
             for n, cells in enumerate(rows, 1):
-                if _key(cells[mi]) == mk and any(sk in _key(c) for c in cells):
+                if _key(cells[mi]) == mk and any(srx.search(c) for c in cells):
                     for x in numbers_in(cells[bi]):
                         out.setdefault(x, f"ledger row {n} ({pair[0]}, {pair[1]})")
     return out
 
 
 def speed_claims(text: str) -> list[str]:
-    return [norm(m.group(1)) for m in SPEED_RE.finditer(text)]
+    return [norm(m.group(1)) for m in SPEED_RE.finditer(text)
+            if not (UNITS.get(m.group(2).lower()) == "h" and not m.group(3))]
+
+
+def off_metric(text: str, pair: tuple[str, str], speeds: dict[str, str]) -> list[str]:
+    """Speeds in text that are not the series metric: wrong value, wrong unit (ms / min / h for a seconds metric) or
+    a different denominator ("per task" when the series is "per correct answer"). A bare value with the series'
+    unit and no denominator is the series number (the chip beside it names the set)."""
+    m = re.match(r"\s*(\S+)(?:\s+per\s+(.+))?$", pair[1].lower())
+    unit = UNITS.get(m.group(1), m.group(1)) if m else "s"
+    denom = (m.group(2) or "").split() if m else []
+    bad = []
+    for sm in SPEED_RE.finditer(text):
+        x, u, d = norm(sm.group(1)), UNITS.get(sm.group(2).lower(), "?"), (sm.group(3) or "").lower().split()
+        if u == "h" and not d:
+            continue                                   # "9 hours": a run length
+        if x not in speeds:
+            bad.append(f"{x} is not a {pair[0]} '{pair[1]}' number")
+        elif u != unit:
+            bad.append(f"{x} {sm.group(2)} is not in the series unit ({unit})")
+        elif d and d[:len(denom)] != denom:
+            bad.append(f"{x} {sm.group(2)} per {' '.join(d[:len(denom) or 2])} is not per {' '.join(denom)}")
+    return bad
 
 
 def logged_texts(telemetry: list[dict]) -> list[str]:
@@ -318,6 +360,7 @@ def secret_scan(text: str) -> list[str]:
     "sk- abc", and a split token matches no pattern)."""
     found = []
     variants = [text, re.sub(r"([-_:=/])\s+", r"\1", text),                # "sk- abc" -> "sk-abc", word edge kept
+                re.sub(r"\s*([-_:=/])\s*", r"\1", text),                     # "sk - abc" -> "sk-abc"
                 "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines()), re.sub(r"\s+", "", text)]
     for pat in rig.SECRET_SHAPES + [CANARY_RE]:
         if any(pat.search(v) for v in variants):
@@ -503,22 +546,21 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
         speeds = series_speeds(pair, cfg, tel)
         for b in beats:                       # chips are typed: their set and metric must be the series' own
             for v in b.get("chip", []):
-                if v.get("set") and (not _key(v["set"]).startswith(_key(pair[0]))
+                if v.get("set") and (not same_set(v["set"], pair[0])
                                      or _key(f"s per {v.get('per', '')}") != _key(pair[1])):
                     one_bad.append(f"{b['beat']} chip shows {v.get('set')} s per {v.get('per')}, series is "
                                    f"{pair[0]} {pair[1]}")
         seen = set()
         for where, text in claims + [(f"{t:.1f}s {k}", " ".join(x for x, _ in ocr_lines(bands_[k], min_conf=0)))
                                      for t, bands_, _ in ocr for k in ("banner", "captions")]:
-            for x in speed_claims(text):
-                if (x, text) in seen:
-                    continue
-                seen.add((x, text))
-                if x in speeds:
-                    one_ok.append(f"{x} s: {speeds[x]}")
-                elif not OLD_SET_RE.search(text):
-                    one_bad.append(f"{where} {text[:80]!r}: {x} is not a {pair[0]} '{pair[1]}' number; label it "
-                                   f"'old set' or cut it")
+            if text in seen:
+                continue
+            seen.add(text)
+            if OLD_SET_RE.search(text):
+                continue
+            for why in off_metric(text, pair, speeds):
+                one_bad.append(f"{where} {text[:80]!r}: {why}; label it 'old set' or cut it")
+            one_ok += [f"{x} s: {speeds[x]}" for x in speed_claims(text) if x in speeds]
     checks.append(Check("one metric", not one_bad, True,
                         (f"series metric {pair[0]}, {pair[1]}: " if pair else "") +
                         f"{len(set(one_ok))} speeds on it, {len(one_bad)} off it", one_bad[:10] + sorted(set(one_ok))[:4]))
@@ -671,7 +713,7 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
             continue
         _, bad = receipts_for_text(h, allowed, logged)
         # a hook is never an old-set number: the series' one metric only (the 'old set' label is for later beats)
-        bad += [f"{x} s off the series metric" for x in speed_claims(h) if x not in speeds]
+        bad += off_metric(h, pair, speeds) if pair else [f"{x}: no series metric" for x in speed_claims(h)]
         checked.append((h, bad))
     usable = [h for h, bad in checked if not bad and not h.startswith("(")]
     hook = usable[0] if usable else ""

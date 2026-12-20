@@ -223,3 +223,21 @@ def test_ocr_lines_glue_rules():
     assert sr.ocr_lines([w("38", 0, 40), w(".8s", 42, 80)])[0][0] == "38.8s"
     assert sr.numbers_in(sr.ocr_lines([w("19.", 0, 40), w("38.8", 44, 100)])[0][0]) == ["19", "38.8"]
     assert sr.ocr_lines([w("38", 0, 40), w(".", 52, 56), w("8s", 68, 90)])[0][0] == "38.8s"
+
+
+def test_codex_round4_bypasses(tmp_path):
+    assert sr.secret_scan("using sk - abcdefghijklmnopqrstu")
+    assert "999" in sr.numbers_in("MODEL Qwen3.0.999 READY")
+    (tmp_path / "GAINS.md").write_text(GAINS)
+    cfg = {"ledger": str(tmp_path / "GAINS.md")}
+    pair = ("SimpleQA-50", "s per correct answer")
+    other = {"type": "scoreboard", "set": "SimpleQA-500", "metric": "s per correct answer", "value": 78}
+    sp = sr.series_speeds(pair, cfg, [SB, other])
+    assert "78" not in sp
+    for bad in ("38.8 s per task", "38.8 minutes per correct answer", "78 ms per task", "78 s per correct answer",
+                "AN ANSWER IN 2 HOURS PER TASK"):
+        assert sr.off_metric(bad, pair, sp), bad
+    for good in ("I'M 19. 38.8 SECONDS PER CORRECT ANSWER ON ONE GAMING GPU.", "38.8s 90% correct",
+                 "tonight: 9 hours of runs", "36.5 s per correct answer"):
+        assert not sr.off_metric(good, pair, sp), good
+    assert sr.same_set("simpleqa-50-v1", "SimpleQA-50") and not sr.same_set("SimpleQA-500", "SimpleQA-50")
