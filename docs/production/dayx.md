@@ -114,6 +114,33 @@ claps) synced at -0.3000 s against its own voice (exact) and replaced beat 1 on 
 engine (offsets within 1 ms, no-clap fallback within 2 ms, drift by end clap and by window); `tests/test_dayx.py`
 runs a tiny session end to end with a fake transcriber and model.
 
+## Studio rig sessions (`dayx rig`, 2026-12-20)
+
+For the fastest-agent series (Drive `content/stage/fastest-agent/SERIES.md`) filmed in the automax studio rig. The
+day folder (`content/series/fastest-agent/day-NN/`) holds `term*.cast`, `telemetry.jsonl`, `board.mp4` + stills,
+`redaction.json`, `session.json`, no camera files yet. Everything is on the session clock, not the clap.
+
+```
+uv run wonhee dayx rig ~/drive/content/series/fastest-agent/day-00-dryrun --hook "I'M 19. MY AGENT ..."
+```
+
+- **Leak gate (fails closed).** A cast is used only if `redaction.json` says `clean`, the cast is listed and has an
+  empty residual, `canary-test.json` (if present) says `PASS`, and our own scan of the stream and every screen state
+  finds no canary or secret shape. The board needs `board-text.txt` re-scanned clean and a measured timecode error
+  <= 0.5 s. Captions taken from typed commands must also be on a gated cast's screen; refusal reasons are fixed text.
+- **Sync.** Cast t=0 = the rig's measured start (not asciinema's whole-second header); a cast with no measurement or
+  an error over 0.5 s is refused. Then each logged command's own text is found in the stream and its Enter is timed
+  against the preexec `t`: any error over 0.5 s refuses the cast. Board frame i = t0 + i/fps.
+- **Plan** (`dayx_rig_plan_vN.json`, editable): the SERIES.md s3 beats. hook (the brief's line) and intro and
+  concept (the first `ask`, at 2x) on the terminal lane; receipt = the timing waterfall (or the scoreboard drawn from
+  the logged row); tonight = the agents board at the overnight command.
+- **Layout:** banner "Day N | fastest agent on one GPU", scoreboard chip top-right from logged `scoreboard` rows
+  only (else `receipt needed`), captions centred, terminal drawn crisp at 1080 width (80 columns).
+- **Measured on day-00-dryrun:** term1 cast start error 0.001 s; command Enter vs preexec max 0.001 s over 23
+  commands (6 masked commands not matched); term2 refused (no sync measurement); render of the 40 s preview ~1 min.
+- **Rough:** no voice, face cam or iPad lanes yet (the dryrun had none); board inserts are section crops at board
+  scale (small text); the plan picks moments by command regex, not by story; no music.
+
 ## Not built yet
 
 - Muk's real recordings: nothing has been shot this way yet. The thresholds (clap loudness, cue words, the 0.5
