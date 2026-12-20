@@ -29,7 +29,9 @@ from wonhee.edit import rig
 
 REVIEW_FPS = 5.0
 HOOK_S = 1.5
-NUM_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(%|x|s\b|tok/s|k\b))?", re.I)
+# Every digit run on screen is a number, inside words too ("p99", "3x", "Qwen3"): names with digits are receipted
+# through series.json facts. Signs, grouping, decimals and exponents stay part of the number they belong to.
+NUM_RE = re.compile(r"(?<![\d.,])((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
 REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
 CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
 
@@ -90,11 +92,21 @@ def probe(cut: Path) -> dict:
 
 # ---------- numbers and the ledger ----------
 def norm(n: str) -> str:
-    """'1,487' -> '1487', '38.80' -> '38.8', '07' -> '7'."""
-    n = n.replace(",", "")
+    """'1,487' -> '1487', '38.80' -> '38.8', '07' -> '7', '.5' -> '0.5', '1e9' stays '1e9', '-3' stays '-3'
+    (a sign is part of the claim: -38.8 is not 38.8)."""
+    n = n.replace(",", "").replace("−", "-").lstrip("+")
+    sign = "-" if n.startswith("-") else ""
+    n = n.lstrip("-")
+    exp = ""
+    m = re.search(r"[eE][-+]?\d+$", n)
+    if m:
+        n, exp = n[:m.start()], m.group(0).lower()
     if "." in n:
         n = n.rstrip("0").rstrip(".")
-    return n.lstrip("0") or "0"
+    n = n.lstrip("0") or "0"
+    if n.startswith("."):
+        n = "0" + n
+    return sign + n + exp
 
 
 def numbers_in(text: str) -> list[str]:
@@ -128,8 +140,9 @@ def allowed_numbers(ep: int, cfg: dict, telemetry: list[dict], day: int | None) 
     ok: dict[str, str] = {}
     if day is not None:
         ok.setdefault(norm(str(day)), "the episode's day number")
-    for k, why in (cfg.get("facts") or {}).items():
-        ok.setdefault(norm(str(k)), f"fact: {why}")
+    for k, why in (cfg.get("facts") or {}).items():      # "19": age, or a name with digits: "Qwen3-30B-A3B"
+        for x in numbers_in(str(k)):
+            ok.setdefault(x, f"fact: {k} ({why})")
     lp = cfg.get("ledger")
     if lp:
         p = Path(lp).expanduser()
@@ -141,9 +154,9 @@ def allowed_numbers(ep: int, cfg: dict, telemetry: list[dict], day: int | None) 
         basis = header.index("n / basis") if "n / basis" in header else None
         for n, cells in enumerate(rows, 1):
             m = REVEALED_RE.match(cells[ri])
-            text = " ".join(cells).lower()
-            base = re.search(r"\b(baseline|reference)\b", " ".join(cells[i] for i, h in enumerate(header)
-                                                                   if h in ("factor", "verdict", "area")).lower())
+            # a baseline is said exactly, in the factor or verdict cell ("baseline" / "reference"), never inferred
+            base = any(cells[header.index(h)].strip().lower() in ("baseline", "reference")
+                       for h in ("factor", "verdict") if h in header)
             if not ((m and int(m.group(1)) <= ep) or base):
                 continue
             src = (f"ledger row {n} ({'revealed ' + cells[ri] if m else 'baseline'}; set: "
@@ -153,13 +166,14 @@ def allowed_numbers(ep: int, cfg: dict, telemetry: list[dict], day: int | None) 
                     continue
                 for x in numbers_in(c):
                     ok.setdefault(x, src)
-            del text
     for e in telemetry:
         if e.get("type") in ("scoreboard", "scoreboard_live") and rig.chip_view(e):
             v = rig.chip_view(e)
             for x in (v["value"], v["pct"]):
                 if isinstance(x, (int, float)):
                     ok.setdefault(norm(f"{x:g}"), f"session scoreboard row (set {v['set']})")
+            for x in numbers_in(v["set"]):
+                ok.setdefault(x, f"the set's name {v['set']}")
     return ok
 
 
@@ -179,7 +193,7 @@ def receipts_for_text(text: str, allowed: dict[str, str], logged: list[str]) -> 
     nums = numbers_in(text)
     if not nums:
         return [], []
-    if body and any(body in t for t in logged):
+    if body and any(body == t for t in logged):          # the whole logged field, not a piece of it
         return [f"{text!r}: quotes a logged session row"], []
     good, bad = [], []
     for x in nums:
@@ -204,6 +218,8 @@ def ocr_words(img: Path, box: tuple[int, int, int, int] | None = None, psm: int 
         Image.open(img).crop(box).save(tmp)
         src = tmp
     r = subprocess.run(["tesseract", str(src), "-", "--psm", str(psm), "tsv"], capture_output=True, text=True)
+    if r.returncode or not r.stdout.startswith("level"):
+        raise ReviewError(f"OCR failed on {img.name}: {r.stderr.strip()[-160:]}")
     words = []
     for line in r.stdout.splitlines()[1:]:
         p = line.split("\t")
@@ -243,7 +259,21 @@ def ocr_lines(words: list[dict], min_conf: float = 60) -> list[tuple[str, dict]]
 
 
 def ocr_text(img: Path) -> str:
-    return subprocess.run(["tesseract", str(img), "-", "--psm", "11"], capture_output=True, text=True).stdout
+    r = subprocess.run(["tesseract", str(img), "-", "--psm", "11"], capture_output=True, text=True)
+    if r.returncode:
+        raise ReviewError(f"OCR failed on {img.name}: {r.stderr.strip()[-160:]}")
+    return r.stdout
+
+
+def secret_scan(text: str) -> list[str]:
+    """Secret-shape patterns found in OCR text, also with each line's spaces removed (OCR reads "sk-abc" as
+    "sk- abc", and a split token matches no pattern)."""
+    found = []
+    variants = [text, "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines())]
+    for pat in rig.SECRET_SHAPES + [CANARY_RE]:
+        if any(pat.search(v) for v in variants):
+            found.append(pat.pattern[:40])
+    return found
 
 
 def bands() -> dict[str, tuple[int, int, int, int]]:
@@ -261,17 +291,30 @@ def in_safe(b: tuple[int, int, int, int]) -> bool:
 
 
 # ---------- the review ----------
+def sha256(p: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None = None, notes_fn=None,
            progress=lambda m: None, fps: float = REVIEW_FPS) -> dict:
     cut = cut.resolve()
     if not cut.is_file():
         raise ReviewError(f"no such cut: {cut}")
+    if fps < REVIEW_FPS:
+        raise ReviewError(f"strict review needs OCR at >= {REVIEW_FPS:g} fps")
     folder = cut.parent
     cfg, cfg_path = find_config(folder)
     pp = plan_for(cut)
     plan = json.loads(pp.read_text()) if pp else None
     tel = read_jsonl(folder / "telemetry.jsonl")
     day = plan.get("day") if plan else None
+    if plan is not None and ep is not None and day is not None and int(ep) != int(day):
+        raise ReviewError(f"--ep {ep} disagrees with the plan's day {day}")
     ep = ep if ep is not None else day
     if ep is None:
         raise ReviewError("no episode number: pass --ep (no render plan beside the cut)")
@@ -366,20 +409,25 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
                     k = norm(f"{x:g}")
                     (rec_ok.append(f"{b['beat']} chip {k}: {allowed[k]}") if k in allowed
                      else rec_bad.append(f"{b['beat']} chip {k} ({v.get('set')}): no receipt"))
-    plan_nums = {x for b in beats for x in numbers_in(b.get("caption", ""))}
+    # OCR: a number read in a chrome band must be receipted, or be in the caption of the beat on screen at that
+    # moment when that caption passed (a quoted logged row). Every digit counts, at any OCR confidence.
+    def beat_at(t):
+        return next((b for b in beats if b["start"] <= t < b["end"]), None)
+    passed = {id(b) for b in beats if not receipts_for_text(b.get("caption", ""), allowed, logged)[1]}
     ocr_bad = {}
     for t, bands_, _ in ocr:
+        b = beat_at(t)
+        own = set(numbers_in(b.get("caption", ""))) if b is not None and id(b) in passed else set()
         for k in ("banner", "captions"):
-            for text, _w in ocr_lines(bands_[k]):
-                for m in NUM_RE.finditer(text):
-                    x = norm(m.group(1))
-                    if len(x) < 2 and not m.group(2):
-                        continue              # lone digits: too noisy to read as claims (the plan check has them)
-                    if x not in allowed and x not in plan_nums:
+            for text, _w in ocr_lines(bands_[k], min_conf=0):
+                for x in numbers_in(text):
+                    if x not in allowed and x not in own:
                         ocr_bad.setdefault(x, f"{t:.1f}s {k} {text!r}")
     rec_bad += [f"on screen {x} ({where}): not in the plan and no receipt" for x, where in ocr_bad.items()]
     if not plan:
         rec_bad.append("no render plan: the exact caption and chip text cannot be checked")
+    elif (plan.get("render") or {}).get("sha256") != sha256(cut):
+        rec_bad.append("the render plan does not name this cut (render.sha256 differs or is missing): re-render")
     checks.append(Check("receipts", not rec_bad, True,
                         f"{len(rec_ok)} numbers receipted, {len(rec_bad)} not", rec_bad + rec_ok[:12]))
 
@@ -393,6 +441,12 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
     if verdict != "clean":
         leak.append(f"redaction.json verdict {verdict!r} (needs 'clean')")
     ct = folder / "canary-test.json"
+    try:
+        dry = bool(json.loads((folder / "session.json").read_text()).get("dry_run"))
+    except (OSError, json.JSONDecodeError):
+        dry = False
+    if dry and not ct.is_file():
+        leak.append("dry-run session without canary-test.json")
     if ct.is_file():
         try:
             cv = json.loads(ct.read_text()).get("verdict")
@@ -404,13 +458,13 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
         if st != "ok" and not str(st).startswith("refused"):
             leak.append(f"plan cast {n}: {st}")
     hits = set()
-    for t, _, text in ocr:
-        for pat in rig.SECRET_SHAPES + [CANARY_RE]:
-            if pat.search(text):
-                hits.add(f"{t:.1f}s: {pat.pattern[:40]}")
+    for t, bands_, text in ocr:
+        joined = text + "\n" + "\n".join(ln for k in bands_ for ln, _ in ocr_lines(bands_[k], min_conf=0))
+        for pat in secret_scan(joined):
+            hits.add(f"{t:.1f}s: {pat}")
     leak += sorted(hits)[:20]
     for b in beats:
-        if rig.secret_hits(b.get("caption", "")):
+        if rig.secret_hits(b.get("caption", "")) or CANARY_RE.search(b.get("caption", "")):
             leak.append(f"{b['beat']} caption has a secret shape")
     checks.append(Check("leak", not leak, True,
                         f"studio gate {verdict!r}, {len(fr)} frames OCR-scanned for secret shapes, {len(hits)} hits",

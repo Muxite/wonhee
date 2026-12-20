@@ -631,5 +631,8 @@ def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: boo
     out.append(f"plan: {pp}")
     if render_video:
         mp4 = render(s, plan, next_free(Path(folder), "dayx_rig_preview", ".mp4"), progress=progress)
+        import hashlib
+        plan["render"] = {"file": mp4.name, "sha256": hashlib.sha256(mp4.read_bytes()).hexdigest()}
+        pp.write_text(json.dumps(plan, indent=1))     # binds the plan to the exact cut the reviewer will read
         out.append(f"preview: {mp4}")
     return True, "\n".join(out)

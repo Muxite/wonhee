@@ -28,7 +28,7 @@ GAINS = """# ledger
 def make(tmp_path, beats, leak_text="", verdict="clean", cmds=(), caption_y=None):
     """A day folder with a cut drawn by rig.chrome, its plan, telemetry, redaction.json and series.json."""
     d = tmp_path / "day-00"
-    d.mkdir()
+    d.mkdir(parents=True)
     (tmp_path / "GAINS.md").write_text(GAINS)
     (tmp_path / "series.json").write_text(json.dumps({"ledger": str(tmp_path / "GAINS.md"), "facts": {"19": "age"},
                                                       "target_s": [2, 10], "slug": "fastest-agent",
@@ -51,7 +51,6 @@ def make(tmp_path, beats, leak_text="", verdict="clean", cmds=(), caption_y=None
                 ImageDraw.Draw(im).text((100, caption_y), cap, fill=(255, 255, 255), font=rig._font(40, True))
             frames.append(im)
         t += dur
-    (d / "dayx_rig_plan_v1.json").write_text(json.dumps(plan))
     cut = d / "dayx_rig_preview_v1.mp4"
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{rig.W}x{rig.H}",
                           "-r", "10", "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(cut)],
@@ -60,6 +59,8 @@ def make(tmp_path, beats, leak_text="", verdict="clean", cmds=(), caption_y=None
         p.stdin.write(im.tobytes())
     p.stdin.close()
     assert p.wait() == 0
+    plan["render"] = {"file": cut.name, "sha256": sr.sha256(cut)}
+    (d / "dayx_rig_plan_v1.json").write_text(json.dumps(plan))
     return cut
 
 
@@ -75,9 +76,49 @@ def test_numbers_and_receipt_rules(tmp_path):
     assert "78" not in ok and "1487" not in ok                    # banked rows stay hidden until revealed
     old = {"v": 1, "t": T0, "type": "scoreboard", "s_per_answer": 78, "grounded_pct": 49}   # names no set
     assert "49" not in sr.allowed_numbers(0, {}, [old], 0)
-    good, bad = sr.receipts_for_text("tonight: bench 50 questions", {}, ["overnight bench 50 questions"])
+    good, bad = sr.receipts_for_text("tonight: bench 50 questions", {}, ["bench 50 questions"])
     assert not bad and good
     assert sr.receipts_for_text("bench 51 questions", {}, ["bench 50 questions"])[1] == ["51"]
+    # a piece of a logged row is not a quote of it
+    assert sr.receipts_for_text("999 tasks", {}, ["do not claim 999 tasks: fabricated"])[1] == ["999"]
+    assert sr.numbers_in(".5s p99 1e9 1,487.5s -38.8s SimpleQA-50 Qwen3") == ["0.5", "99", "1e9", "1487.5", "-38.8",
+                                                                             "50", "3"]
+    neg = tmp_path / "neg.md"
+    neg.write_text(GAINS.replace("| 12-20 | runtime | spec decode | tok/s | 165.6 → 268.1 | 1.62x | L1 | keep | | e18f | day 0 |",
+                                 "| 12-20 | runtime | spec | tok/s | 999 | 2x | L1 | not a baseline | | e18f | day 99 |"))
+    assert "999" not in sr.allowed_numbers(0, {"ledger": str(neg)}, [], 0)
+
+
+def test_plan_must_name_the_cut_and_episode(tmp_path):
+    cut = make(tmp_path, [("hook", 1.5, "DAY 0 OF ONE GPU"), ("intro", 1.5, "SPEC DECODE 268.1 TOK/S")])
+    with pytest.raises(sr.ReviewError, match="disagrees"):
+        sr.review(cut, ep=99)
+    with pytest.raises(sr.ReviewError, match="fps"):
+        sr.review(cut, fps=1)
+    plan = cut.with_name("dayx_rig_plan_v1.json")
+    p = json.loads(plan.read_text())
+    p["render"]["sha256"] = "0" * 64
+    plan.write_text(json.dumps(p))
+    r = sr.review(cut)
+    assert "receipts" in r["strict_fail"] and any("does not name this cut" in x for x in check(r, "receipts")["items"])
+
+
+def test_unplanned_lone_digit_on_screen_fails(tmp_path):
+    cut = make(tmp_path, [("hook", 1.5, "DAY 0 OF ONE GPU"), ("intro", 1.5, "WATCH THE AGENTS")])
+    # same frames, but the plan said a different caption: the OCR'd "9 AGENTS" has no receipt
+    plan = cut.with_name("dayx_rig_plan_v1.json")
+    cut2 = make(tmp_path / "b", [("hook", 1.5, "DAY 0 OF ONE GPU"), ("intro", 1.5, "WATCH 9 AGENTS")])
+    p = json.loads(cut2.with_name("dayx_rig_plan_v1.json").read_text())
+    p["beats"][1]["caption"] = "WATCH THE AGENTS"
+    cut2.with_name("dayx_rig_plan_v1.json").write_text(json.dumps(p))
+    r = sr.review(cut2)
+    assert "receipts" in r["strict_fail"] and any("on screen 9" in x for x in check(r, "receipts")["items"])
+    del plan
+
+
+def test_split_secret_is_found():
+    assert sr.secret_scan("export X=1\nsk- abcdefghijklmnopqrstu")
+    assert sr.secret_scan("note CANARY-3-0a1b2c")
 
 
 def test_receipted_cut_passes_strict_checks(tmp_path):
