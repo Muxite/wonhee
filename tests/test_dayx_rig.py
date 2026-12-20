@@ -15,7 +15,7 @@ def _session(folder, casts, verdict="clean", residual=None, canary="PASS", sync=
         "name": "day-00-test", "day": 0, "started_at": T0, "stopped_at": T0 + 60,
         "board": {"fps": 10, "frames": 600}, "sync": {"casts": sync}}))
     (folder / "redaction.json").write_text(json.dumps({
-        "verdict": verdict, "artifacts": {n: {} for n in casts}, "residual": residual or {n: {} for n in casts}}))
+        "verdict": verdict, "artifacts": {n: {} for n in casts}, "residual": residual if residual is not None else {n: {} for n in casts}}))
     if canary:
         (folder / "canary-test.json").write_text(json.dumps({"verdict": canary}))
     for name, events in casts.items():
@@ -74,7 +74,10 @@ def test_canary_secret_cast_is_refused_even_if_redaction_says_clean(tmp_path):
     ({"canary": "FAIL"}, "canary test"),
     ({"residual": {"term1.cast": {"canary": 1}}}, "residual"),
     ({"sync": {}}, "no measured sync"),
-    ({"sync": {"term1.cast": {"start": T0, "max_err_s": 0.9}}}, "sync error"),
+    ({"sync": {"term1.cast": {"start": T0, "max_err_s": 0.9}}}, "over 0.5 s"),
+    ({"sync": {"term1.cast": {"start": T0, "max_err_s": float("nan")}}}, "invalid"),
+    ({"sync": {"term1.cast": {"start": T0, "max_err_s": -1.0}}}, "invalid"),
+    ({"residual": {}}, "not re-scanned"),
 ])
 def test_unclean_or_unsynced_cast_is_refused(tmp_path, kw, expect):
     f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)}, **kw)

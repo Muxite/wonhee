@@ -165,6 +165,8 @@ def gate(folder: Path, s: Session) -> list[str]:
     for name, c in s.casts.items():
         if reason:
             c.refused = reason
+        elif name not in (red.get("residual") or {}):
+            c.refused = "not re-scanned in redaction.json residual"
         elif (red.get("residual") or {}).get(name):
             c.refused = "residual hits in redaction.json"   # fixed text: the details never reach the plan
         elif name not in (red.get("artifacts") or {}):
@@ -216,8 +218,11 @@ def load(folder: Path) -> Session:
         elif err / 1000 > MAX_SYNC_ERR_S:
             s.board_refused = f"board timecode error {err} ms"
     for c in s.casts.values():
-        if not c.refused and (c.start is None or c.sync_err is None or c.sync_err > MAX_SYNC_ERR_S):
-            c.refused = "no measured sync" if c.start is None or c.sync_err is None else f"sync error {c.sync_err} s"
+        good = (c.start is not None and c.sync_err is not None and math.isfinite(c.start)
+                and math.isfinite(c.sync_err) and 0 <= c.sync_err <= MAX_SYNC_ERR_S)
+        if not c.refused and not good:
+            c.refused = ("no measured sync" if c.start is None or c.sync_err is None
+                         else "sync measurement invalid or over 0.5 s")
     return s
 
 
