@@ -47,6 +47,7 @@ SECRET_SHAPES = [re.compile(p) for p in (
     r"\btskey-[A-Za-z0-9-]{10,}", r"\bAKIA[0-9A-Z]{16}\b", r"\bxox[abpr]-[A-Za-z0-9-]{10,}", r"\bAIza[0-9A-Za-z_-]{30,}",
     r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}", r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.",
     r"(?i)[A-Z0-9_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*[\"']?\s*[=:]\s*[\"']?[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
+    r"(?i)--?(?:api[-_]?key|token|secret|passw(?:or)?d|auth)[ =]\S{6,}", r"\$'[^'*]{6,}'",
     r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")]
 
 # xterm 16-colour palette, close to the board's colours.
@@ -128,9 +129,17 @@ def secret_hits(text: str) -> list[str]:
     return [rx.pattern for rx in SECRET_SHAPES if rx.search(text or "")]
 
 
-def safe_caption(text: str) -> str:
-    """A caption drawn from telemetry (a typed command) is shown only if no secret shape is in it."""
-    return "receipt needed: caption held (secret shape in the source)" if secret_hits(text) else text
+HELD = "receipt needed: caption held (secret shape in the source)"
+
+
+def safe_caption(text: str, seen: str | None = None) -> str:
+    """A caption drawn from telemetry (a typed command) is shown only if no secret shape is in it and, when the
+    gated cast's text is given, the same words were on that (redaction-checked) screen."""
+    if secret_hits(text):
+        return HELD
+    if seen is not None and " ".join(text.split()) not in seen:
+        return "receipt needed: caption not on the checked screen"
+    return text
 
 
 def gate(folder: Path, s: Session) -> list[str]:
@@ -185,6 +194,8 @@ def load(folder: Path) -> Session:
     s.board_refused = ""
     if s.redaction is None or s.redaction.get("verdict") != "clean":
         s.board_refused = "redaction not clean"
+    elif not bt.is_file() or "board-text.txt" not in (s.redaction.get("residual") or {}):
+        s.board_refused = "board-text.txt missing or not re-scanned in redaction.json"
     elif (s.redaction.get("residual") or {}).get("board-text.txt"):
         s.board_refused = "residual hits in board text"
     elif bt.is_file() and secret_hits(bt.read_text(errors="replace")):
@@ -253,6 +264,8 @@ def default_plan(s: Session, hook: str = "") -> dict:
     lead or the LLM cut can edit the plan file and re-render."""
     cmds = _cmds(s)
     t_end = s.t0 + s.duration
+    # Everything the usable casts ever showed, whitespace-normalised: a command caption must be in it.
+    seen = " ".join(" ".join(scr.text().split()) for c in usable(s) for _t, scr in vt.replay(c.header, c.events))
     asks = [e for e in cmds if re.match(r"\s*(ask|research|run)\b", e["cmd"])]
     live = [e for e in s.telemetry if e.get("type") == "research_task" and not e.get("backfill")]
     tonight = [e for e in cmds if re.search(r"overnight|tonight|queue|nohup|schedule", e["cmd"])]
@@ -270,7 +283,7 @@ def default_plan(s: Session, hook: str = "") -> dict:
         elif name == "concept":
             # The ask and its answer play at 2x; the second half cuts to the timing waterfall when a live task finished.
             src = {"lane": "term", "at": concept_t, "speed": 2.0}
-            caption = safe_caption(asks[0]["cmd"].strip()) if asks else "the concept: receipt needed"
+            caption = safe_caption(asks[0]["cmd"].strip(), seen) if asks else "the concept: receipt needed"
         elif name == "receipt":
             sb = [e for e in s.telemetry if e.get("type") == "scoreboard"]
             at = (live[-1]["t"] if live else (sb[-1]["t"] if sb else t_end - dur))
@@ -279,7 +292,7 @@ def default_plan(s: Session, hook: str = "") -> dict:
         else:
             at = (tonight[-1]["t"] if tonight else t_end - dur) - 0.5
             src = {"lane": "board", "insert": "agents", "at": min(at, t_end - dur)}
-            caption = safe_caption(tonight[-1]["cmd"].strip()) if tonight else "tonight's run: receipt needed"
+            caption = safe_caption(tonight[-1]["cmd"].strip(), seen) if tonight else "tonight's run: receipt needed"
         beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
     return {"session": s.meta.get("name"), "day": s.day, "fps": FPS, "beats": beats,
             "casts": {n: ("refused: " + c.refused if c.refused else "ok") for n, c in s.casts.items()}}
@@ -467,8 +480,9 @@ def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Pa
                 frames = board_segment(board, f0, span, fps_b, tmp)
                 boxes = board_sections(frames[0]) if frames else {}
                 box = boxes.get(b.get("insert", "agents"))
-                if box is None:
-                    progress(f"  no {b.get('insert')} section found; showing the whole board")
+                if box is None:   # never the whole board: its header chip can hold unlogged values
+                    progress(f"  no {b.get('insert')} section found; showing the logged scoreboard instead")
+                    frames = None
             last_key, last_img = None, None
             for i in range(n):
                 out_t = b["start"] + i / FPS
@@ -479,12 +493,12 @@ def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Pa
                     if key != last_key:
                         last_img, last_key = compose_term(tdraw.draw(scr)), key
                     base = last_img
-                elif b["lane"] == "board" and b.get("insert") == "scoreboard":
+                elif b["lane"] == "board" and (b.get("insert") == "scoreboard" or not frames):
                     base = compose_chip(scoreboard_at(s, src_t))
                 elif frames:
                     k = min(len(frames) - 1, int((src_t - float(b["at"])) * fps_b))
                     fr = frames[k]
-                    base = compose_board(fr.crop(box) if box else fr, b.get("insert", ""))
+                    base = compose_board(fr.crop(box), b.get("insert", ""))
                 else:
                     base = Image.new("RGB", (W, H), BG)
                 im = chrome(base.copy(), s.day, scoreboard_at(s, src_t), b.get("caption", ""))
@@ -522,6 +536,12 @@ def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: boo
         errs = cmd_sync(s, c)
         if errs:
             out.append(f"{c.name}: command echo vs preexec, max {max(errs):.3f} s over {len(errs)} commands")
+            if max(errs) > MAX_SYNC_ERR_S:
+                c.refused = f"measured command sync {max(errs):.3f} s > {MAX_SYNC_ERR_S} s"
+                out.append(f"{c.name}: REFUSED: {c.refused}")
+    ok = usable(s)
+    if not ok:
+        return False, "\n".join(out + ["no usable cast after the sync check: nothing rendered"])
     plan = default_plan(s, hook=hook)
     pp = next_free(Path(folder), "dayx_rig_plan", ".json")
     pp.write_text(json.dumps(plan, indent=1))

@@ -60,8 +60,8 @@ def test_cast_on_session_clock_within_half_a_second(tmp_path):
 
 
 def test_canary_secret_cast_is_refused_even_if_redaction_says_clean(tmp_path):
-    leak = _typed("export X=1; echo CANARY-a1b2c3d4e5f6", 3.0)
-    f = _session(tmp_path / "day", {"term1.cast": leak, "term2.cast": _typed("ls", 2.0)})
+    leak = _typed("export X=1; echo CANARY-a1b2c3d4e5f6", 4.148)
+    f = _session(tmp_path / "day", {"term1.cast": leak, "term2.cast": _typed("ls", 4.148)})
     s = rig.load(f)
     assert s.casts["term1.cast"].refused.startswith("own scan")
     assert not s.casts["term2.cast"].refused
@@ -77,7 +77,7 @@ def test_canary_secret_cast_is_refused_even_if_redaction_says_clean(tmp_path):
     ({"sync": {"term1.cast": {"start": T0, "max_err_s": 0.9}}}, "sync error"),
 ])
 def test_unclean_or_unsynced_cast_is_refused(tmp_path, kw, expect):
-    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)}, **kw)
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)}, **kw)
     s = rig.load(f)
     assert expect in s.casts["term1.cast"].refused
     ok, msg = rig.run(f, render_video=False)
@@ -91,7 +91,7 @@ def test_masked_secrets_do_not_trip_the_scan():
 
 
 def test_plan_follows_series_beats_and_scoreboard_comes_from_logged_rows(tmp_path):
-    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
     s = rig.load(f)
     plan = rig.default_plan(s, hook="I'M 19.")
     assert [b["beat"] for b in plan["beats"]] == ["hook", "intro", "concept", "receipt", "tonight"]
@@ -104,7 +104,7 @@ def test_plan_follows_series_beats_and_scoreboard_comes_from_logged_rows(tmp_pat
 
 
 def test_outputs_never_overwrite(tmp_path):
-    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
     rig.run(f, render_video=False)
     rig.run(f, render_video=False)
     assert sorted(p.name for p in f.glob("dayx_rig_plan_v*.json")) == ["dayx_rig_plan_v1.json",
@@ -144,7 +144,7 @@ def test_scan_catches_common_secret_shapes(secret):
 
 
 def test_captions_from_telemetry_never_carry_a_secret(tmp_path):
-    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
     tel = (f / "telemetry.jsonl").read_text() + json.dumps(
         {"v": 1, "t": T0 + 9, "type": "cmd", "cmd": "ask CANARY-a1b2c3d4", "at": T0 + 9}) + "\n"
     (f / "telemetry.jsonl").write_text(tel.replace('ask \\"what is spec decoding?\\"', "ask CANARY-zz99yy88"))
@@ -156,8 +156,11 @@ def test_captions_from_telemetry_never_carry_a_secret(tmp_path):
 
 
 def test_board_refused_when_board_text_holds_a_secret(tmp_path):
-    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
     (f / "board-text.txt").write_text("muk > export TOKEN=abcdef123456\n")
+    red = json.loads((f / "redaction.json").read_text())
+    red["residual"]["board-text.txt"] = {}
+    (f / "redaction.json").write_text(json.dumps(red))
     s = rig.load(f)
     assert s.board_refused.startswith("own scan")
 
@@ -172,3 +175,26 @@ def test_next_free_reserves_names_exclusively(tmp_path):
     a = rig.next_free(tmp_path, "dayx_rig_preview", ".mp4")
     b = rig.next_free(tmp_path, "dayx_rig_preview", ".mp4")
     assert a.name == "dayx_rig_preview_v1.mp4" and b.name == "dayx_rig_preview_v2.mp4"
+
+
+@pytest.mark.parametrize("cmd", ["ask --api-key abcdefghijkl", "ask API_KEY=$'abcdefghijk'"])
+def test_flag_and_ansi_quoted_secrets_are_held(cmd):
+    assert rig.safe_caption(cmd) == rig.HELD
+
+
+def test_command_caption_must_be_on_the_checked_screen():
+    assert rig.safe_caption('ask "x"', seen='$ ask "x" plan') == 'ask "x"'
+    assert rig.safe_caption('ask "y"', seen='$ ask "x"').startswith("receipt needed")
+
+
+def test_board_refused_without_rescanned_board_text(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    assert rig.load(f).board_refused.startswith("board-text.txt missing")
+
+
+def test_measured_command_sync_over_half_a_second_refuses_the_cast(tmp_path):
+    cmd = 'ask "what is spec decoding?"'
+    late = (T0 + 5.0) - (T0 + 0.852) + 2.0       # the Enter lands 2 s after the preexec time
+    f = _session(tmp_path / "day", {"term1.cast": _typed(cmd, late)})
+    ok, msg = rig.run(f, render_video=False)
+    assert not ok and "measured command sync" in msg
