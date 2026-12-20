@@ -200,6 +200,13 @@ def load(folder: Path) -> Session:
         s.board_refused = "residual hits in board text"
     elif bt.is_file() and secret_hits(bt.read_text(errors="replace")):
         s.board_refused = "own scan found a secret shape in board-text.txt"
+    else:   # board frame i must show t0 + i/fps: refuse footage whose measured timecode error is unknown or > 0.5 s
+        tc = (meta.get("sync") or {}).get("board_video_timecode") or {}
+        err = tc.get("max_err_ms")
+        if not isinstance(err, (int, float)) or tc.get("undecodable"):
+            s.board_refused = "board timecode not measured"
+        elif err / 1000 > MAX_SYNC_ERR_S:
+            s.board_refused = f"board timecode error {err} ms"
     for c in s.casts.values():
         if not c.refused and (c.start is None or c.sync_err is None or c.sync_err > MAX_SYNC_ERR_S):
             c.refused = "no measured sync" if c.start is None or c.sync_err is None else f"sync error {c.sync_err} s"

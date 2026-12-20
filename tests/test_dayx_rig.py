@@ -200,3 +200,18 @@ def test_measured_command_sync_over_half_a_second_refuses_the_cast(tmp_path):
     f = _session(tmp_path / "day", {"term1.cast": _typed(cmd, late)})
     ok, msg = rig.run(f, render_video=False)
     assert not ok and "measured command sync" in msg
+
+
+@pytest.mark.parametrize("tc,ok", [({"frames": 600, "undecodable": 0, "max_err_ms": 0.0}, True),
+                                   ({"frames": 600, "undecodable": 0, "max_err_ms": 2000.0}, False), (None, False)])
+def test_board_footage_needs_measured_timecode_within_half_a_second(tmp_path, tc, ok):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    meta = json.loads((f / "session.json").read_text())
+    if tc:
+        meta["sync"]["board_video_timecode"] = tc
+    (f / "session.json").write_text(json.dumps(meta))
+    (f / "board-text.txt").write_text("AGENTS\n")
+    red = json.loads((f / "redaction.json").read_text())
+    red["residual"]["board-text.txt"] = {}
+    (f / "redaction.json").write_text(json.dumps(red))
+    assert (rig.load(f).board_refused == "") is ok
