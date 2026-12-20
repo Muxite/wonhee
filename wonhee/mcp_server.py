@@ -177,7 +177,7 @@ def trend(action: str, project: str, refs: list[str] | None = None, clips: list[
 @mcp.tool()
 @_guard
 def dayx(action: str, target: str, force: bool = False, no_llm: bool = False, fresh: bool = False,
-         search: bool = False, max_usd: float | None = None, seconds: str = "30-60") -> str:
+         search: bool = False, max_usd: float | None = None, seconds: str = "30-60", hook: str = "") -> str:
     """"Day X of making Y" series: Muk's multi-device recordings (voice mic, iPad, face cam, laptop) in one day folder
     -> a synced, editorially cut 9:16 reel (docs/production/dayx.md). target = the local day folder or its Drive path
     making-<y>/day-<NN>. action: run (everything below in order), ingest (which file is which device/take; guesses
@@ -185,9 +185,11 @@ def dayx(action: str, target: str, force: bool = False, no_llm: bool = False, fr
     the voice; takes the GPU lock), cut (editorial plan by the LLM within max_usd; no_llm keeps every clean line;
     fresh re-plans, else recorded retakes are slotted into the existing plan), angle (layout per beat), source (b-roll
     list; search = Muk's indexed footage), retakes (dayx_retakes.md: line, devices, framing, slate), render (preview
-    with centred captions), pull (Drive -> local), deliver (outputs -> the Drive day folder, new versioned names)."""
+    with centred captions), pull (Drive -> local), deliver (outputs -> the Drive day folder, new versioned names), rig (a studio-rig session
+    folder: leak-gated casts + telemetry + board on the session clock -> rough 9:16 preview; hook = beat-1 caption)."""
     conn, settings = _open()
-    ok, text = service.dayx(conn, settings, action, target, force, no_llm, fresh, search, max_usd, seconds)
+    ok, text = service.dayx(conn, settings, action, target, force, no_llm, fresh, search, max_usd, seconds,
+                            hook=hook)
     return text if ok else "FAIL\n" + text
 
 

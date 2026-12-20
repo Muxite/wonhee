@@ -16,6 +16,7 @@ listed too, so the source is findable. Study clones live outside the repo in `~/
 | `wonhee/fx/vendor/plane_tracker.py` (`PlaneTracker`, used by `wonhee/fx/track2d.py` `track_plane`) | [opencv/opencv](https://github.com/opencv/opencv) `samples/python/plane_tracker.py` (branch 4.x, fetched 2026-12-17) | ORB + FLANN LSH + RANSAC homography planar tracker; the demo App and sample-only imports dropped | Apache-2.0, Copyright (C) 2000-2022 Intel, OpenCV Foundation and contributors |
 | `wonhee/fx/track2d.py` `track_points` (pattern only) | [opencv/opencv](https://github.com/opencv/opencv) `samples/python/lk_track.py` | pyramidal LK with a forward-backward check | Apache-2.0 |
 | `wonhee/fx/ease.py` (equations only, code written fresh) | Robert Penner's easing equations | ease-in/out, back, expo, sine curves | BSD-3-Clause (the equations) |
+| `wonhee/edit/vt.py` | Muk's own automax `services/studio/vt.py` (d801d6c) | the small VT100 emulator that replays a cast to screen text + colours, copied unchanged | same owner |
 | bench photos `wonhee/edit/composite/benchset.json` (URLs + sha256 only; downloaded, not in git) | StockSnap via the Openverse API | 60 photos for the photobash benchmark | CC0 |
 
 ## MIT licence text (applies to the rows marked MIT)

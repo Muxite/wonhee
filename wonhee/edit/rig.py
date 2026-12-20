@@ -1,0 +1,485 @@
+"""dayx rig lanes: a Forge studio session folder (term*.cast, telemetry.jsonl, board.mp4, redaction.json,
+session.json) -> lanes the dayx editor can cut, and a rough 9:16 preview in the series layout.
+
+Why it exists: the fastest-agent series (Drive content/stage/fastest-agent/SERIES.md, 2026-12-20) is filmed in the
+studio rig (automax services/studio). Its day folders hold no camera files yet, only terminal casts, telemetry and a
+board video, so the voice-clap sync of dayx.py does not apply: everything here is on the session clock.
+
+Rules:
+- Leak gate first. A cast is used only if redaction.json says `clean`, its residual re-scan is empty, the canary test
+  (if present) passed, and our own scan of its screens finds no canary or secret shape. Anything else is refused.
+- Sync: cast time -> session clock from session.json's measured cast start (not the whole-second header); a cast
+  whose measured error is over 0.5 s, or that has no measurement, is refused for timed use. Board frame i shows
+  t0 + i/fps.
+- Scoreboard values come only from logged `scoreboard` telemetry rows; with none, the chip says `receipt needed`.
+- Outputs are new files beside the inputs (dayx_rig_plan_vN.json, dayx_rig_preview_vN.mp4); nothing is overwritten.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from wonhee.edit import vt
+
+W, H, FPS = 1080, 1920, 30
+MAX_SYNC_ERR_S = 0.5
+MONO = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+MONO_BOLD = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf")
+TITLE = "fastest agent on one GPU"   # SERIES.md s4 banner, after the 12-20 claim-scope change
+
+# SERIES.md s3: the spine every episode follows (seconds of the finished cut).
+BEATS = (("hook", 0.0, 1.5), ("intro", 1.5, 4.0), ("concept", 4.0, 22.0), ("receipt", 22.0, 32.0),
+         ("tonight", 32.0, 40.0))
+INSERTS = ("agents", "scoreboard", "waterfall")
+# Board sections in order (automax studio board.py frame()): header, AGENTS, FILES, RESEARCH TASKS, GPU/LLM, LOG.
+SECTION_ORDER = ("agents", "files", "waterfall", "gpu", "log")
+CHIP_BOX = (600, 20, 1060, 150)   # the board's own scoreboard chip
+
+# Our scan of every cast screen, independent of the rig's redactor (defence in depth, not a replacement).
+SECRET_SHAPES = [re.compile(p) for p in (
+    r"CANARY-[A-Za-z0-9_-]{4,}", r"-----BEGIN [A-Z ]*PRIVATE KEY", r"\bsk-[A-Za-z0-9_-]{16,}", r"\bgh[pousr]_[A-Za-z0-9]{20,}",
+    r"\btskey-[A-Za-z0-9-]{10,}", r"\bAKIA[0-9A-Z]{16}\b", r"\bxox[abpr]-[A-Za-z0-9-]{10,}", r"\bAIza[0-9A-Za-z_-]{30,}",
+    r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}", r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.",
+    r"(?i)\b[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY)\s*=\s*[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
+    r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")]
+
+# xterm 16-colour palette, close to the board's colours.
+PALETTE = [(10, 10, 10), (248, 81, 73), (63, 185, 80), (214, 160, 40), (88, 150, 230), (190, 110, 220),
+           (80, 190, 200), (220, 220, 220), (110, 110, 110), (255, 120, 110), (110, 220, 120), (240, 200, 90),
+           (130, 180, 255), (220, 150, 240), (120, 220, 230), (250, 250, 250)]
+BG = (10, 10, 10)
+WHITE, GREY, GREEN, AMBER = (240, 240, 240), (150, 155, 160), (63, 185, 80), (214, 160, 40)
+
+
+class RigError(RuntimeError):
+    pass
+
+
+@dataclass
+class Cast:
+    name: str
+    header: dict
+    events: list
+    start: float | None          # session-clock (unix) time of cast t=0, measured
+    sync_err: float | None
+    refused: str = ""
+
+    def abs_t(self, t: float) -> float:
+        return (self.start or 0.0) + t
+
+
+@dataclass
+class Session:
+    folder: Path
+    meta: dict
+    redaction: dict
+    canary: dict | None
+    telemetry: list[dict]
+    casts: dict[str, Cast] = field(default_factory=dict)
+
+    @property
+    def t0(self) -> float:
+        return float(self.meta["started_at"])
+
+    @property
+    def duration(self) -> float:
+        return float(self.meta.get("stopped_at", self.t0) - self.t0)
+
+    @property
+    def day(self):
+        return self.meta.get("day", "?")
+
+
+def _read(path: Path):
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
+def read_cast(path: Path) -> tuple[dict, list]:
+    lines = path.read_text().splitlines()
+    if not lines:
+        raise RigError(f"{path.name}: empty cast")
+    header = json.loads(lines[0])
+    return header, [json.loads(l) for l in lines[1:] if l.strip()]
+
+
+def scan_cast(header: dict, events: list) -> list[str]:
+    """Secret shapes found in the stream or on any screen state. Masked text (****) never matches."""
+    hits = set()
+    stream = vt.TOKEN_RE.sub(lambda m: m.group(7) or "", "".join(e[2] for e in events if len(e) > 2 and e[1] == "o"))
+    for rx in SECRET_SHAPES:
+        if rx.search(stream):
+            hits.add(rx.pattern)
+    for _t, scr in vt.replay(header, events):
+        text = scr.text()
+        for rx in SECRET_SHAPES:
+            if rx.pattern not in hits and rx.search(text):
+                hits.add(rx.pattern)
+    return sorted(hits)
+
+
+def gate(folder: Path, s: Session) -> list[str]:
+    """Refuse every cast the rig's own gate or our scan does not clear. Returns one line per decision."""
+    out = []
+    red = s.redaction
+    if red is None:
+        reason = "no redaction.json"
+    elif red.get("verdict") != "clean":
+        reason = f"redaction verdict {red.get('verdict')!r}"
+    elif s.canary is not None and s.canary.get("verdict") != "PASS":
+        reason = f"canary test {s.canary.get('verdict')!r}"
+    else:
+        reason = ""
+    for name, c in s.casts.items():
+        if reason:
+            c.refused = reason
+        elif (red.get("residual") or {}).get(name):
+            c.refused = f"residual hits {red['residual'][name]}"
+        elif name not in (red.get("artifacts") or {}):
+            c.refused = "not listed in redaction.json"
+        else:
+            hits = scan_cast(c.header, c.events)
+            if hits:
+                c.refused = f"own scan found {len(hits)} secret shape(s)"
+        out.append(f"{name}: {'REFUSED: ' + c.refused if c.refused else 'ok'}")
+    return out
+
+
+def load(folder: Path) -> Session:
+    folder = Path(folder)
+    meta = _read(folder / "session.json")
+    if not meta or "started_at" not in meta:
+        raise RigError(f"{folder}: no studio session.json")
+    tel = []
+    tp = folder / "telemetry.jsonl"
+    if tp.is_file():
+        for line in tp.read_text().splitlines():
+            if line.strip():
+                tel.append(json.loads(line))
+    tel.sort(key=lambda e: e.get("t", 0))
+    s = Session(folder, meta, _read(folder / "redaction.json"), _read(folder / "canary-test.json"), tel)
+    sync = (meta.get("sync") or {}).get("casts") or {}
+    for p in sorted(folder.glob("term*.cast")):
+        header, events = read_cast(p)
+        m = sync.get(p.name) or (meta.get("casts", {}).get(p.name) or {}).get("sync")
+        start = float(m["start"]) if m and "start" in m else None
+        err = float(m["max_err_s"]) if m and "max_err_s" in m else None
+        s.casts[p.name] = Cast(p.name, header, events, start, err)
+    gate(folder, s)
+    for c in s.casts.values():
+        if not c.refused and (c.start is None or c.sync_err is None or c.sync_err > MAX_SYNC_ERR_S):
+            c.refused = "no measured sync" if c.start is None or c.sync_err is None else f"sync error {c.sync_err} s"
+    return s
+
+
+def usable(s: Session) -> list[Cast]:
+    return [c for c in s.casts.values() if not c.refused]
+
+
+def screen_at(c: Cast, abs_t: float) -> vt.Screen:
+    """The cast's screen as it stood at session-clock time abs_t."""
+    want = abs_t - (c.start or 0.0)
+    scr = vt.Screen(int(c.header.get("width", 80)), int(c.header.get("height", 24)))
+    for ev in c.events:
+        if len(ev) < 3 or ev[1] != "o":
+            continue
+        if float(ev[0]) > want:
+            break
+        scr.feed(ev[2])
+    return scr
+
+
+def cmd_sync(s: Session, c: Cast) -> list[float]:
+    """For each logged command (telemetry `cmd`, preexec time on the session clock), the error between that time and
+    the moment the cast's Enter after the typed command appears (session clock): measured, not assumed."""
+    errs = []
+    enters = [c.abs_t(float(e[0])) for e in c.events if len(e) > 2 and e[1] == "o" and "\r\n" in e[2]]
+    for e in s.telemetry:
+        if e.get("type") != "cmd":
+            continue
+        at = float(e.get("at", e["t"]))
+        if not enters:
+            break
+        nearest = min(enters, key=lambda x: abs(x - at))
+        errs.append(abs(nearest - at))
+    return errs
+
+
+def board_frame(s: Session, abs_t: float) -> int:
+    fps = float((s.meta.get("board") or {}).get("fps", 10))
+    frames = int((s.meta.get("board") or {}).get("frames", 0)) or 1
+    return max(0, min(frames - 1, int(round((abs_t - s.t0) * fps))))
+
+
+def scoreboard_at(s: Session, abs_t: float) -> dict | None:
+    """The last logged `scoreboard` row at or before abs_t (the pinned, ledger-backed value)."""
+    best = None
+    for e in s.telemetry:
+        if e.get("type") == "scoreboard" and e["t"] <= abs_t:
+            best = e
+    return best
+
+
+# ---------- the plan ----------
+def _cmds(s: Session) -> list[dict]:
+    return [e for e in s.telemetry if e.get("type") == "cmd"]
+
+
+def default_plan(s: Session, hook: str = "") -> dict:
+    """Pick a source moment for each beat of SERIES.md s3 from what the session logged. Rough on purpose: the
+    lead or the LLM cut can edit the plan file and re-render."""
+    cmds = _cmds(s)
+    t_end = s.t0 + s.duration
+    asks = [e for e in cmds if re.match(r"\s*(ask|research|run)\b", e["cmd"])]
+    live = [e for e in s.telemetry if e.get("type") == "research_task" and not e.get("backfill")]
+    tonight = [e for e in cmds if re.search(r"overnight|tonight|queue|nohup|schedule", e["cmd"])]
+    first = cmds[0]["t"] if cmds else s.t0
+    concept_t = (asks[0]["t"] if asks else first) - 1.0
+    beats = []
+    for name, a, b in BEATS:
+        dur = b - a
+        if name == "hook":
+            src = {"lane": "term", "at": (asks[0]["t"] if asks else first) - 0.2, "speed": 1.0}
+            caption = hook or "receipt needed: the hook line (ep brief, hook 1)"
+        elif name == "intro":
+            src = {"lane": "term", "at": s.t0 + 0.5, "speed": 1.0}
+            caption = f"I'm 19, I build inference engines. Day {s.day} of building the fastest research agent on one gaming GPU."
+        elif name == "concept":
+            # The ask and its answer play at 2x; the second half cuts to the timing waterfall when a live task finished.
+            src = {"lane": "term", "at": concept_t, "speed": 2.0}
+            caption = (asks[0]["cmd"].strip() if asks else "the concept: receipt needed")
+        elif name == "receipt":
+            sb = [e for e in s.telemetry if e.get("type") == "scoreboard"]
+            at = (live[-1]["t"] if live else (sb[-1]["t"] if sb else t_end - dur))
+            src = {"lane": "board", "insert": "waterfall" if live else "scoreboard", "at": min(at, t_end - dur)}
+            caption = "the scoreboard: logged, not typed"
+        else:
+            at = (tonight[-1]["t"] if tonight else t_end - dur) - 0.5
+            src = {"lane": "board", "insert": "agents", "at": min(at, t_end - dur)}
+            caption = (tonight[-1]["cmd"].strip() if tonight else "tonight's run: receipt needed")
+        beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
+    return {"session": s.meta.get("name"), "day": s.day, "fps": FPS, "beats": beats,
+            "casts": {n: ("refused: " + c.refused if c.refused else "ok") for n, c in s.casts.items()}}
+
+
+def source_time(beat: dict, out_t: float) -> float:
+    """Session-clock time shown at output time out_t (seconds into the cut) inside this beat."""
+    return float(beat["at"]) + (out_t - float(beat["start"])) * float(beat.get("speed", 1.0))
+
+
+# ---------- drawing ----------
+def _font(size: int, bold: bool = False):
+    p = MONO_BOLD if bold and MONO_BOLD.exists() else MONO
+    return ImageFont.truetype(str(p), size)
+
+
+class Terminal:
+    """Draws a vt.Screen crisp at full 1080 width (80 columns -> 13 px cells)."""
+
+    def __init__(self, cols: int, rows: int, width: int = W - 40):
+        self.cols, self.rows = cols, rows
+        size = 30
+        while size > 8 and _font(size).getlength("M" * cols) > width:
+            size -= 1
+        self.f = _font(size)
+        self.fb = _font(size, bold=True)
+        self.cw = self.f.getlength("M")
+        self.lh = int(size * 1.25)
+        self.size = (int(self.cw * cols) + 1, self.lh * rows)
+
+    def draw(self, scr: vt.Screen) -> Image.Image:
+        im = Image.new("RGB", self.size, BG)
+        d = ImageDraw.Draw(im)
+        for y in range(min(self.rows, scr.rows)):
+            row, fg = scr.grid[y], scr.fg[y]
+            x = 0
+            while x < len(row):   # one draw call per run of equal colour
+                j = x
+                while j < len(row) and fg[j] == fg[x]:
+                    j += 1
+                text = "".join(row[x:j])
+                if text.strip():
+                    col = PALETTE[fg[x] % 16]
+                    d.text((x * self.cw, y * self.lh), text, fill=col, font=self.fb if fg[x] >= 8 else self.f)
+                x = j
+        return im
+
+
+def board_sections(im: Image.Image) -> dict[str, tuple[int, int, int, int]]:
+    """Find the board's section rules (the grey 2 px lines) and return each section's crop box."""
+    g = im.convert("RGB")
+    px = g.load()
+    rows = []
+    for y in range(160, g.height - 40):
+        # video frames are lossy: the rule's (40, 40, 40) arrives as roughly that, not exactly
+        n = sum(1 for x in range(700, 1050, 7) if all(abs(px[x, y][k] - 40) <= 10 for k in range(3)))
+        if n > 40 and (not rows or y - rows[-1] > 8):
+            rows.append(y)
+    boxes = {}
+    for i, name in enumerate(SECTION_ORDER):
+        if i < len(rows):
+            y0 = rows[i] - 16
+            y1 = rows[i + 1] - 18 if i + 1 < len(rows) else g.height - 40
+            boxes[name] = (0, max(0, y0), g.width, y1)
+    return boxes
+
+
+def board_png(board: Path, frame: int, fps: float, out: Path) -> Path:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{frame / fps:.3f}", "-i", str(board), "-frames:v", "1",
+                    str(out)], check=True)
+    return out
+
+
+def board_segment(board: Path, start_frame: int, n_frames: int, fps: float, tmp: Path) -> list[Image.Image]:
+    """Decode n board frames from start_frame (source fps) as PIL images."""
+    pat = tmp / "b%05d.png"
+    for p in tmp.glob("b*.png"):
+        p.unlink()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start_frame / fps:.3f}", "-i", str(board),
+                    "-frames:v", str(max(1, n_frames)), str(pat)], check=True)
+    return [Image.open(p).convert("RGB") for p in sorted(tmp.glob("b*.png"))]
+
+
+def _wrap(d, text, f, width):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=f) > width and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def chrome(im: Image.Image, day, sb: dict | None, caption: str) -> Image.Image:
+    """SERIES.md s4 layout: top banner, scoreboard chip top-right, captions centred."""
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W, 170], fill=BG)
+    d.text((30, 30), f"Day {day}", fill=WHITE, font=_font(56, True))
+    d.text((30, 100), TITLE, fill=GREY, font=_font(28))
+    x0, y0, x1, y1 = 640, 20, W - 20, 150
+    d.rectangle([x0, y0, x1, y1], outline=WHITE, width=2, fill=BG)
+    if sb and isinstance(sb.get("s_per_answer"), (int, float)):
+        d.text((x0 + 16, y0 + 8), f"{sb['s_per_answer']:g}s", fill=WHITE, font=_font(58, True))
+        d.text((x0 + 16, y0 + 78), "per answer", fill=GREY, font=_font(22))
+        gp, ah = sb.get("grounded_pct"), sb.get("agent_hours")
+        d.text((x0 + 210, y0 + 18), f"{gp:g}% grounded" if isinstance(gp, (int, float)) else "receipt needed",
+               fill=GREEN, font=_font(24, True))
+        d.text((x0 + 210, y0 + 54), f"{ah:.1f} agent-h" if isinstance(ah, (int, float)) else "receipt needed",
+               fill=AMBER, font=_font(24, True))
+    else:
+        d.text((x0 + 16, y0 + 40), "receipt needed", fill=AMBER, font=_font(30, True))
+    if caption:
+        f = _font(40, True)
+        lines = _wrap(d, caption, f, W - 120)[:3]
+        y = 1560
+        for ln in lines:
+            w = d.textlength(ln, font=f)
+            d.rectangle([(W - w) / 2 - 14, y - 6, (W + w) / 2 + 14, y + 52], fill=(0, 0, 0))
+            d.text(((W - w) / 2, y), ln, fill=WHITE, font=f)
+            y += 62
+    return im
+
+
+def compose_term(term_img: Image.Image) -> Image.Image:
+    im = Image.new("RGB", (W, H), BG)
+    im.paste(term_img, ((W - term_img.width) // 2, 230))
+    return im
+
+
+def compose_board(crop: Image.Image, insert: str) -> Image.Image:
+    im = Image.new("RGB", (W, H), BG)
+    scale = min((W - 40) / crop.width, 1250 / crop.height, 2.2)
+    c = crop.resize((int(crop.width * scale), int(crop.height * scale)), Image.LANCZOS)
+    im.paste(c, ((W - c.width) // 2, 230 + max(0, (1250 - c.height) // 2)))
+    return im
+
+
+def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Path:
+    """Write the rough 9:16 preview: one frame per 1/FPS of the cut, every pixel from the session's own lanes."""
+    casts = usable(s)
+    term = next((c for c in casts if c.name == "term1.cast"), casts[0] if casts else None)
+    board = s.folder / "board.mp4"
+    fps_b = float((s.meta.get("board") or {}).get("fps", 10))
+    total = max(b["end"] for b in plan["beats"])
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        raw = tmp / "out.mp4"
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+                              "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p",
+                              "-movflags", "+faststart", str(raw)], stdin=subprocess.PIPE)
+        tdraw = Terminal(int(term.header.get("width", 80)), int(term.header.get("height", 24))) if term else None
+        for b in plan["beats"]:
+            n = int(round((b["end"] - b["start"]) * FPS))
+            progress(f"{b['beat']}: {b['lane']} {b.get('insert', '')} at session +{b['at'] - s.t0:.1f}s")
+            frames = None
+            if b["lane"] == "board" and board.is_file():
+                f0 = board_frame(s, float(b["at"]))
+                span = int(round((b["end"] - b["start"]) * float(b.get("speed", 1.0)) * fps_b)) + 1
+                frames = board_segment(board, f0, span, fps_b, tmp)
+                boxes = board_sections(frames[0]) if frames else {}
+                box = CHIP_BOX if b.get("insert") == "scoreboard" else boxes.get(b.get("insert", "agents"))
+                if box is None:
+                    progress(f"  no {b.get('insert')} section found; showing the whole board")
+            last_key, last_img = None, None
+            for i in range(n):
+                out_t = b["start"] + i / FPS
+                src_t = source_time(b, out_t)
+                if b["lane"] == "term" and term is not None:
+                    scr = screen_at(term, src_t)
+                    key = scr.text()
+                    if key != last_key:
+                        last_img, last_key = compose_term(tdraw.draw(scr)), key
+                    base = last_img
+                elif frames:
+                    k = min(len(frames) - 1, int((src_t - float(b["at"])) * fps_b))
+                    fr = frames[k]
+                    base = compose_board(fr.crop(box) if box else fr, b.get("insert", ""))
+                else:
+                    base = Image.new("RGB", (W, H), BG)
+                im = chrome(base.copy(), s.day, scoreboard_at(s, src_t), b.get("caption", ""))
+                p.stdin.write(im.tobytes())
+        p.stdin.close()
+        if p.wait():
+            raise RigError("ffmpeg failed writing the preview")
+        out_mp4.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(raw, out_mp4)
+    return out_mp4
+
+
+def next_free(folder: Path, stem: str, ext: str) -> Path:
+    v = 1
+    while (folder / f"{stem}_v{v}{ext}").exists():
+        v += 1
+    return folder / f"{stem}_v{v}{ext}"
+
+
+def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: bool = True) -> tuple[bool, str]:
+    s = load(folder)
+    out = [f"session {s.meta.get('name')} day {s.day}, {s.duration:.0f} s"]
+    for n, c in s.casts.items():
+        out.append(f"{n}: " + (f"REFUSED: {c.refused}" if c.refused else f"ok (sync err {c.sync_err} s)"))
+    ok = usable(s)
+    if not ok:
+        return False, "\n".join(out + ["no usable cast: nothing rendered"])
+    for c in ok:
+        errs = cmd_sync(s, c)
+        if errs:
+            out.append(f"{c.name}: command echo vs preexec, max {max(errs):.3f} s over {len(errs)} commands")
+    plan = default_plan(s, hook=hook)
+    pp = next_free(Path(folder), "dayx_rig_plan", ".json")
+    pp.write_text(json.dumps(plan, indent=1))
+    out.append(f"plan: {pp}")
+    if render_video:
+        mp4 = render(s, plan, next_free(Path(folder), "dayx_rig_preview", ".mp4"), progress=progress)
+        out.append(f"preview: {mp4}")
+    return True, "\n".join(out)

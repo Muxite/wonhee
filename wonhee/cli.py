@@ -237,7 +237,8 @@ def _cmd_trend(a, settings) -> int:
 
 def _cmd_dayx(a, settings) -> int:
     ok, text = service.dayx(_open(settings), settings, a.action, a.target, a.force, a.no_llm, a.fresh, a.search,
-                            a.max_usd, a.seconds, progress=lambda m: print(f"  .. {m}", flush=True))
+                            a.max_usd, a.seconds, progress=lambda m: print(f"  .. {m}", flush=True),
+                            hook=a.hook or "")
     print(text)
     return 0 if ok else 1
 
@@ -990,6 +991,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--search", action="store_true", help="source: search Muk's indexed footage (GPU lock)")
     s.add_argument("--max-usd", type=float, help="cut: model budget (default the cost cap, US$1)")
     s.add_argument("--seconds", default="30-60", help="cut: target speech length, lo-hi seconds")
+    s.add_argument("--hook", help="rig: the hook caption for beat 1 (from the episode brief)")
     s.set_defaults(fn=_cmd_dayx)
     s = sub.add_parser("demo", help="record a real local site as a polished demo (cursor, typing, camera, "
                                     "virtual clock: no dropped frames or slow pages on screen)")

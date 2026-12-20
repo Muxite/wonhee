@@ -3041,7 +3041,7 @@ def _shot_searcher():
 
 
 DAYX_ACTIONS = ("pull", "ingest", "sync", "transcribe", "cut", "angle", "source", "retakes", "render", "run",
-                "deliver")
+                "deliver", "rig")
 
 
 def _dayx_folder(settings, target: str) -> tuple[Path, str | None]:
@@ -3059,7 +3059,7 @@ def _dayx_folder(settings, target: str) -> tuple[Path, str | None]:
 
 def dayx(conn, settings, action: str, target: str, force: bool = False, no_llm: bool = False, fresh: bool = False,
          search: bool = False, max_usd: float | None = None, seconds: str = "30-60",
-         progress=lambda m: None) -> tuple[bool, str]:
+         progress=lambda m: None, hook: str = "") -> tuple[bool, str]:
     """The "day X of making Y" pipeline (engine wonhee/edit/dayx.py; docs/production/dayx.md). TARGET is the day
     folder (local) or its Drive path making-<y>/day-<NN> (pulled to <home>/projects/<path>). Steps, each reading
     and writing dayx_* files in the folder: ingest (which file is which device and take), sync (clap + GCC-PHAT
@@ -3068,7 +3068,9 @@ def dayx(conn, settings, action: str, target: str, force: bool = False, no_llm: 
     re-plan instead of keeping dayx_plan.json and slotting recorded retakes in), angle (layout per beat), source
     (dayx_broll.md; search = Muk's indexed footage, hold the GPU lock), retakes (dayx_retakes.md), render
     (dayx_day<NN>_v1.mp4 + _preview + _contact). run = all of them in order. pull = copy the Drive folder down;
-    deliver = push the outputs back into the Drive day folder under new versioned names."""
+    deliver = push the outputs back into the Drive day folder under new versioned names. rig = a studio-rig session
+    folder (term*.cast, telemetry.jsonl, board.mp4, redaction.json): leak gate, session-clock lanes, a plan on the
+    SERIES.md beats and a rough 9:16 preview (dayx_rig_plan_vN.json, dayx_rig_preview_vN.mp4); hook = beat-1 caption."""
     import json
     import shutil
     import subprocess
@@ -3098,6 +3100,12 @@ def dayx(conn, settings, action: str, target: str, force: bool = False, no_llm: 
             return True, "\n".join(out)
     if not folder.is_dir():
         return False, f"no such folder: {folder}"
+    if action == "rig":  # a studio-rig session folder (casts + telemetry + board), engine wonhee/edit/rig.py
+        from wonhee.edit import rig
+        try:
+            return rig.run(folder, hook=hook, progress=progress)
+        except rig.RigError as e:
+            return False, str(e)
     models = Path(settings.home) / "models"
     steps = (["ingest", "sync", "transcribe", "cut", "angle", "retakes", "source", "render"] if action == "run"
              else [action])

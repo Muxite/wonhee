@@ -1,0 +1,137 @@
+import json
+import shutil
+
+import pytest
+
+from wonhee.edit import rig
+
+T0 = 1797756587.75
+
+
+def _session(folder, casts, verdict="clean", residual=None, canary="PASS", sync=None):
+    folder.mkdir(parents=True, exist_ok=True)
+    sync = sync if sync is not None else {n: {"n": 2, "start": T0 + 0.852, "max_err_s": 0.001} for n in casts}
+    (folder / "session.json").write_text(json.dumps({
+        "name": "day-00-test", "day": 0, "started_at": T0, "stopped_at": T0 + 60,
+        "board": {"fps": 10, "frames": 600}, "sync": {"casts": sync}}))
+    (folder / "redaction.json").write_text(json.dumps({
+        "verdict": verdict, "artifacts": {n: {} for n in casts}, "residual": residual or {n: {} for n in casts}}))
+    if canary:
+        (folder / "canary-test.json").write_text(json.dumps({"verdict": canary}))
+    for name, events in casts.items():
+        lines = [json.dumps({"version": 2, "width": 80, "height": 10, "timestamp": int(T0)})]
+        lines += [json.dumps(e) for e in events]
+        (folder / name).write_text("\n".join(lines) + "\n")
+    tel = [{"v": 1, "t": T0 + 5.0, "type": "cmd", "cmd": "ask \"what is spec decoding?\"", "at": T0 + 5.0},
+           {"v": 1, "t": T0 + 1.0, "type": "scoreboard", "s_per_answer": 78, "grounded_pct": 49,
+            "agent_hours": 8.8, "mode": "pinned"}]
+    (folder / "telemetry.jsonl").write_text("\n".join(json.dumps(e) for e in tel) + "\n")
+    return folder
+
+
+def _typed(cmd, enter_at_cast_t):
+    """Events that type cmd and press Enter at cast time enter_at_cast_t (cast t=0 is T0 + 0.852)."""
+    evs = [[0.01, "o", "$ "]]
+    t = enter_at_cast_t - 0.05 * len(cmd)
+    for ch in cmd:
+        evs.append([round(t, 3), "o", ch])
+        t += 0.05
+    evs.append([round(enter_at_cast_t, 3), "o", "\r\n"])
+    evs.append([round(enter_at_cast_t + 0.5, 3), "o", "answer: 42\r\n$ "])
+    return evs
+
+
+def test_cast_on_session_clock_within_half_a_second(tmp_path):
+    cmd = 'ask "what is spec decoding?"'
+    enter = (T0 + 5.0) - (T0 + 0.852)          # the preexec time, on the cast's own clock
+    f = _session(tmp_path / "day", {"term1.cast": _typed(cmd, enter)})
+    s = rig.load(f)
+    c = s.casts["term1.cast"]
+    assert not c.refused
+    errs = rig.cmd_sync(s, c)
+    assert errs and max(errs) <= rig.MAX_SYNC_ERR_S
+    # the screen at the logged command time shows the command; 0.6 s later, the answer
+    assert cmd in rig.screen_at(c, T0 + 5.0).text()
+    assert "answer: 42" not in rig.screen_at(c, T0 + 5.0).text()
+    assert "answer: 42" in rig.screen_at(c, T0 + 5.6).text()
+    # board frame i shows t0 + i/fps
+    assert rig.board_frame(s, T0 + 3.0) == 30
+    assert abs(rig.board_frame(s, T0 + 3.04) / 10 - 3.04) <= 1 / 10
+
+
+def test_canary_secret_cast_is_refused_even_if_redaction_says_clean(tmp_path):
+    leak = _typed("export X=1; echo CANARY-a1b2c3d4e5f6", 3.0)
+    f = _session(tmp_path / "day", {"term1.cast": leak, "term2.cast": _typed("ls", 2.0)})
+    s = rig.load(f)
+    assert s.casts["term1.cast"].refused.startswith("own scan")
+    assert not s.casts["term2.cast"].refused
+    ok, msg = rig.run(f, render_video=False)
+    assert ok and "term1.cast: REFUSED" in msg
+
+
+@pytest.mark.parametrize("kw,expect", [
+    ({"verdict": "LEAK"}, "redaction verdict"),
+    ({"canary": "FAIL"}, "canary test"),
+    ({"residual": {"term1.cast": {"canary": 1}}}, "residual"),
+    ({"sync": {}}, "no measured sync"),
+    ({"sync": {"term1.cast": {"start": T0, "max_err_s": 0.9}}}, "sync error"),
+])
+def test_unclean_or_unsynced_cast_is_refused(tmp_path, kw, expect):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)}, **kw)
+    s = rig.load(f)
+    assert expect in s.casts["term1.cast"].refused
+    ok, msg = rig.run(f, render_video=False)
+    assert not ok and "nothing rendered" in msg
+
+
+def test_masked_secrets_do_not_trip_the_scan():
+    header = {"width": 80, "height": 5}
+    evs = [[0.1, "o", "git remote add b https://bot:*************@x\r\nTOKEN=**********\r\n"]]
+    assert rig.scan_cast(header, evs) == []
+
+
+def test_plan_follows_series_beats_and_scoreboard_comes_from_logged_rows(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    s = rig.load(f)
+    plan = rig.default_plan(s, hook="I'M 19.")
+    assert [b["beat"] for b in plan["beats"]] == ["hook", "intro", "concept", "receipt", "tonight"]
+    assert plan["beats"][0]["caption"] == "I'M 19." and plan["beats"][-1]["end"] == 40.0
+    assert {b.get("insert") for b in plan["beats"] if b["lane"] == "board"} <= set(rig.INSERTS)
+    assert rig.scoreboard_at(s, T0 + 0.5) is None                     # before any row: chip says receipt needed
+    assert rig.scoreboard_at(s, T0 + 2)["s_per_answer"] == 78
+    im = rig.chrome(rig.Image.new("RGB", (rig.W, rig.H)), 0, None, "x")
+    assert im.size == (1080, 1920)
+
+
+def test_outputs_never_overwrite(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    rig.run(f, render_video=False)
+    rig.run(f, render_video=False)
+    assert sorted(p.name for p in f.glob("dayx_rig_plan_v*.json")) == ["dayx_rig_plan_v1.json",
+                                                                       "dayx_rig_plan_v2.json"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg")
+def test_render_writes_a_9x16_preview(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed('ask "what is spec decoding?"', 4.0)})
+    s = rig.load(f)
+    plan = rig.default_plan(s)
+    for b in plan["beats"]:                       # no board.mp4 in the fixture: terminal lane only
+        b["lane"] = "term"
+        b["end"] = b["start"] + min(0.5, b["end"] - b["start"])
+    plan["beats"] = [dict(b, start=i * 0.5, end=i * 0.5 + 0.5) for i, b in enumerate(plan["beats"])]
+    out = rig.render(s, plan, f / "dayx_rig_preview_v1.mp4")
+    import subprocess
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", str(out)], capture_output=True, text=True)
+    assert probe.stdout.strip() == "1080,1920"
+
+
+def test_board_sections_found_on_lossy_frames():
+    im = rig.Image.new("RGB", (1080, 1920), (11, 9, 12))
+    d = rig.ImageDraw.Draw(im)
+    for y in (184, 692, 1074, 1356, 1662):
+        d.line([(20, y), (1060, y)], fill=(44, 37, 42), width=2)   # what h264 makes of (40, 40, 40)
+    b = rig.board_sections(im)
+    assert b["agents"][1] < 184 < b["agents"][3] < 692
+    assert b["waterfall"][1] < 1074 < b["waterfall"][3] < 1356
