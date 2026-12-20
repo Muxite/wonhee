@@ -148,3 +148,13 @@ uv run wonhee dayx rig ~/drive/content/series/fastest-agent/day-00-dryrun --hook
 - B-roll is listed and searched, not inserted: the cut shows device footage only.
 - Word-timed big subtitles (footage.md lesson 4) and per-piece angle changes inside a beat.
 - The render is the dayinlife one (`preset slow`, CRF 16): about 2.5x real time here.
+
+## Series review and pack (`wonhee series`, 2026-12-20)
+
+`wonhee series review <day folder>/dayx_rig_preview_vN.mp4` checks a Day N cut and writes
+`dayx_rig_preview_vN.review.md` (+ `.json`) beside it. Receipts and leak are strict (exit 1, no pack); hook,
+length, safe-area captions and banner/chip are listed fixes. Numbers are receipted by the gains ledger named in
+`series.json` (a row counts once `studio reveal ROW --ep N` has marked it `day N`, or when its factor/verdict
+says baseline/reference), by set-named scoreboard rows in the session, by `facts` in series.json, or by a caption
+that equals a logged command / `studio overnight` / `studio tomorrow` row. `wonhee series pack <cut>` then writes
+the ready-to-post folder under `ready_root`. The review OCRs at 5 fps (about 1-2 min for a 40 s cut on jifan).
