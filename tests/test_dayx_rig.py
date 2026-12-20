@@ -135,3 +135,40 @@ def test_board_sections_found_on_lossy_frames():
     b = rig.board_sections(im)
     assert b["agents"][1] < 184 < b["agents"][3] < 692
     assert b["waterfall"][1] < 1074 < b["waterfall"][3] < 1356
+
+
+@pytest.mark.parametrize("secret", ["github_pat_" + "a" * 30, 'API_KEY="abcdefghijk"', "CANARY-a1b2c3d4",
+                                    "password: hunter22xx"])
+def test_scan_catches_common_secret_shapes(secret):
+    assert rig.scan_cast({"width": 80, "height": 5}, [[0.0, "o", secret]])
+
+
+def test_captions_from_telemetry_never_carry_a_secret(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    tel = (f / "telemetry.jsonl").read_text() + json.dumps(
+        {"v": 1, "t": T0 + 9, "type": "cmd", "cmd": "ask CANARY-a1b2c3d4", "at": T0 + 9}) + "\n"
+    (f / "telemetry.jsonl").write_text(tel.replace('ask \\"what is spec decoding?\\"', "ask CANARY-zz99yy88"))
+    s = rig.load(f)
+    plan = rig.default_plan(s, hook="echo ghp_" + "b" * 30)
+    text = json.dumps(plan)
+    assert "CANARY-" not in text and "ghp_" not in text
+    assert plan["beats"][0]["caption"].startswith("receipt needed")
+
+
+def test_board_refused_when_board_text_holds_a_secret(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 2.0)})
+    (f / "board-text.txt").write_text("muk > export TOKEN=abcdef123456\n")
+    s = rig.load(f)
+    assert s.board_refused.startswith("own scan")
+
+
+def test_scoreboard_insert_is_drawn_from_logged_rows_only():
+    blank = rig.compose_chip(None)
+    full = rig.compose_chip({"s_per_answer": 78, "grounded_pct": 49, "agent_hours": 8.8})
+    assert blank.tobytes() != full.tobytes()
+
+
+def test_next_free_reserves_names_exclusively(tmp_path):
+    a = rig.next_free(tmp_path, "dayx_rig_preview", ".mp4")
+    b = rig.next_free(tmp_path, "dayx_rig_preview", ".mp4")
+    assert a.name == "dayx_rig_preview_v1.mp4" and b.name == "dayx_rig_preview_v2.mp4"

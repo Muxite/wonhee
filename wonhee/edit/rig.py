@@ -40,14 +40,13 @@ BEATS = (("hook", 0.0, 1.5), ("intro", 1.5, 4.0), ("concept", 4.0, 22.0), ("rece
 INSERTS = ("agents", "scoreboard", "waterfall")
 # Board sections in order (automax studio board.py frame()): header, AGENTS, FILES, RESEARCH TASKS, GPU/LLM, LOG.
 SECTION_ORDER = ("agents", "files", "waterfall", "gpu", "log")
-CHIP_BOX = (600, 20, 1060, 150)   # the board's own scoreboard chip
 
 # Our scan of every cast screen, independent of the rig's redactor (defence in depth, not a replacement).
 SECRET_SHAPES = [re.compile(p) for p in (
-    r"CANARY-[A-Za-z0-9_-]{4,}", r"-----BEGIN [A-Z ]*PRIVATE KEY", r"\bsk-[A-Za-z0-9_-]{16,}", r"\bgh[pousr]_[A-Za-z0-9]{20,}",
+    r"CANARY-[A-Za-z0-9_-]{4,}", r"-----BEGIN [A-Z ]*PRIVATE KEY", r"\bsk-[A-Za-z0-9_-]{16,}", r"\bgh[pousr]_[A-Za-z0-9]{20,}", r"\bgithub_pat_[A-Za-z0-9_]{20,}",
     r"\btskey-[A-Za-z0-9-]{10,}", r"\bAKIA[0-9A-Z]{16}\b", r"\bxox[abpr]-[A-Za-z0-9-]{10,}", r"\bAIza[0-9A-Za-z_-]{30,}",
     r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}", r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.",
-    r"(?i)\b[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY)\s*=\s*[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
+    r"(?i)[A-Z0-9_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*[\"']?\s*[=:]\s*[\"']?[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
     r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")]
 
 # xterm 16-colour palette, close to the board's colours.
@@ -83,6 +82,7 @@ class Session:
     canary: dict | None
     telemetry: list[dict]
     casts: dict[str, Cast] = field(default_factory=dict)
+    board_refused: str = ""
 
     @property
     def t0(self) -> float:
@@ -122,6 +122,15 @@ def scan_cast(header: dict, events: list) -> list[str]:
             if rx.pattern not in hits and rx.search(text):
                 hits.add(rx.pattern)
     return sorted(hits)
+
+
+def secret_hits(text: str) -> list[str]:
+    return [rx.pattern for rx in SECRET_SHAPES if rx.search(text or "")]
+
+
+def safe_caption(text: str) -> str:
+    """A caption drawn from telemetry (a typed command) is shown only if no secret shape is in it."""
+    return "receipt needed: caption held (secret shape in the source)" if secret_hits(text) else text
 
 
 def gate(folder: Path, s: Session) -> list[str]:
@@ -172,6 +181,14 @@ def load(folder: Path) -> Session:
         err = float(m["max_err_s"]) if m and "max_err_s" in m else None
         s.casts[p.name] = Cast(p.name, header, events, start, err)
     gate(folder, s)
+    bt = folder / "board-text.txt"
+    s.board_refused = ""
+    if s.redaction is None or s.redaction.get("verdict") != "clean":
+        s.board_refused = "redaction not clean"
+    elif (s.redaction.get("residual") or {}).get("board-text.txt"):
+        s.board_refused = "residual hits in board text"
+    elif bt.is_file() and secret_hits(bt.read_text(errors="replace")):
+        s.board_refused = "own scan found a secret shape in board-text.txt"
     for c in s.casts.values():
         if not c.refused and (c.start is None or c.sync_err is None or c.sync_err > MAX_SYNC_ERR_S):
             c.refused = "no measured sync" if c.start is None or c.sync_err is None else f"sync error {c.sync_err} s"
@@ -246,14 +263,14 @@ def default_plan(s: Session, hook: str = "") -> dict:
         dur = b - a
         if name == "hook":
             src = {"lane": "term", "at": (asks[0]["t"] if asks else first) - 0.2, "speed": 1.0}
-            caption = hook or "receipt needed: the hook line (ep brief, hook 1)"
+            caption = safe_caption(hook) if hook else "receipt needed: the hook line (ep brief, hook 1)"
         elif name == "intro":
             src = {"lane": "term", "at": s.t0 + 0.5, "speed": 1.0}
             caption = f"I'm 19, I build inference engines. Day {s.day} of building the fastest research agent on one gaming GPU."
         elif name == "concept":
             # The ask and its answer play at 2x; the second half cuts to the timing waterfall when a live task finished.
             src = {"lane": "term", "at": concept_t, "speed": 2.0}
-            caption = (asks[0]["cmd"].strip() if asks else "the concept: receipt needed")
+            caption = safe_caption(asks[0]["cmd"].strip()) if asks else "the concept: receipt needed"
         elif name == "receipt":
             sb = [e for e in s.telemetry if e.get("type") == "scoreboard"]
             at = (live[-1]["t"] if live else (sb[-1]["t"] if sb else t_end - dur))
@@ -262,7 +279,7 @@ def default_plan(s: Session, hook: str = "") -> dict:
         else:
             at = (tonight[-1]["t"] if tonight else t_end - dur) - 0.5
             src = {"lane": "board", "insert": "agents", "at": min(at, t_end - dur)}
-            caption = (tonight[-1]["cmd"].strip() if tonight else "tonight's run: receipt needed")
+            caption = safe_caption(tonight[-1]["cmd"].strip()) if tonight else "tonight's run: receipt needed"
         beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
     return {"session": s.meta.get("name"), "day": s.day, "fps": FPS, "beats": beats,
             "casts": {n: ("refused: " + c.refused if c.refused else "ok") for n, c in s.casts.items()}}
@@ -390,6 +407,26 @@ def chrome(im: Image.Image, day, sb: dict | None, caption: str) -> Image.Image:
     return im
 
 
+def compose_chip(sb: dict | None) -> Image.Image:
+    """The scoreboard insert, drawn large from the logged row only (never cropped from the board, whose chip can
+    show computed fallbacks such as agent-hours or 0.0)."""
+    im = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = 80, 560, W - 80, 1260
+    d.rectangle([x0, y0, x1, y1], outline=WHITE, width=4)
+    if sb and isinstance(sb.get("s_per_answer"), (int, float)):
+        d.text((x0 + 50, y0 + 50), f"{sb['s_per_answer']:g}s", fill=WHITE, font=_font(200, True))
+        d.text((x0 + 60, y0 + 290), "per answer", fill=GREY, font=_font(48))
+        gp, ah = sb.get("grounded_pct"), sb.get("agent_hours")
+        d.text((x0 + 60, y0 + 400), f"{gp:g}% grounded" if isinstance(gp, (int, float)) else "grounded: receipt needed",
+               fill=GREEN, font=_font(64, True))
+        d.text((x0 + 60, y0 + 500), f"{ah:.1f} agent-hours" if isinstance(ah, (int, float))
+               else "agent-hours: receipt needed", fill=AMBER, font=_font(64, True))
+    else:
+        d.text((x0 + 60, y0 + 300), "receipt needed", fill=AMBER, font=_font(90, True))
+    return im
+
+
 def compose_term(term_img: Image.Image) -> Image.Image:
     im = Image.new("RGB", (W, H), BG)
     im.paste(term_img, ((W - term_img.width) // 2, 230))
@@ -422,12 +459,14 @@ def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Pa
             n = int(round((b["end"] - b["start"]) * FPS))
             progress(f"{b['beat']}: {b['lane']} {b.get('insert', '')} at session +{b['at'] - s.t0:.1f}s")
             frames = None
-            if b["lane"] == "board" and board.is_file():
+            if b["lane"] == "board" and b.get("insert") == "scoreboard":
+                frames = None
+            elif b["lane"] == "board" and board.is_file() and not s.board_refused:
                 f0 = board_frame(s, float(b["at"]))
                 span = int(round((b["end"] - b["start"]) * float(b.get("speed", 1.0)) * fps_b)) + 1
                 frames = board_segment(board, f0, span, fps_b, tmp)
                 boxes = board_sections(frames[0]) if frames else {}
-                box = CHIP_BOX if b.get("insert") == "scoreboard" else boxes.get(b.get("insert", "agents"))
+                box = boxes.get(b.get("insert", "agents"))
                 if box is None:
                     progress(f"  no {b.get('insert')} section found; showing the whole board")
             last_key, last_img = None, None
@@ -440,6 +479,8 @@ def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Pa
                     if key != last_key:
                         last_img, last_key = compose_term(tdraw.draw(scr)), key
                     base = last_img
+                elif b["lane"] == "board" and b.get("insert") == "scoreboard":
+                    base = compose_chip(scoreboard_at(s, src_t))
                 elif frames:
                     k = min(len(frames) - 1, int((src_t - float(b["at"])) * fps_b))
                     fr = frames[k]
@@ -457,10 +498,15 @@ def render(s: Session, plan: dict, out_mp4: Path, progress=lambda m: None) -> Pa
 
 
 def next_free(folder: Path, stem: str, ext: str) -> Path:
+    """Reserve the next free versioned name by creating it exclusively (O_EXCL), so two runs never share one."""
     v = 1
-    while (folder / f"{stem}_v{v}{ext}").exists():
-        v += 1
-    return folder / f"{stem}_v{v}{ext}"
+    while True:
+        p = folder / f"{stem}_v{v}{ext}"
+        try:
+            with open(p, "x"):
+                return p
+        except FileExistsError:
+            v += 1
 
 
 def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: bool = True) -> tuple[bool, str]:
@@ -468,6 +514,7 @@ def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: boo
     out = [f"session {s.meta.get('name')} day {s.day}, {s.duration:.0f} s"]
     for n, c in s.casts.items():
         out.append(f"{n}: " + (f"REFUSED: {c.refused}" if c.refused else f"ok (sync err {c.sync_err} s)"))
+    out.append("board.mp4: " + (f"REFUSED: {s.board_refused}" if s.board_refused else "ok"))
     ok = usable(s)
     if not ok:
         return False, "\n".join(out + ["no usable cast: nothing rendered"])
