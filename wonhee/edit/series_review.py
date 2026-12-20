@@ -376,12 +376,19 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
                     continue
                 if not in_safe(w["box"]):
                     outside.append(f"{t:.1f}s {k} {w['text']!r} at {w['box']}")
-                if k == "captions" and w["box"][3] - w["box"][1] < 24:
-                    small.append(f"{t:.1f}s {w['text']!r} {w['box'][3] - w['box'][1]} px tall")
+        # text size per line: the tallest word (a lowercase "on" is only x-height tall, its line is not)
+        lines: dict = {}
+        for w in bands_["captions"]:
+            if w["conf"] >= 60 and len(w["text"]) >= 2:
+                lines.setdefault(w["line"], []).append(w)
+        for ws in lines.values():
+            h = max(w["box"][3] - w["box"][1] for w in ws)
+            if h < 24:
+                small.append(f"{t:.1f}s {' '.join(w['text'] for w in ws)!r} {h} px tall")
     unread = [f"{n}: {f:.0%} of caption words read" for n, f in read_frac if f < 0.6]
     checks.append(Check("captions", not outside and not unread and not small, False,
                         f"{len(outside)} text boxes outside the 9:16 safe area, {len(unread)} beats hard to read muted, "
-                        f"{len(small)} words under 24 px", (outside[:8] + unread + small[:5])))
+                        f"{len(small)} caption lines under 24 px", (outside[:8] + unread + small[:5])))
 
     # 4. banner and chip present
     miss = []
