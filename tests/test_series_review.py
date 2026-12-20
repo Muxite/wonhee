@@ -35,7 +35,7 @@ def make(tmp_path, beats, leak_text="", verdict="clean", cmds=(), caption_y=None
                                                       "ready_root": str(tmp_path / "ready")}))
     tel = [SB] + [{"v": 1, "t": T0 + 2 + i, "type": "cmd", "cmd": c} for i, c in enumerate(cmds)]
     (d / "telemetry.jsonl").write_text("".join(json.dumps(e) + "\n" for e in tel))
-    (d / "redaction.json").write_text(json.dumps({"verdict": verdict}))
+    (d / "redaction.json").write_text(json.dumps({"verdict": verdict, "canaries_caught": []}))
     plan = {"session": "day-00", "day": 0, "fps": 10, "casts": {"term1.cast": "ok"}, "beats": []}
     t = 0.0
     frames = []
@@ -119,6 +119,8 @@ def test_unplanned_lone_digit_on_screen_fails(tmp_path):
 def test_split_secret_is_found():
     assert sr.secret_scan("export X=1\nsk- abcdefghijklmnopqrstu")
     assert sr.secret_scan("note CANARY-3-0a1b2c")
+    assert sr.secret_scan("sk-abcdefghij\nklmnopqrstu") and sr.secret_scan("CANARY-\nabcdef")
+    assert sr.numbers_in("38.8,999") == ["38.8", "999"]
 
 
 def test_receipted_cut_passes_strict_checks(tmp_path):
@@ -136,6 +138,10 @@ def test_receipted_cut_passes_strict_checks(tmp_path):
     assert "HELD (no receipt for 999)" in hooks and "ok: ONE GPU, 36.5 S BASELINE" in hooks
     assert (out / "fastest-agent-day-00.mp4").exists() and "268.1" in (out / "caption.txt").read_text()
     assert sr.pack(js, tmp_path / "ready").name == "fastest-agent-day-00-v2"
+    with open(cut, "ab") as f:                   # the cut changes after its review: no pack
+        f.write(b"\0")
+    with pytest.raises(sr.ReviewError, match="changed"):
+        sr.pack(js, tmp_path / "ready")
 
 
 def test_banked_number_fails_receipts_until_revealed(tmp_path):

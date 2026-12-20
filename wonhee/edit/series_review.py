@@ -31,7 +31,7 @@ REVIEW_FPS = 5.0
 HOOK_S = 1.5
 # Every digit run on screen is a number, inside words too ("p99", "3x", "Qwen3"): names with digits are receipted
 # through series.json facts. Signs, grouping, decimals and exponents stay part of the number they belong to.
-NUM_RE = re.compile(r"(?<![\d.,])((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
+NUM_RE = re.compile(r"(?<![\d.])((?:(?<![\w])[-+−])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)")
 REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
 CANARY_RE = re.compile(r"CANARY-?[A-Za-z0-9_-]{3,}", re.I)
 
@@ -269,7 +269,7 @@ def secret_scan(text: str) -> list[str]:
     """Secret-shape patterns found in OCR text, also with each line's spaces removed (OCR reads "sk-abc" as
     "sk- abc", and a split token matches no pattern)."""
     found = []
-    variants = [text, "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines())]
+    variants = [text, "\n".join(re.sub(r"\s+", "", ln) for ln in text.splitlines()), re.sub(r"\s+", "", text)]
     for pat in rig.SECRET_SHAPES + [CANARY_RE]:
         if any(pat.search(v) for v in variants):
             found.append(pat.pattern[:40])
@@ -421,7 +421,9 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
         for k in ("banner", "captions"):
             for text, _w in ocr_lines(bands_[k], min_conf=0):
                 for x in numbers_in(text):
-                    if x not in allowed and x not in own:
+                    # a quoted caption's own numbers are exempt only in the caption band (the cut is the plan's
+                    # render, bound by sha256, so that band shows only the plan's caption)
+                    if x not in allowed and not (k == "captions" and x in own):
                         ocr_bad.setdefault(x, f"{t:.1f}s {k} {text!r}")
     rec_bad += [f"on screen {x} ({where}): not in the plan and no receipt" for x, where in ocr_bad.items()]
     if not plan:
@@ -442,10 +444,13 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
         leak.append(f"redaction.json verdict {verdict!r} (needs 'clean')")
     ct = folder / "canary-test.json"
     try:
-        planted = bool(json.loads(red.read_text()).get("canaries_caught"))
-    except (OSError, json.JSONDecodeError, AttributeError):
-        planted = False
-    if planted and not ct.is_file():       # canaries were planted and seen: their test result must be here
+        rj = json.loads(red.read_text())
+        planted = rj["canaries_caught"]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        planted = None
+    if planted is None:
+        leak.append("redaction.json has no canaries_caught list (not a studio gate report)")
+    elif planted and not ct.is_file():       # canaries were planted and seen: their test result must be here
         leak.append("canaries were planted in this session but canary-test.json is missing")
     if ct.is_file():
         try:
@@ -479,7 +484,7 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
             notes = notes_fn(plan, info)
         except Exception as e:    # subjective notes are optional
             notes = [f"(no notes: {type(e).__name__}: {str(e)[:120]})"]
-    return {"cut": str(cut), "plan": str(pp) if pp else None, "config": str(cfg_path) if cfg_path else None,
+    return {"cut": str(cut), "cut_sha256": sha256(cut), "plan": str(pp) if pp else None, "config": str(cfg_path) if cfg_path else None,
             "ep": int(ep), "day": day, "duration": info["duration"], "size": [info["w"], info["h"]],
             "verdict": verdict_s, "strict_fail": strict_fail, "soft_fail": soft_fail,
             "checks": [c.__dict__ for c in checks], "notes": notes, "fps": fps}
@@ -551,6 +556,8 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
     if r["strict_fail"]:
         raise ReviewError(f"review failed strict checks {r['strict_fail']}: no pack")
     cut = Path(r["cut"])
+    if not r.get("cut_sha256") or sha256(cut) != r["cut_sha256"]:
+        raise ReviewError("the cut changed since its review: review it again")
     cfg, _ = find_config(cut.parent)
     tel = read_jsonl(cut.parent / "telemetry.jsonl")
     allowed = allowed_numbers(r["ep"], cfg, tel, r.get("day"))
