@@ -215,3 +215,11 @@ def test_two_speed_metrics_fail_unless_old_set_labelled(tmp_path):
                                 ("intro", 1.5, "OLD SET: 78 SECONDS PER TASK")])
     r = sr.review(cut)
     assert check(r, "one metric")["ok"], check(r, "one metric")
+
+
+def test_ocr_lines_glue_rules():
+    def w(t, x0, x1):
+        return {"text": t, "conf": 90, "line": (1,), "box": (x0, 0, x1, 30)}
+    assert sr.ocr_lines([w("38", 0, 40), w(".8s", 42, 80)])[0][0] == "38.8s"
+    assert sr.numbers_in(sr.ocr_lines([w("19.", 0, 40), w("38.8", 44, 100)])[0][0]) == ["19", "38.8"]
+    assert sr.ocr_lines([w("38", 0, 40), w(".", 52, 56), w("8s", 68, 90)])[0][0] == "38.8s"

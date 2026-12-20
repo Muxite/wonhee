@@ -294,10 +294,14 @@ def ocr_lines(words: list[dict], min_conf: float = 60) -> list[tuple[str, dict]]
         for w in ws:
             if prev is not None:
                 gap = w["box"][0] - prev["box"][2]
-                text += "" if gap < (prev["box"][3] - prev["box"][1]) / 3 else " "
+                # a lone "." / "," token is a split decimal point: glue both sides ("38" "." "8s");
+                # a dot stuck to a number ("19." then "38.8") ends a sentence: never glue across it
+                lone = prev["text"] in (".", ",") or (w["text"] in (".", ",") and text[-1:].isdigit())
+                tight = gap < (prev["box"][3] - prev["box"][1]) / 3 and not re.search(r"\d[.,]$", prev["text"])
+                text += "" if lone or tight else " "
             text += w["text"]
             prev = w
-        text = re.sub(r"(\d)\s*([.,])\s*(\d)", r"\1\2\3", text)    # "38 . 8s" -> "38.8s"
+        text = re.sub(r"(\d)\s+([.,]\d)", r"\1\2", text)    # "38 .8s" -> "38.8s"; "19. 38" stays two numbers
         out.append((text, ws[0]))
     return out
 
@@ -658,12 +662,16 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
             options += [h for h in hook_fn(transcript, brief, allowed, plan) if h not in options]
         except Exception as e:
             notes.append(f"hook drafts unavailable: {type(e).__name__}")
+    pair = series_metric(cfg, tel)
+    speeds = series_speeds(pair, cfg, tel) if pair else {}
     checked = []
     for h in options:
         if rig.secret_hits(h) or secret_scan(h):      # never written anywhere, not even as a held option
             checked.append(("(a drafted hook held: secret shape)", ["secret"]))
             continue
         _, bad = receipts_for_text(h, allowed, logged)
+        # a hook is never an old-set number: the series' one metric only (the 'old set' label is for later beats)
+        bad += [f"{x} s off the series metric" for x in speed_claims(h) if x not in speeds]
         checked.append((h, bad))
     usable = [h for h, bad in checked if not bad and not h.startswith("(")]
     hook = usable[0] if usable else ""
@@ -696,7 +704,9 @@ def draft_hooks(transcript: str, brief: str, allowed: dict[str, str], plan: dict
     from wonhee.llm import data_block
     nums = "\n".join(f"{k}: {v}" for k, v in list(allowed.items())[:40])
     j = llm_json("Write 3 hooks (each under 12 words, said in the first 1.5 s) for a 'Day N of building the fastest "
-                 "research agent on one gaming GPU' reel. Use only numbers from RECEIPTS, or none. "
+                 "research agent on one gaming GPU' reel. Use only numbers from RECEIPTS, or none. A speed is only "
+                 "ever the scoreboard's seconds per correct answer, with its unit. Never name or compare with Claude, "
+                 "ChatGPT or any other product. "
                  "Reply JSON {\"hooks\": [..]}.",
                  data_block("EPISODE BRIEF", brief[:3000]) + "\n" + data_block("TRANSCRIPT", transcript[:3000]) + "\n"
                  + data_block("RECEIPTS (number: source)", nums) + "\n"
