@@ -177,7 +177,8 @@ def test_next_free_reserves_names_exclusively(tmp_path):
     assert a.name == "dayx_rig_preview_v1.mp4" and b.name == "dayx_rig_preview_v2.mp4"
 
 
-@pytest.mark.parametrize("cmd", ["ask --api-key abcdefghijkl", "ask API_KEY=$'abcdefghijk'"])
+@pytest.mark.parametrize("cmd", ["ask --api-key abcdefghijkl", "ask API_KEY=$'abcdefghijk'",
+                                 "ask --api-key 'abcd efghijkl'", "x --token=\"q1w2e3\""])
 def test_flag_and_ansi_quoted_secrets_are_held(cmd):
     assert rig.safe_caption(cmd) == rig.HELD
 

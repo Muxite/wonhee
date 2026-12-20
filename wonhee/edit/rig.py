@@ -47,7 +47,7 @@ SECRET_SHAPES = [re.compile(p) for p in (
     r"\btskey-[A-Za-z0-9-]{10,}", r"\bAKIA[0-9A-Z]{16}\b", r"\bxox[abpr]-[A-Za-z0-9-]{10,}", r"\bAIza[0-9A-Za-z_-]{30,}",
     r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}", r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.",
     r"(?i)[A-Z0-9_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*[\"']?\s*[=:]\s*[\"']?[^\s*'\"]{6,}", r"https?://[^\s/:@]+:[^\s/@*]{4,}@",
-    r"(?i)--?(?:api[-_]?key|token|secret|passw(?:or)?d|auth)[ =]\S{6,}", r"\$'[^'*]{6,}'",
+    r"(?i)--?(?:api[-_]?key|token|secret|passw(?:or)?d|auth)(?:[ =]+['\"]?)[^\s*'\"]", r"\$'[^'*]{6,}'",
     r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")]
 
 # xterm 16-colour palette, close to the board's colours.
@@ -276,6 +276,8 @@ def default_plan(s: Session, hook: str = "") -> dict:
         dur = b - a
         if name == "hook":
             src = {"lane": "term", "at": (asks[0]["t"] if asks else first) - 0.2, "speed": 1.0}
+            # The hook is the episode brief's line (written by the lead/owner, not session data), so it is not
+            # required on screen; it still passes the secret scan.
             caption = safe_caption(hook) if hook else "receipt needed: the hook line (ep brief, hook 1)"
         elif name == "intro":
             src = {"lane": "term", "at": s.t0 + 0.5, "speed": 1.0}
