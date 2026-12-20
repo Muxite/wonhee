@@ -36,7 +36,9 @@ REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
 # a speed claim: a number with a time unit ("38.8 s", "78 SECONDS", "3.1 min", "780 ms") and its denominator if
 # said ("per correct answer", "/task"). Hours count only with a denominator: "9 hours" alone is a run length.
 SPEED_RE = re.compile(NUM_RE.pattern + r"\s*(ms|milliseconds?|msecs?|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?)"
-                      r"(?![a-z])(?:\s*(?:/|\bper\b|\ba\b|\beach\b)\s*([a-z][a-z ]{0,40}))?", re.I)
+                      r"(?![a-z])(?:\s*(?:/|\bper\b|\ba\b|\ban\b|\beach\b)\s*([^.,;:!?()\[\]|·—\n]{1,40}))?", re.I)
+# words that may follow a complete denominator ("per correct answer ON one gaming GPU")
+DENOM_END = {"on", "in", "with", "at", "from", "for", "using", "by", "via", "over"}
 UNITS = {"ms": "ms", "millisecond": "ms", "milliseconds": "ms", "msec": "ms", "msecs": "ms", "s": "s", "sec": "s",
          "secs": "s", "second": "s", "seconds": "s", "min": "min", "mins": "min", "minute": "min", "minutes": "min",
          "h": "h", "hr": "h", "hrs": "h", "hour": "h", "hours": "h"}
@@ -258,7 +260,7 @@ def off_metric(text: str, pair: tuple[str, str], speeds: dict[str, str]) -> list
             bad.append(f"{x} is not a {pair[0]} '{pair[1]}' number")
         elif u != unit:
             bad.append(f"{x} {sm.group(2)} is not in the series unit ({unit})")
-        elif d and d[:len(denom)] != denom:
+        elif d and (d[:len(denom)] != denom or (len(d) > len(denom) and d[len(denom)] not in DENOM_END)):
             bad.append(f"{x} {sm.group(2)} per {' '.join(d[:len(denom) or 2])} is not per {' '.join(denom)}")
     return bad
 

@@ -235,7 +235,7 @@ def test_codex_round4_bypasses(tmp_path):
     sp = sr.series_speeds(pair, cfg, [SB, other])
     assert "78" not in sp
     for bad in ("38.8 s per task", "38.8 minutes per correct answer", "78 ms per task", "78 s per correct answer",
-                "AN ANSWER IN 2 HOURS PER TASK"):
+                "AN ANSWER IN 2 HOURS PER TASK", "38.8 s per 90 tasks", "38.8 s per correct answer pair"):
         assert sr.off_metric(bad, pair, sp), bad
     for good in ("I'M 19. 38.8 SECONDS PER CORRECT ANSWER ON ONE GAMING GPU.", "38.8s 90% correct",
                  "tonight: 9 hours of runs", "36.5 s per correct answer"):
