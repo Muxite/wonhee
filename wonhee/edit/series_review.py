@@ -442,11 +442,11 @@ def review(cut: Path, ep: int | None = None, target: tuple[float, float] | None 
         leak.append(f"redaction.json verdict {verdict!r} (needs 'clean')")
     ct = folder / "canary-test.json"
     try:
-        dry = bool(json.loads((folder / "session.json").read_text()).get("dry_run"))
-    except (OSError, json.JSONDecodeError):
-        dry = False
-    if dry and not ct.is_file():
-        leak.append("dry-run session without canary-test.json")
+        planted = bool(json.loads(red.read_text()).get("canaries_caught"))
+    except (OSError, json.JSONDecodeError, AttributeError):
+        planted = False
+    if planted and not ct.is_file():       # canaries were planted and seen: their test result must be here
+        leak.append("canaries were planted in this session but canary-test.json is missing")
     if ct.is_file():
         try:
             cv = json.loads(ct.read_text()).get("verdict")
