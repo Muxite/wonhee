@@ -17,6 +17,7 @@ Rules:
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -95,7 +96,14 @@ class Session:
 
     @property
     def day(self):
-        return self.meta.get("day", "?")
+        """Only a plain day number reaches the frame or the plan; anything else shows as '?'."""
+        d = self.meta.get("day")
+        return d if isinstance(d, int) and not isinstance(d, bool) and 0 <= d < 10000 else "?"
+
+    @property
+    def name(self):
+        n = str(self.meta.get("name", ""))
+        return n if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", n) and not secret_hits(n) else "held"
 
 
 def _read(path: Path):
@@ -203,7 +211,7 @@ def load(folder: Path) -> Session:
     else:   # board frame i must show t0 + i/fps: refuse footage whose measured timecode error is unknown or > 0.5 s
         tc = (meta.get("sync") or {}).get("board_video_timecode") or {}
         err = tc.get("max_err_ms")
-        if not isinstance(err, (int, float)) or tc.get("undecodable"):
+        if not isinstance(err, (int, float)) or not math.isfinite(err) or err < 0 or tc.get("undecodable"):
             s.board_refused = "board timecode not measured"
         elif err / 1000 > MAX_SYNC_ERR_S:
             s.board_refused = f"board timecode error {err} ms"
@@ -230,21 +238,33 @@ def screen_at(c: Cast, abs_t: float) -> vt.Screen:
     return scr
 
 
-def cmd_sync(s: Session, c: Cast) -> list[float]:
-    """For each logged command (telemetry `cmd`, preexec time on the session clock), the error between that time and
-    the moment the cast's Enter after the typed command appears (session clock): measured, not assumed."""
-    errs = []
-    enters = [c.abs_t(float(e[0])) for e in c.events if len(e) > 2 and e[1] == "o" and "\r\n" in e[2]]
+def cmd_sync(s: Session, c: Cast) -> tuple[list[float], int]:
+    """For each logged command (telemetry `cmd`, preexec time on the session clock), find that command's text in the
+    cast stream, in order, and the first Enter after it; the error is |Enter time - preexec time|. Returns (errors,
+    commands not found in the cast). Measured, not assumed: an unrelated newline cannot stand in for the Enter."""
+    pos, stream = [], ""
+    for e in c.events:
+        if len(e) > 2 and e[1] == "o":
+            stream += vt.TOKEN_RE.sub(lambda m: m.group(7) or ("\n" if m.group(6) == "\n" else ""), e[2])
+            pos.append((len(stream), c.abs_t(float(e[0])), "\n" in e[2]))
+    errs, missing, cursor = [], 0, 0
     for e in s.telemetry:
         if e.get("type") != "cmd":
             continue
-        at = float(e.get("at", e["t"]))
-        if not enters:
-            break
-        nearest = min(enters, key=lambda x: abs(x - at))
-        errs.append(abs(nearest - at))
-    return errs
-
+        text = " ".join(str(e.get("cmd", "")).split())
+        k = stream.find(text, cursor) if text else -1
+        if k < 0:
+            missing += 1
+            continue
+        end = k + len(text)
+        enter = next((t for p, t, nl in pos if nl and p > end), None)
+        if enter is None:
+            missing += 1
+            continue
+        cursor = end
+        # `t` is the preexec hook's $EPOCHREALTIME; `at` is when the collector read the spool (later, up to ~0.5 s)
+        errs.append(abs(enter - float(e["t"])))
+    return errs, missing
 
 def board_frame(s: Session, abs_t: float) -> int:
     fps = float((s.meta.get("board") or {}).get("fps", 10))
@@ -303,7 +323,7 @@ def default_plan(s: Session, hook: str = "") -> dict:
             src = {"lane": "board", "insert": "agents", "at": min(at, t_end - dur)}
             caption = safe_caption(tonight[-1]["cmd"].strip(), seen) if tonight else "tonight's run: receipt needed"
         beats.append({"beat": name, "start": a, "end": b, "caption": caption, **src})
-    return {"session": s.meta.get("name"), "day": s.day, "fps": FPS, "beats": beats,
+    return {"session": s.name, "day": s.day, "fps": FPS, "beats": beats,
             "casts": {n: ("refused: " + c.refused if c.refused else "ok") for n, c in s.casts.items()}}
 
 
@@ -534,7 +554,7 @@ def next_free(folder: Path, stem: str, ext: str) -> Path:
 
 def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: bool = True) -> tuple[bool, str]:
     s = load(folder)
-    out = [f"session {s.meta.get('name')} day {s.day}, {s.duration:.0f} s"]
+    out = [f"session {s.name} day {s.day}, {s.duration:.0f} s"]
     for n, c in s.casts.items():
         out.append(f"{n}: " + (f"REFUSED: {c.refused}" if c.refused else f"ok (sync err {c.sync_err} s)"))
     out.append("board.mp4: " + (f"REFUSED: {s.board_refused}" if s.board_refused else "ok"))
@@ -542,9 +562,10 @@ def run(folder: Path, hook: str = "", progress=lambda m: None, render_video: boo
     if not ok:
         return False, "\n".join(out + ["no usable cast: nothing rendered"])
     for c in ok:
-        errs = cmd_sync(s, c)
+        errs, missing = cmd_sync(s, c)
         if errs:
-            out.append(f"{c.name}: command echo vs preexec, max {max(errs):.3f} s over {len(errs)} commands")
+            out.append(f"{c.name}: command Enter vs preexec, max {max(errs):.3f} s over {len(errs)} commands"
+                       + (f" ({missing} not found in the cast)" if missing else ""))
             if max(errs) > MAX_SYNC_ERR_S:
                 c.refused = f"measured command sync {max(errs):.3f} s > {MAX_SYNC_ERR_S} s"
                 out.append(f"{c.name}: REFUSED: {c.refused}")

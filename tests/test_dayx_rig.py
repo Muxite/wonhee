@@ -48,7 +48,7 @@ def test_cast_on_session_clock_within_half_a_second(tmp_path):
     s = rig.load(f)
     c = s.casts["term1.cast"]
     assert not c.refused
-    errs = rig.cmd_sync(s, c)
+    errs, _missing = rig.cmd_sync(s, c)
     assert errs and max(errs) <= rig.MAX_SYNC_ERR_S
     # the screen at the logged command time shows the command; 0.6 s later, the answer
     assert cmd in rig.screen_at(c, T0 + 5.0).text()
@@ -215,3 +215,36 @@ def test_board_footage_needs_measured_timecode_within_half_a_second(tmp_path, tc
     red["residual"]["board-text.txt"] = {}
     (f / "redaction.json").write_text(json.dumps(red))
     assert (rig.load(f).board_refused == "") is ok
+
+
+def test_an_unrelated_newline_does_not_count_as_the_commands_enter(tmp_path):
+    cmd = 'ask "what is spec decoding?"'
+    enter = (T0 + 5.0) - (T0 + 0.852)
+    evs = [[0.01, "o", "$ "], [round(enter, 3), "o", "noise\r\n$ "]] + _typed(cmd, enter + 2.0)[1:]
+    f = _session(tmp_path / "day", {"term1.cast": evs})
+    s = rig.load(f)
+    errs, _ = rig.cmd_sync(s, s.casts["term1.cast"])
+    assert errs and max(errs) > 1.5
+
+
+@pytest.mark.parametrize("err", [float("nan"), float("-inf")])
+def test_board_timecode_nan_or_negative_is_refused(tmp_path, err):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    meta = json.loads((f / "session.json").read_text())
+    meta["sync"]["board_video_timecode"] = {"frames": 600, "undecodable": 0, "max_err_ms": err}
+    (f / "session.json").write_text(json.dumps(meta))
+    (f / "board-text.txt").write_text("AGENTS\n")
+    red = json.loads((f / "redaction.json").read_text())
+    red["residual"]["board-text.txt"] = {}
+    (f / "redaction.json").write_text(json.dumps(red))
+    assert rig.load(f).board_refused
+
+
+def test_session_name_and_day_are_sanitised(tmp_path):
+    f = _session(tmp_path / "day", {"term1.cast": _typed("ls", 4.148)})
+    meta = json.loads((f / "session.json").read_text())
+    meta.update(name="CANARY-abcdef12", day="CANARY-x1y2z3")
+    (f / "session.json").write_text(json.dumps(meta))
+    s = rig.load(f)
+    assert s.name == "held" and s.day == "?"
+    assert "CANARY" not in json.dumps(rig.default_plan(s))
