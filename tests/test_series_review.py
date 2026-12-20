@@ -185,3 +185,10 @@ def test_service_exit_status(tmp_path, settings):
     assert not ok and text.startswith("FAIL")
     ok, text = service.series(settings, "pack", str(cut), no_llm=True)
     assert not ok and "strict" in text
+
+
+def test_dayx_ingest_skips_the_rig_board(tmp_path):
+    from wonhee.analyze import session
+    for n in ("board.mp4", "face-01.mp4", "voice-01.wav", "dayx_rig_preview_v1.mp4"):
+        (tmp_path / n).write_bytes(b"x")
+    assert [p.name for p in session.media_files(tmp_path)] == ["face-01.mp4", "voice-01.wav"]

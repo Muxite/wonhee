@@ -106,9 +106,13 @@ def from_name(name: str) -> tuple[str | None, int | None, int | None]:
     return role, int(m.group(2)) if m.group(2) else None, retake
 
 
+# a studio-rig session folder also holds the board render: a lane for `dayx rig`, never a recording device
+RIG_FILES = {"board.mp4"}
+
+
 def media_files(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith((".", OUT_PREFIX))
-                  and p.suffix.lower() in AUDIO | VIDEO)
+                  and p.name not in RIG_FILES and p.suffix.lower() in AUDIO | VIDEO)
 
 
 def parse_folder(folder: Path) -> dict:
