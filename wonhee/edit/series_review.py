@@ -36,7 +36,8 @@ REVEALED_RE = re.compile(r"^(?:day|ep)\s*(\d+)$", re.I)
 # a speed claim: a number with a time unit ("38.8 s", "78 SECONDS", "3.1 min", "780 ms") and its denominator if
 # said ("per correct answer", "/task"). Hours count only with a denominator: "9 hours" alone is a run length.
 SPEED_RE = re.compile(NUM_RE.pattern + r"\s*(ms|milliseconds?|msecs?|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?)"
-                      r"(?![a-z])(?:\s*(?:/|\bper\b|\ba\b|\ban\b|\beach\b)\s*([^.,;:!?()\[\]|·—\n]{1,40}))?", re.I)
+                      r"(?![a-z])(?=(?:\s*(?:/|\bper\b|\ba\b|\ban\b|\beach\b)\s*([^.,;:!?()\[\]|·—\n]{1,40}))?)", re.I)
+# (the denominator is read in a lookahead, so it never swallows a second speed that follows it)
 # words that may follow a complete denominator ("per correct answer ON one gaming GPU")
 DENOM_END = {"on", "in", "with", "at", "from", "for", "using", "by", "via", "over"}
 UNITS = {"ms": "ms", "millisecond": "ms", "milliseconds": "ms", "msec": "ms", "msecs": "ms", "s": "s", "sec": "s",
