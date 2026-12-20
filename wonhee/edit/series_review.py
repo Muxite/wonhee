@@ -574,11 +574,12 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
     base_hook = plan["beats"][0]["caption"] if plan["beats"] else ""
     keyword = keyword or cfg.get("keyword", "AGENT")
     options = [base_hook] if base_hook else []
+    notes = []
     if hook_fn:
         try:
             options += [h for h in hook_fn(transcript, brief, allowed, plan) if h not in options]
         except Exception as e:
-            options.append(f"(hook drafts failed: {type(e).__name__})")
+            notes.append(f"hook drafts unavailable: {type(e).__name__}")
     checked = []
     for h in options:
         if rig.secret_hits(h) or secret_scan(h):      # never written anywhere, not even as a held option
@@ -606,7 +607,7 @@ def pack(review_json: Path, out_root: Path, transcript: str = "", brief: str = "
     (out / "hashtags.txt").write_text(" ".join(tags) + "\n")
     (out / "hooks.md").write_text("# Hook options (receipts-checked)\n\n" + "\n".join(
         f"- {'ok' if not bad and not h.startswith('(') else 'HELD (no receipt for ' + ', '.join(bad) + ')'}: {h}"
-        for h, bad in checked) + "\n")
+        for h, bad in checked) + "\n" + "".join(f"\n_{n}_\n" for n in notes))
     shutil.copyfile(review_json.with_suffix(".md"), out / "review.md")
     (out / "pack.json").write_text(json.dumps({"cut": r["cut"], "review": str(review_json), "verdict": r["verdict"],
                                                "hook": hook, "keyword": keyword, "ep": r["ep"]}, indent=1))
