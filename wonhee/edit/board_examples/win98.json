@@ -1,0 +1,414 @@
+{
+ "style": "win98",
+ "handle": "@frictionlessmuk",
+ "seed": 3,
+ "slides": [
+  {
+   "kicker": "19yo AI researcher explains:",
+   "title": "my agents'\n*error log*",
+   "title_at": [
+    0.5,
+    0.2
+   ],
+   "title_w": 0.7,
+   "title_max": 0.13,
+   "sub": "8 real failures, sourced.",
+   "handle": false,
+   "tiles": [
+    {
+     "kind": "dialog",
+     "at": [
+      0.46,
+      0.52
+     ],
+     "w": 0.7,
+     "label": "agent.exe",
+     "role": "error",
+     "text": "agent.exe has performed an illegal operation.",
+     "items": [
+      "Details >>",
+      "Close"
+     ],
+     "hi": 1,
+     "caption": "",
+     "caption_w": 0.73,
+     "size": 0.058
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.58,
+      0.8
+     ],
+     "w": 0.7,
+     "label": "Error Log",
+     "role": "question",
+     "text": "Show what my agents broke?",
+     "items": [
+      "Yes",
+      "No"
+     ],
+     "hi": 0,
+     "caption": "",
+     "caption_w": 0.73,
+     "size": 0.058
+    }
+   ],
+   "decor": [
+    {
+     "kind": "icon",
+     "at": [
+      0.92,
+      0.28
+     ],
+     "w": 0.14,
+     "h": 0.2,
+     "text": "pc:My Computer"
+    },
+    {
+     "kind": "icon",
+     "at": [
+      0.09,
+      0.8
+     ],
+     "w": 0.14,
+     "h": 0.2,
+     "text": "bin:Recycle Bin"
+    },
+    {
+     "kind": "icon",
+     "at": [
+      0.92,
+      0.1
+     ],
+     "w": 0.14,
+     "h": 0.2,
+     "text": "folder:main (broken)"
+    },
+    {
+     "kind": "cursor",
+     "at": [
+      0.575,
+      0.925
+     ],
+     "w": 0.05,
+     "h": 0.075,
+     "z": 2
+    },
+    {
+     "kind": "taskbar",
+     "at": [
+      0.5,
+      0.9825
+     ],
+     "w": 1.0,
+     "h": 0.0466,
+     "text": "11:59 PM | Error Log | agent.exe",
+     "z": 1
+    }
+   ]
+  },
+  {
+   "title": "agent runs",
+   "title_at": [
+    0.5,
+    0.075
+   ],
+   "title_w": 0.5,
+   "title_max": 0.075,
+   "handle": false,
+   "tiles": [
+    {
+     "kind": "dialog",
+     "at": [
+      0.26,
+      0.295
+     ],
+     "w": 0.47,
+     "label": "agent.exe",
+     "role": "error",
+     "text": "Run cancelled: issue_reassigned. 13 of 14 wasted runs (week to 12-19).",
+     "items": [
+      "OK"
+     ],
+     "hi": 0,
+     "caption": "fix: hand-off is the *last* call",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.74,
+      0.295
+     ],
+     "w": 0.47,
+     "label": "Disposition",
+     "role": "warn",
+     "text": "Task left in_progress. 3 misses (AUT-331).",
+     "items": [
+      "Retry",
+      "Cancel"
+     ],
+     "hi": 0,
+     "caption": "fix: PATCH, *then* answer",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.26,
+      0.715
+     ],
+     "w": 0.47,
+     "label": "main",
+     "role": "error",
+     "text": "Five breaks of main, 12-06 to 12-13. Tested elsewhere.",
+     "items": [
+      "Abort",
+      "Retry",
+      "Ignore"
+     ],
+     "hi": 1,
+     "caption": "fix: test in the worktree",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.74,
+      0.715
+     ],
+     "w": 0.47,
+     "label": "Foreground",
+     "role": "question",
+     "text": "\"Suite is running, I'll hand off when it reports.\" Killed 5 s later.",
+     "items": [
+      "Yes",
+      "No"
+     ],
+     "hi": 1,
+     "caption": "fix: run it in the *foreground*",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    }
+   ],
+   "decor": [
+    {
+     "kind": "taskbar",
+     "at": [
+      0.5,
+      0.9825
+     ],
+     "w": 1.0,
+     "h": 0.0466,
+     "text": "11:59 PM | agent runs | main",
+     "z": 1
+    },
+    {
+     "kind": "hourglass",
+     "at": [
+      0.93,
+      0.07
+     ],
+     "w": 0.05,
+     "h": 0.07
+    }
+   ]
+  },
+  {
+   "title": "my machine",
+   "title_at": [
+    0.5,
+    0.075
+   ],
+   "title_w": 0.5,
+   "title_max": 0.075,
+   "handle": false,
+   "tiles": [
+    {
+     "kind": "dialog",
+     "at": [
+      0.26,
+      0.295
+     ],
+     "w": 0.47,
+     "label": "ffmpeg.exe",
+     "role": "error",
+     "text": "Out of memory. 15-shot edit hit 35.6 GB. tmux died.",
+     "items": [
+      "OK"
+     ],
+     "hi": 0,
+     "caption": "fix: pre-cut shots, cap RAM",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.74,
+      0.295
+     ],
+     "w": 0.47,
+     "label": "pkill -f",
+     "role": "error",
+     "text": "pkill -f matched its own shell. 3 times in 1 session.",
+     "items": [
+      "Abort",
+      "Retry"
+     ],
+     "hi": 1,
+     "caption": "fix: kill by *exact PID*",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.26,
+      0.715
+     ],
+     "w": 0.47,
+     "label": "gpu-lock",
+     "role": "warn",
+     "text": "Release failed: token \"}\". tail -1 took the wrong line.",
+     "items": [
+      "OK"
+     ],
+     "hi": 0,
+     "caption": "fix: parse the JSON",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    },
+    {
+     "kind": "dialog",
+     "at": [
+      0.74,
+      0.715
+     ],
+     "w": 0.47,
+     "label": "gpu-lock",
+     "role": "info",
+     "text": "GPU idle about 12 min. An 8 GB download held the lock.",
+     "items": [
+      "OK",
+      "Cancel"
+     ],
+     "hi": 0,
+     "caption": "fix: download *first*",
+     "caption_w": 0.5,
+     "aspect": 0.8,
+     "size": 0.068
+    }
+   ],
+   "decor": [
+    {
+     "kind": "taskbar",
+     "at": [
+      0.5,
+      0.9825
+     ],
+     "w": 1.0,
+     "h": 0.0466,
+     "text": "11:59 PM | my machine | gpu-lock",
+     "z": 1
+    },
+    {
+     "kind": "hourglass",
+     "at": [
+      0.93,
+      0.07
+     ],
+     "w": 0.05,
+     "h": 0.07
+    }
+   ]
+  },
+  {
+   "kicker": "your agent says \"done\". is it?",
+   "title": "\"*Retry?*\"",
+   "title_at": [
+    0.5,
+    0.2
+   ],
+   "title_w": 0.6,
+   "title_max": 0.16,
+   "sub": "all 8 are real.",
+   "tiles": [
+    {
+     "kind": "dialog",
+     "at": [
+      0.5,
+      0.58
+     ],
+     "w": 0.84,
+     "label": "Save As",
+     "role": "question",
+     "text": "Save this before your agent says \"done\". Send it to whoever runs one unsupervised.",
+     "items": [
+      "Save",
+      "Send",
+      "Cancel"
+     ],
+     "hi": 0,
+     "caption": "",
+     "caption_w": 0.87,
+     "size": 0.056
+    }
+   ],
+   "decor": [
+    {
+     "kind": "cursor",
+     "at": [
+      0.37,
+      0.7
+     ],
+     "w": 0.05,
+     "h": 0.075,
+     "z": 2
+    },
+    {
+     "kind": "icon",
+     "at": [
+      0.09,
+      0.865
+     ],
+     "w": 0.14,
+     "h": 0.2,
+     "text": "doc:agents.log"
+    },
+    {
+     "kind": "icon",
+     "at": [
+      0.91,
+      0.865
+     ],
+     "w": 0.14,
+     "h": 0.2,
+     "text": "bin:Recycle Bin"
+    },
+    {
+     "kind": "taskbar",
+     "at": [
+      0.5,
+      0.9825
+     ],
+     "w": 1.0,
+     "h": 0.0466,
+     "text": "11:59 PM | Save As | Error Log",
+     "z": 1
+    }
+   ]
+  }
+ ]
+}

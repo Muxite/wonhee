@@ -2231,7 +2231,7 @@ def board(settings, spec: str | None = None, *, example: str | None = None, out:
           style: str | None = None) -> tuple[bool, str]:
     """Board carousel slides from a JSON deck (docs/specs/2026-12-15-board-carousel.md). Writes <stem>-<n>.png per
     slide, sheet.png and check.json into `out` (default: out/ beside the deck). `example` (elegant, chaos, y2k,
-    techpunk, swiss) returns a starter deck. `style` overrides the deck's style (re-render one deck in another look).
+    techpunk, swiss, win98) returns a starter deck. `style` overrides the deck's style (re-render one deck in another look).
     Fails (False) when the measured check finds a failing slide; the PNGs are still written."""
     import json
 
@@ -2246,7 +2246,7 @@ def board(settings, spec: str | None = None, *, example: str | None = None, out:
             return False, f"no example '{example}'; known: {', '.join(known)}"
         return True, ex.read_text(encoding="utf-8")
     if not spec:
-        return False, "give a deck file (or --example elegant|chaos|y2k|techpunk|swiss for a starter)"
+        return False, "give a deck file (or --example elegant|chaos|y2k|techpunk|swiss|win98 for a starter)"
     src = Path(spec)
     raw = json.loads(src.read_text(encoding="utf-8"))
     if style:

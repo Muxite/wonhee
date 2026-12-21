@@ -57,6 +57,7 @@ ROLES: dict[str, FontRole] = {
     "hand": FontRole("Mansalva-Regular.ttf"),
     "autocaption": FontRole("Arimo-VF.ttf", name="Regular"),
     "pixel": FontRole("PressStart2P-Regular.ttf"),
+    "sys": FontRole("Arimo-VF.ttf", name="Bold"),  # Win98 system-font stand-in (board win98 look)
     "extended": FontRole("Unbounded-VF.ttf", name="Bold"),  # wide round display face (Wrapped headings)
     "condensed": FontRole("Archivo-VF.ttf", axes=(("Weight", 700), ("Width", 62))),  # tall narrow (Wrapped artist)
     # Instagram text-style lookalikes (edit/igtext.py; measured 2026-11-29): Classic = Inter at 800, Modern = Oswald.

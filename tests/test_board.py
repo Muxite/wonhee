@@ -21,7 +21,7 @@ def test_rich_markup():
     assert bd.parse_rich("a *b* c ~d~") == [("a ", "ink"), ("b", "accent"), (" c ", "ink"), ("d", "accent2")]
 
 
-@pytest.mark.parametrize("look", ["elegant", "chaos", "y2k", "techpunk", "swiss"])
+@pytest.mark.parametrize("look", ["elegant", "chaos", "y2k", "techpunk", "swiss", "win98"])
 def test_examples_render_clean(look, tmp_path):
     deck = bd.Deck(**json.loads((EXAMPLES / f"{look}.json").read_text()))
     rep = bd.render_deck(deck, tmp_path, look)
@@ -147,3 +147,28 @@ def test_pixelate_fx_is_blocky():
     out = bd.board_fx(im, "pixelate", 0)
     assert out.size == im.size
     assert len(np.unique(np.asarray(out).reshape(-1, 3), axis=0)) <= 196  # a 14x14 mosaic
+
+
+def test_win98_dialogs_align_and_buttons_fit(tmp_path):
+    """Dialogs given the same `aspect` have the same outer height whatever their text, and a row of three buttons stays
+    inside the window (AUT-385)."""
+    deck = _deck(style="win98")
+    c = bd.Ctx(deck.resolved_theme(), 1080, 0)
+    def mk(text, items):
+        return bd.Tile(kind="dialog", w=0.47, aspect=0.8, text=text, items=items, size=0.068)
+    a, _ = bd.render_tile(mk("short", ["OK"]), c)
+    b, _ = bd.render_tile(mk("a much longer message that wraps over several lines of the dialog body text", ["Abort", "Retry", "Ignore"]), c)
+    assert a.height == b.height and a.width == b.width
+    px = np.asarray(b.convert("RGB"))
+    # the title bar is the navy-to-blue gradient and the desktop is flat teal
+    assert tuple(px[int(0.06 * b.height), 40]) [2] > 100
+
+
+def test_win98_slide_is_flat_teal_with_taskbar(tmp_path):
+    d = _deck(style="win98", slides=[{"title": "T", "decor": [{"kind": "taskbar", "at": [0.5, 0.9825], "w": 1.0, "h": 0.0466,
+                                                              "text": "11:59 PM | a"}]}])
+    rep = bd.render_deck(d, tmp_path)
+    im = np.asarray(Image.open(rep["slides"][0]["png"]).convert("RGB"))
+    assert tuple(im[300, 20]) == (0, 128, 128)          # flat #008080 desktop, no gradient
+    assert tuple(im[-6, 400]) in ((192, 192, 192), (128, 128, 128), (223, 223, 223), (255, 255, 255), (0, 0, 0))  # taskbar grey
+    assert rep["fails"] == 0

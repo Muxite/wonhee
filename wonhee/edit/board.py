@@ -71,7 +71,7 @@ class Theme(BaseModel):
     card: str = "#111111"
     card_line: str = "#262626"
     title_role: str = "editorial"
-    title_fx: Literal["none", "chrome", "glitch", "shadow", "outline"] = "none"
+    title_fx: Literal["none", "chrome", "glitch", "shadow", "outline", "hard"] = "none"
     title_case: Literal["none", "upper", "lower"] = "none"
     title_line_height: float = 0.86
     title_tracking: float = 0.0
@@ -80,14 +80,14 @@ class Theme(BaseModel):
     caption_tracking: float = -0.035
     caption_size: float = Field(default=0.0375, gt=0.01, le=0.08)  # glyph size, fraction of the slide width
     caption_case: Literal["none", "upper", "lower"] = "none"
-    caption_box: Literal["none", "paper", "band", "glow", "tag"] = "none"
+    caption_box: Literal["none", "paper", "band", "glow", "tag", "tip"] = "none"
     caption_prefix: str = ""
     ui_role: str = "ui"
     handle_role: str = "ui_medium"
     tilt: float = Field(default=4.0, ge=0, le=25)  # seeded tilt range (degrees) for tiles without `rotate`
     radius: float = Field(default=0.018, ge=0, le=0.08)  # card corner radius, fraction of the width
     shadow: float = Field(default=0.55, ge=0, le=1)
-    frame: Literal["plain", "tape", "polaroid", "window", "hud", "sticker", "phone", "torn"] = "plain"
+    frame: Literal["plain", "tape", "polaroid", "window", "hud", "sticker", "phone", "torn", "win98"] = "plain"
     image_fx: str | None = None  # a wonhee.art grade applied to every image tile without its own `fx`
     chart_cmap: str = "plasma"
     chart_font: str = "mono"
@@ -121,6 +121,15 @@ STYLES: dict[str, dict[str, Any]] = {
     },
     # International Typographic Style: white ground, black bold grotesk set tight, one red, a flat grid, no tilt,
     # no shadow, no rounded corners. Pictures stay square-cut and ungraded.
+    # Windows 98 desktop: flat teal ground, grey bevelled windows, navy title bars, yellow tooltip captions. Hard-edged,
+    # no glow, no gradient except the title bar. The frame (bevel windows, taskbar, dialogs) is what reads as Win98.
+    "win98": {
+        "bg": "#008080", "ink": "#ffffff", "muted": "#d4f0f0", "accent": "#ffff00", "accent2": "#ff8080",
+        "card": "#c0c0c0", "card_line": "#808080", "title_role": "sys", "title_fx": "hard", "title_line_height": 0.95,
+        "title_tracking": -0.01, "kicker_role": "sys", "caption_role": "sys", "caption_tracking": 0.0,
+        "caption_size": 0.034, "caption_box": "tip", "tilt": 0.0, "radius": 0.0, "shadow": 0.0, "frame": "win98",
+        "chart_cmap": "Blues", "chart_font": "ui", "handle_role": "sys",
+    },
     "swiss": {
         "bg": "#f4f3ef", "ink": "#111111", "muted": "#555555", "accent": "#e30613", "accent2": "#111111",
         "card": "#ffffff", "card_line": "#111111", "title_role": "grotesk", "title_case": "lower",
@@ -161,7 +170,7 @@ class Chart(BaseModel):
 class Tile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["image", "fan", "chart", "code", "prompt", "toggle", "pill", "stat", "flow", "files", "words",
-                  "metrics", "text"]
+                  "metrics", "text", "dialog"]
     at: tuple[float, float] | None = None  # centre, fractions of the slide; None = the next ring slot
     w: float = Field(default=0.27, gt=0.03, le=1.2)  # width, fraction of the slide width
     aspect: float | None = Field(default=None, gt=0.05, le=4)  # height / width; None = natural
@@ -169,7 +178,7 @@ class Tile(BaseModel):
     caption: str = ""
     caption_side: Literal["below", "above"] = "below"
     caption_w: float | None = None  # wrap width, fraction of the slide width (default: max(tile, 0.3))
-    frame: Literal["auto", "none", "plain", "tape", "polaroid", "window", "hud", "sticker", "phone", "torn"] = "auto"
+    frame: Literal["auto", "none", "plain", "tape", "polaroid", "window", "hud", "sticker", "phone", "torn", "win98"] = "auto"
     label: str = ""  # window title / HUD label
     z: int = 0
     # image / fan
@@ -212,7 +221,7 @@ class Tile(BaseModel):
 class Decor(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["tape", "burst", "sparkle", "scribble", "arrow", "cross", "barcode", "stamp", "label", "brackets",
-                  "star", "dots"]
+                  "star", "dots", "taskbar", "icon", "cursor", "hourglass"]
     at: tuple[float, float] = (0.5, 0.5)
     to: tuple[float, float] | None = None  # arrow end
     w: float = Field(default=0.12, gt=0.005, le=1.2)
@@ -239,7 +248,7 @@ class Slide(BaseModel):
 
 class Deck(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    style: Literal["elegant", "chaos", "y2k", "techpunk", "swiss"] = "elegant"
+    style: Literal["elegant", "chaos", "y2k", "techpunk", "swiss", "win98"] = "elegant"
     size: str = "3:4"
     theme: dict[str, Any] = {}
     handle: str = ""
@@ -988,6 +997,8 @@ def render_tile(t: Tile, c: Ctx) -> tuple[Image.Image, bool]:
     k = t.kind
     if k == "image":
         return _image(t, c, w).convert("RGBA"), True
+    if k == "dialog":
+        return _dialog(t, c, w), True
     if k == "chart":
         return _chart(t, c, (w, int(w * (t.aspect or 0.72)))).convert("RGBA"), True
     if k == "code":
@@ -1096,6 +1107,8 @@ def frame_card(im: Image.Image, frame: str, t: Tile, c: Ctx, rng: np.random.Gene
             d.text((x1 - s / 2, b + bar / 2), glyph, font=font("pixel", int(s * 0.5)), fill=(40, 40, 90), anchor="mm")
         out.paste(im.convert("RGB"), (b, b + bar))
         return out
+    if frame == "win98":
+        return _w98_window(im.convert("RGB"), t.label or (t.kind + ".exe"), w / 190, sunken=True).convert("RGBA")
     if frame == "hud":
         g = int(w * 0.035)
         out = Image.new("RGBA", (w + 2 * g, h + 2 * g + int(g * 1.4)), (0, 0, 0, 0))
@@ -1116,6 +1129,270 @@ def frame_card(im: Image.Image, frame: str, t: Tile, c: Ctx, rng: np.random.Gene
         return out
     out = im.copy()
     return out
+
+
+# --------------------------------------------------------------------------------------------------------- win98
+# The Windows 98 look: every shape is flat and hard-edged (rectangles, 1-2 px bevels at the design scale), the one
+# gradient is the title bar. `u` is the design pixel: the width of the thing being drawn divided by its Win98 width.
+
+W98_GREY, W98_WHITE, W98_LIGHT, W98_SHADE, W98_BLACK = (192, 192, 192), (255, 255, 255), (223, 223, 223), (128, 128, 128), (0, 0, 0)
+W98_NAVY, W98_BLUE = (0, 0, 128), (16, 132, 208)
+
+
+def _w98_bevel(d: ImageDraw.ImageDraw, box, k: int, *, sunken: bool = False, fill=None) -> None:
+    """The classic two-line bevel (outer + inner) around `box` (inclusive pixels), `k` px per line."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    if fill is not None:
+        d.rectangle((x0, y0, x1, y1), fill=fill)
+    tl_o, br_o, tl_i, br_i = ((W98_SHADE, W98_WHITE, W98_BLACK, W98_LIGHT) if sunken
+                              else (W98_WHITE, W98_BLACK, W98_LIGHT, W98_SHADE))
+    for i, (tl, br) in enumerate(((tl_o, br_o), (tl_i, br_i))):
+        a, b, c_, e = x0 + i * k, y0 + i * k, x1 - i * k, y1 - i * k
+        d.rectangle((a, b, c_, b + k - 1), fill=tl)
+        d.rectangle((a, b, a + k - 1, e), fill=tl)
+        d.rectangle((a, e - k + 1, c_, e), fill=br)
+        d.rectangle((c_ - k + 1, b, c_, e), fill=br)
+
+
+def _w98_button(d, box, k: int, label: str, f, *, default: bool = False, pressed: bool = False) -> None:
+    x0, y0, x1, y1 = (int(v) for v in box)
+    if default:  # the default button of a dialog gets a black outline
+        d.rectangle((x0, y0, x1, y1), outline=W98_BLACK, width=k)
+        x0, y0, x1, y1 = x0 + k, y0 + k, x1 - k, y1 - k
+    _w98_bevel(d, (x0, y0, x1, y1), k, sunken=pressed, fill=W98_GREY)
+    cx, cy = (x0 + x1) / 2 + (k if pressed else 0), (y0 + y1) / 2 + (k if pressed else 0)
+    d.text((cx, cy), label, font=f, fill=W98_BLACK, anchor="mm")
+    if default:  # dotted focus rectangle
+        m = k * 3
+        for x in range(x0 + m, x1 - m, k * 2):
+            d.rectangle((x, y0 + m, x + k - 1, y0 + m + k - 1), fill=W98_BLACK)
+            d.rectangle((x, y1 - m - k + 1, x + k - 1, y1 - m), fill=W98_BLACK)
+        for y in range(y0 + m, y1 - m, k * 2):
+            d.rectangle((x0 + m, y, x0 + m + k - 1, y + k - 1), fill=W98_BLACK)
+            d.rectangle((x1 - m - k + 1, y, x1 - m, y + k - 1), fill=W98_BLACK)
+
+
+def _w98_window(body: Image.Image, title: str, u: float, *, buttons: tuple[str, ...] = ("min", "max", "close"),
+                sunken: bool = False) -> Image.Image:
+    """A grey bevelled window around `body` (RGB): navy-to-blue title bar, white bold title, min/max/close buttons."""
+    k = max(1, int(u))
+    fr = int(3 * u)
+    tb = int(18 * u)
+    if sunken:  # the content sits in a sunken well (picture, code, chart)
+        well = Image.new("RGB", (body.width + 4 * k, body.height + 4 * k), W98_GREY)
+        _w98_bevel(ImageDraw.Draw(well), (0, 0, well.width - 1, well.height - 1), k, sunken=True)
+        well.paste(body, (2 * k, 2 * k))
+        body = well
+    gap = int(2 * u)
+    W, H = body.width + 2 * fr, fr + tb + gap + body.height + fr
+    out = Image.new("RGB", (W, H), W98_GREY)
+    d = ImageDraw.Draw(out)
+    _w98_bevel(d, (0, 0, W - 1, H - 1), k)
+    x0, y0, x1, y1 = fr, fr, W - fr - 1, fr + tb - 1
+    a, b = np.asarray(W98_NAVY, float), np.asarray(W98_BLUE, float)
+    for x in range(x0, x1 + 1):
+        d.line((x, y0, x, y1), fill=tuple(int(v) for v in a + (b - a) * (x - x0) / max(1, x1 - x0)))
+    d.text((x0 + 3 * u, (y0 + y1) / 2), title, font=font("sys", int(11 * u)), fill=W98_WHITE, anchor="lm")
+    bw, bh = int(16 * u), int(14 * u)
+    by = y0 + int(2 * u)
+    bx = x1 - int(2 * u) - bw
+    for name in reversed(buttons):  # close first (rightmost), then max, then min, close set apart from the others
+        _w98_bevel(d, (bx, by, bx + bw - 1, by + bh - 1), max(1, k // 2 or 1), fill=W98_GREY)
+        cx, cy = bx + bw / 2, by + bh / 2
+        g = max(2, int(u * 1.6))
+        if name == "close":
+            for sgn in (1, -1):
+                d.line((cx - 4 * u, cy - 3.5 * u * sgn, cx + 4 * u, cy + 3.5 * u * sgn), fill=W98_BLACK, width=g)
+            bx -= bw + int(2 * u)
+        elif name == "max":
+            d.rectangle((cx - 4.5 * u, cy - 4 * u, cx + 4.5 * u, cy + 4 * u), outline=W98_BLACK, width=max(1, int(u)))
+            d.rectangle((cx - 4.5 * u, cy - 4 * u, cx + 4.5 * u, cy - 2 * u), fill=W98_BLACK)
+            bx -= bw
+        else:
+            d.rectangle((cx - 4 * u, cy + 2 * u, cx + 2 * u, cy + 4 * u), fill=W98_BLACK)
+            bx -= bw
+    out.paste(body, (fr, fr + tb + gap))
+    return out
+
+
+def _w98_glyph(kind: str, s: int) -> Image.Image:
+    """A dialog icon (error / warn / info / question) as RGBA, s px square."""
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    ow = max(2, s // 16)
+    if kind == "warn":
+        d.polygon([(s / 2, ow), (s - ow, s - ow * 2), (ow, s - ow * 2)], fill=(255, 255, 0), outline=W98_BLACK, width=ow)
+        d.text((s / 2, s * 0.64), "!", font=font("sys", int(s * 0.58)), fill=W98_BLACK, anchor="mm")
+    elif kind == "error":
+        d.ellipse((ow, ow, s - ow, s - ow), fill=(255, 0, 0), outline=(128, 0, 0), width=ow)
+        m = s * 0.3
+        for sgn in (1, -1):
+            d.line((m, s / 2 - (s / 2 - m) * sgn, s - m, s / 2 + (s / 2 - m) * sgn), fill=W98_WHITE, width=max(3, s // 7))
+    else:  # info / question: white bubble, blue glyph
+        d.ellipse((ow, ow, s - ow, s - ow), fill=W98_WHITE, outline=W98_BLACK, width=ow)
+        d.text((s / 2, s * 0.52), "i" if kind == "info" else "?", font=font("sys", int(s * 0.7)), fill=(0, 0, 200),
+               anchor="mm")
+    return im
+
+
+def _dialog(t: Tile, c: Ctx, w: int) -> Image.Image:
+    """A Win98 message box: title bar, icon, message (`text`), buttons (`items`; `hi` = the default one).
+    `role` picks the icon: error | warn | info | question (default error)."""
+    u = w / 190
+    k = max(1, int(u))
+    fr = int(3 * u)
+    inner_w = w - 2 * fr
+    fs = int(w * (t.size or 0.058))
+    f = font("autocaption", fs)
+    pad = int(9 * u)
+    s = int(fs * 2.1)
+    text_w = inner_w - pad * 3 - s
+    lines = layout_rich(t.text, f, text_w)
+    cols = {"ink": W98_BLACK, "accent": (160, 0, 0), "accent2": (0, 0, 160), "muted": (90, 90, 90)}
+    _, tht = text_block_size(lines, f, 0, 1.22)
+    labels = t.items or ["OK"]
+    bf = font("autocaption", int(fs * 0.92))
+    bw = int(max(fs * 4.6, max(bf.getlength(x) for x in labels) + fs * 1.8))
+    bh = int(fs * 1.9)
+    gap = int(fs * 0.55)
+    bw = int(min(bw, (inner_w - 2 * pad - (len(labels) - 1) * gap) / len(labels)))  # a row of buttons never overflows
+    body_h = int(pad + max(s, tht) + pad * 1.4 + bh + pad)
+    if t.aspect:  # a fixed outer height (height / width) so dialogs side by side line up whatever their text
+        body_h = max(body_h, int(w * t.aspect) - (2 * fr + int(18 * u) + int(2 * u)))
+    body = Image.new("RGB", (inner_w, body_h), W98_GREY)
+    d = ImageDraw.Draw(body)
+    body.paste(_w98_glyph(t.role or "error", s), (pad, pad), _w98_glyph(t.role or "error", s))
+    draw_rich(d, lines, f, 0, pad + max(0, (s - tht) / 2) if tht < s else pad, cols, pitch=1.22, align="left",
+              left=pad * 2 + s)
+    row_w = len(labels) * bw + (len(labels) - 1) * gap
+    x = (inner_w - row_w) / 2
+    y = body_h - pad - bh
+    for i, lab in enumerate(labels):
+        _w98_button(d, (x, y, x + bw - 1, y + bh - 1), k, lab, bf, default=i == t.hi)
+        x += bw + gap
+    return _w98_window(body, t.label or "agent.exe", u, buttons=("close",)).convert("RGBA")
+
+
+def _w98_taskbar(w: int, h: int, text: str) -> Image.Image:
+    """Bottom taskbar. `text` = "clock | task | task": the first task is the active (pressed, dithered) one."""
+    u = h / 26
+    k = max(1, int(u))
+    im = Image.new("RGB", (w, h), W98_GREY)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, w - 1, k - 1), fill=W98_LIGHT)
+    d.rectangle((0, k, w - 1, 2 * k - 1), fill=W98_WHITE)
+    parts = [p.strip() for p in text.split("|")] if text else ["11:59 PM"]
+    clock, tasks = parts[0], parts[1:]
+    f = font("sys", int(h * 0.42))
+    top, bot = int(4 * u), h - int(4 * u)
+    # Start button: four-colour flag + bold "Start"
+    sw = int(f.getlength("Start") + 34 * u)
+    _w98_button(d, (int(2 * u), top, int(2 * u) + sw, bot), k, "", f)
+    fx0, fy0, q = int(2 * u) + int(7 * u), (top + bot) // 2 - int(6 * u), int(5.5 * u)
+    for i, col in enumerate(((255, 0, 0), (0, 160, 0), (0, 0, 255), (255, 200, 0))):
+        d.rectangle((fx0 + (i % 2) * (q + k), fy0 + (i // 2) * (q + k), fx0 + (i % 2) * (q + k) + q, fy0 + (i // 2) * (q + k) + q), fill=col)
+    d.text((fx0 + 2 * q + 5 * u, (top + bot) / 2), "Start", font=f, fill=W98_BLACK, anchor="lm")
+    x = int(2 * u) + sw + int(6 * u)
+    d.line((x, top, x, bot), fill=W98_SHADE, width=k)
+    d.line((x + k, top, x + k, bot), fill=W98_WHITE, width=k)
+    x += int(6 * u)
+    cw = int(f.getlength(clock) + 22 * u)
+    tray = (w - int(2 * u) - cw, top, w - int(2 * u), bot)
+    avail = tray[0] - int(6 * u) - x
+    tw = int(min(110 * u, avail / max(1, len(tasks)) - 3 * u)) if tasks else 0
+    for i, name in enumerate(tasks):
+        box = (x, top, x + tw, bot)
+        if i == 0:
+            _w98_bevel(d, box, k, sunken=True, fill=W98_GREY)
+            px = np.asarray(im).copy()
+            yy, xx = np.mgrid[box[1] + 2 * k:box[3] - 2 * k, box[0] + 2 * k:box[2] - 2 * k]
+            chk = ((xx // k + yy // k) % 2 == 0)
+            px[yy[chk], xx[chk]] = W98_WHITE  # the dithered "pressed" fill
+            im = Image.fromarray(px)
+            d = ImageDraw.Draw(im)
+        else:
+            _w98_bevel(d, box, k, fill=W98_GREY)
+        label = name
+        bf = font("sys", int(h * 0.42))
+        while label and bf.getlength(label) > tw - 10 * u:
+            label = label[:-2]
+        if i == 0:  # text on the dither sits on a grey chip so it stays readable
+            lw_ = bf.getlength(label)
+            d.rectangle((x + tw / 2 - lw_ / 2 - 2 * k, (top + bot) / 2 - h * 0.2, x + tw / 2 + lw_ / 2 + 2 * k, (top + bot) / 2 + h * 0.2), fill=W98_GREY)
+        d.text((x + tw / 2, (top + bot) / 2), label, font=bf, fill=W98_BLACK, anchor="mm")
+        x += tw + int(3 * u)
+    _w98_bevel(d, tray, k, sunken=True)
+    d.text(((tray[0] + tray[2]) / 2 + 6 * u, (top + bot) / 2), clock, font=f, fill=W98_BLACK, anchor="mm")
+    sx, sy = tray[0] + 9 * u, (top + bot) / 2  # a speaker glyph
+    d.polygon([(sx - 3 * u, sy - 2 * u), (sx, sy - 2 * u), (sx + 3 * u, sy - 5 * u), (sx + 3 * u, sy + 5 * u), (sx, sy + 2 * u),
+               (sx - 3 * u, sy + 2 * u)], fill=W98_BLACK)
+    return im.convert("RGBA")
+
+
+def _w98_icon_art(kind: str, s: int) -> Image.Image:
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    o = max(2, s // 22)
+    if kind == "folder":
+        d.rectangle((s * 0.08, s * 0.26, s * 0.42, s * 0.38), fill=(255, 255, 0), outline=W98_BLACK, width=o)
+        d.rectangle((s * 0.08, s * 0.34, s * 0.92, s * 0.84), fill=(255, 255, 0), outline=W98_BLACK, width=o)
+    elif kind == "doc":
+        d.polygon([(s * .2, s * .08), (s * .62, s * .08), (s * .8, s * .26), (s * .8, s * .92), (s * .2, s * .92)], fill=W98_WHITE,
+                  outline=W98_BLACK)
+        d.line([(s * .62, s * .08), (s * .62, s * .26), (s * .8, s * .26)], fill=W98_BLACK, width=o)
+        for i in range(4):
+            d.line((s * .3, s * (.42 + i * .12), s * .7, s * (.42 + i * .12)), fill=W98_SHADE, width=o)
+    elif kind == "bin":
+        d.rectangle((s * .22, s * .24, s * .78, s * .9), fill=(200, 220, 220), outline=W98_BLACK, width=o)
+        d.rectangle((s * .16, s * .14, s * .84, s * .26), fill=W98_GREY, outline=W98_BLACK, width=o)
+        for i in range(3):
+            d.line((s * (.36 + i * .14), s * .34, s * (.36 + i * .14), s * .8), fill=W98_SHADE, width=o)
+    elif kind == "err":
+        return _w98_glyph("error", s)
+    else:  # pc
+        d.rectangle((s * .1, s * .1, s * .9, s * .68), fill=W98_GREY, outline=W98_BLACK, width=o)
+        d.rectangle((s * .2, s * .2, s * .8, s * .58), fill=(0, 128, 128), outline=W98_SHADE, width=o)
+        d.rectangle((s * .3, s * .7, s * .7, s * .8), fill=W98_GREY, outline=W98_BLACK, width=o)
+        d.rectangle((s * .15, s * .8, s * .85, s * .9), fill=W98_GREY, outline=W98_BLACK, width=o)
+    return im
+
+
+def _w98_desktop_icon(w: int, h: int, text: str) -> Image.Image:
+    """A desktop icon: `text` = "folder|doc|bin|pc|err:Label". Art on top, white label under it."""
+    kind, _, label = text.partition(":")
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    s = int(w * 0.6)
+    im.alpha_composite(_w98_icon_art(kind or "pc", s), ((w - s) // 2, 0))
+    d = ImageDraw.Draw(im)
+    f = font("sys", max(8, int(w * 0.19)))
+    lines = layout_rich(label, f, w * 1.02)
+    draw_rich(d, lines, f, w / 2, s + w * 0.08, {"ink": W98_WHITE, "accent": (255, 255, 0), "accent2": W98_WHITE}, pitch=1.05)
+    return im
+
+
+def _w98_cursor(w: int, h: int) -> Image.Image:
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    pts = [(0, 0), (0, 16), (4, 12.2), (7, 19), (9.6, 17.8), (6.6, 11.2), (11.5, 11.2)]
+    sc = min(w / 12.5, h / 19.5)
+    d = ImageDraw.Draw(im)
+    poly = [(x * sc + 1, y * sc + 1) for x, y in pts]
+    d.polygon(poly, fill=W98_WHITE, outline=W98_BLACK, width=max(2, int(sc * 1.1)))
+    return im
+
+
+def _w98_hourglass(w: int, h: int) -> Image.Image:
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    o = max(2, w // 12)
+    m = w * 0.1
+    d.polygon([(m, h * .1), (w - m, h * .1), (w * .56, h * .5), (w - m, h * .9), (m, h * .9), (w * .44, h * .5)], fill=W98_WHITE,
+              outline=W98_BLACK)
+    d.polygon([(w * .3, h * .62), (w * .7, h * .62), (w * .78, h * .86), (w * .22, h * .86)], fill=(255, 255, 0))
+    d.rectangle((0, h * .02, w, h * .1), fill=W98_BLACK)
+    d.rectangle((0, h * .9, w, h * .98), fill=W98_BLACK)
+    d.line([(m, h * .1), (w * .44, h * .5), (m, h * .9)], fill=W98_BLACK, width=o)
+    d.line([(w - m, h * .1), (w * .56, h * .5), (w - m, h * .9)], fill=W98_BLACK, width=o)
+    return im
 
 
 def _pad(im: Image.Image, p: int) -> Image.Image:
@@ -1153,6 +1430,14 @@ def render_decor(dc: Decor, c: Ctx, rng) -> Image.Image:
     if k == "tape":
         im = _bare(w, int(w * 0.32))
         _tape(im, (w // 2, im.height // 2), int(w * 0.95), 0, th.model_copy(update={"accent": dc.colour or th.accent}), rng)
+    elif k == "taskbar":
+        im = _w98_taskbar(w, h, dc.text)
+    elif k == "icon":
+        im = _w98_desktop_icon(w, h, dc.text)
+    elif k == "cursor":
+        im = _w98_cursor(w, h)
+    elif k == "hourglass":
+        im = _w98_hourglass(w, h)
     elif k in ("burst", "star"):
         n = 14 if k == "burst" else 5
         pts = []
@@ -1341,6 +1626,14 @@ def _title_fx(tl: Image.Image, th: Theme, px: int, c: Ctx) -> Image.Image:
         out.alpha_composite(sh, (k, k))
         out.alpha_composite(tl)
         return out
+    if fx == "hard":  # a flat black offset shadow, no blur (Win98 desktop title)
+        sh = Image.new("RGBA", tl.size, (0, 0, 0, 255))
+        sh.putalpha(alpha)
+        out = Image.new("RGBA", tl.size, (0, 0, 0, 0))
+        k = max(3, px // 14)
+        out.alpha_composite(sh, (k, k))
+        out.alpha_composite(tl)
+        return out
     if fx == "outline":
         edge = alpha.filter(ImageFilter.MaxFilter(max(3, (px // 22) | 1)))
         out = Image.new("RGBA", tl.size, (*c.col["accent"], 0))
@@ -1407,14 +1700,16 @@ def _caption(d_layer: Image.Image, text: str, th: Theme, c: Ctx, cx: float, y: f
     tw, tht = text_block_size(lines, f, th.caption_tracking, 0.95)
     pad = f.size * 0.35
     if above:
-        y = y - tht - (2 * pad if th.caption_box in ("paper", "tag", "band") else 0)
+        y = y - tht - (2 * pad if th.caption_box in ("paper", "tag", "band", "tip") else 0)
     d = ImageDraw.Draw(d_layer)
     cols = dict(c.col)
     box = th.caption_box
-    if box in ("paper", "band", "tag"):
-        bg = {"paper": (250, 248, 242), "band": (0, 0, 0), "tag": rgb(th.accent)}[box]
-        ink = {"paper": (20, 20, 20), "band": (255, 255, 255), "tag": (0, 0, 0)}[box]
+    if box in ("paper", "band", "tag", "tip"):
+        bg = {"paper": (250, 248, 242), "band": (0, 0, 0), "tag": rgb(th.accent), "tip": (255, 255, 225)}[box]
+        ink = {"paper": (20, 20, 20), "band": (255, 255, 255), "tag": (0, 0, 0), "tip": (0, 0, 0)}[box]
         cols["ink"] = ink
+        if box == "tip":  # a Win98 tooltip: pale yellow, 1 px black border, no shadow
+            cols["accent"], cols["accent2"] = (0, 0, 128), (170, 0, 0)
         if box == "tag":
             cols["accent"] = rgb(th.accent2)
         x0, x1 = cx - tw / 2 - pad * 1.4, cx + tw / 2 + pad * 1.4
@@ -1422,7 +1717,7 @@ def _caption(d_layer: Image.Image, text: str, th: Theme, c: Ctx, cx: float, y: f
             sh = Image.new("RGBA", d_layer.size, (0, 0, 0, 0))
             ImageDraw.Draw(sh).rectangle((x0 + 5, y + 7, x1 + 5, y + tht + 2 * pad + 7), fill=(0, 0, 0, 70))
             d_layer.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)))
-        d.rectangle((x0, y, x1, y + tht + 2 * pad), fill=bg)
+        d.rectangle((x0, y, x1, y + tht + 2 * pad), fill=bg, outline=(0, 0, 0) if box == "tip" else None, width=2)
         draw_rich(d, lines, f, cx, y + pad * 0.85, cols, track=th.caption_tracking, pitch=0.95)
         return (x0, y, x1, y + tht + 2 * pad)
     if box == "glow":
@@ -1502,10 +1797,10 @@ def render_slide(s: Slide, deck: Deck, idx: int) -> tuple[Image.Image, dict]:
             slot += 1
         content, is_card = render_tile(t, c)
         frame = t.frame if t.frame != "auto" else (th.frame if is_card else "none")
-        if t.kind == "fan" and frame == "phone":
+        if t.kind == "fan" and frame == "phone" or t.kind == "dialog":
             frame = "none"
         if frame != "none" and (is_card or t.frame != "auto"):
-            content = frame_card(content.convert("RGB") if frame in ("window", "hud", "polaroid", "torn") else content, frame, t, c, rng)
+            content = frame_card(content.convert("RGB") if frame in ("window", "hud", "polaroid", "torn", "win98") else content, frame, t, c, rng)
         rot = _seeded_rotate(t, th, rng)
         rr = settle(content, rot)
         cx, cy = t.at[0] * W, t.at[1] * H
@@ -1516,7 +1811,7 @@ def render_slide(s: Slide, deck: Deck, idx: int) -> tuple[Image.Image, dict]:
             cl = layout_rich(th.caption_prefix + _case(t.caption, th.caption_case), cf, (t.caption_w or max(t.w, 0.3)) * W,
                              th.caption_tracking)
             cap_h = text_block_size(cl, cf, th.caption_tracking, 0.95)[1] + W * 0.028 + \
-                (cf.size * 0.7 if th.caption_box in ("paper", "tag", "band") else 0)
+                (cf.size * 0.7 if th.caption_box in ("paper", "tag", "band", "tip") else 0)
         cw_half = max(rr.width, (t.caption_w or max(t.w, 0.3)) * W * 0.9 if t.caption else 0) / 2
         m_ = 0.02 * W
         top_need = rr.height / 2 + (cap_h if t.caption_side == "above" else 0)

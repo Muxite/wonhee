@@ -12,6 +12,7 @@ any deliverable.
 | `elegant` | pure black, condensed serif title, slight tilts, one yellow accent word, grotesk captions | teaching a method; anything that should feel expensive and calm |
 | `chaos` | consistent chaos: cream paper, taped cards, polaroids, paper-strip captions, marker scribbles, stamps, red + blue only | energy without mess: overlap is allowed, but every slide uses the same two colours and the same frame |
 | `y2k` | 2000s/2010s: glossy pastel gradient, retro window chrome, chrome title, sparkles, starbursts, digicam grade | nostalgia, "my first website", memes |
+| `win98` | Windows 98 desktop: flat teal ground, grey bevelled windows with navy title bars, error/question dialogs (`dialog` tile: `label` title, `role` icon error/warn/info/question, `text`, `items` buttons, `hi` default button, `aspect` for equal heights), taskbar + desktop icons + cursor as decor, yellow tooltip captions | a failure log, "what went wrong", any joke about software; copy is one real message per dialog, the caption is the fix |
 | `techpunk` | noise-shader background, HUD frames with corner brackets, mono type, glitch title, scanlines, acid green | tech subjects, builds, systems, data |
 
 "Consistent chaos" means the slide looks loud, but the rules are fixed: one palette, one frame, one caption style,
