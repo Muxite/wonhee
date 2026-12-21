@@ -59,7 +59,7 @@
      "kind": "icon",
      "at": [
       0.92,
-      0.28
+      0.35
      ],
      "w": 0.14,
      "h": 0.2,
@@ -79,7 +79,7 @@
      "kind": "icon",
      "at": [
       0.92,
-      0.1
+      0.17
      ],
      "w": 0.14,
      "h": 0.2,
@@ -127,12 +127,12 @@
      "w": 0.47,
      "label": "agent.exe",
      "role": "error",
-     "text": "Run cancelled: issue_reassigned. 13 of 14 wasted runs (week to 12-19).",
+     "text": "Agent reassigned its own ticket mid-run and killed itself. 13 of 14 wasted runs.",
      "items": [
       "OK"
      ],
      "hi": 0,
-     "caption": "fix: hand-off is the *last* call",
+     "caption": "fix: hand off on the *last* call",
      "caption_w": 0.5,
      "aspect": 0.8,
      "size": 0.068
@@ -144,15 +144,15 @@
       0.295
      ],
      "w": 0.47,
-     "label": "Disposition",
+     "label": "Status",
      "role": "warn",
-     "text": "Task left in_progress. 3 misses (AUT-331).",
+     "text": "Agent said \"done\" but never closed the ticket. 3 misses.",
      "items": [
       "Retry",
       "Cancel"
      ],
      "hi": 0,
-     "caption": "fix: PATCH, *then* answer",
+     "caption": "fix: status *before* reply",
      "caption_w": 0.5,
      "aspect": 0.8,
      "size": 0.068
@@ -214,8 +214,8 @@
     {
      "kind": "hourglass",
      "at": [
-      0.93,
-      0.07
+      0.07,
+      0.075
      ],
      "w": 0.05,
      "h": 0.07
@@ -326,8 +326,8 @@
     {
      "kind": "hourglass",
      "at": [
-      0.93,
-      0.07
+      0.07,
+      0.075
      ],
      "w": 0.05,
      "h": 0.07
@@ -335,7 +335,7 @@
    ]
   },
   {
-   "kicker": "your agent says \"done\". is it?",
+   "kicker": "is it really done?",
    "title": "\"*Retry?*\"",
    "title_at": [
     0.5,
