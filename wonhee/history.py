@@ -24,9 +24,9 @@ from pydantic import BaseModel, Field
 from wonhee import llm
 from wonhee.config import REPO_ROOT, Settings
 
-# Direct Anthropic routes on the gateway (automax config/litellm.yaml), billed to the prepaid API credit.
-MINER_MODEL = "claude-haiku"
-ANALYST_MODEL = "claude-opus"
+# OpenRouter, not the direct claude-* routes: the prepaid API credit is held back (owner, 2026-12-21).
+MINER_MODEL = "openrouter/anthropic/claude-haiku-5.5"
+ANALYST_MODEL = "openrouter/anthropic/claude-opus-5.5"
 # List prices per million tokens, used only for the pre-flight estimate; the gateway's reported cost is what counts.
 PRICES = {MINER_MODEL: (0.1, 0.5), ANALYST_MODEL: (4.0, 20.0)}
 CHUNK_CHARS = 40_000
