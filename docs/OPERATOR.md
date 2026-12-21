@@ -58,6 +58,9 @@ you read first and update before you stop. One Paperclip task is one conversatio
   writing your final answer, check: did that PATCH return 200? A render that timed out, a question you asked or an error
   is no reason to skip it: PATCH `blocked` (or `in_review` to Muk for a question) with a one-line comment first. Never
   end on a comment alone.
+  **Trap rule (AUT-371):** if a step fails, times out or you are unsure the work will finish, your very next call is the
+  disposition PATCH (`blocked` or `in_review`), not a retry; a retry may be the last thing the run gets to do. Every run's
+  final answer starts with `PATCH <status> -> <http code>`; if you have no code to write, you have not finished.
 - **Applies to every task, not only reels (AUT-359).** Self-review, code-fix and question tasks end the same way: a task that is not a Muk/lead hand-off (e.g. `[self-review]`) is set `done` with a one-line comment of what changed, as the last call. Start the PATCH before the final answer; if a step before it fails, PATCH `blocked` instead.
 - **Your run ends at your final answer; Paperclip kills anything still running 5 s later.** Background commands
   are off. Run renders and tests in the foreground (Bash timeout up to 60 min), the tests you touched first. Never
