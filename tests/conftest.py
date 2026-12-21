@@ -144,3 +144,12 @@ def trial_log(tmp_path, monkeypatch):
             rows.append({a[i].lstrip("-"): a[i + 1] for i in range(1, len(a), 2)})
         return rows
     return calls
+
+
+PERF_MAX_LOAD = 4.0
+
+
+def pytest_runtest_setup(item):
+    """Timing budgets are only meaningful on an idle box: skip `perf` tests under load (AUT-299)."""
+    if item.get_closest_marker("perf") and os.getloadavg()[0] > PERF_MAX_LOAD:
+        pytest.skip(f"load {os.getloadavg()[0]:.1f} > {PERF_MAX_LOAD}: timing budget not meaningful")

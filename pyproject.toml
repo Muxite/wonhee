@@ -58,7 +58,7 @@ packages = ["wonhee", "gauge"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not live and not gpu'"
-markers = ["live: hits real Apify/Brave/LLM (needs keys, costs money)", "gpu: needs CUDA"]
+markers = ["live: hits real Apify/Brave/LLM (needs keys, costs money)", "gpu: needs CUDA", "perf: wall-clock budget; skipped when 1-min load > 4"]
 
 [dependency-groups]
 # GPU masks (Grounding-DINO text->box, SAM 2.1 box->mask; both Apache-2.0, from the HF cache) and later GPU audio.

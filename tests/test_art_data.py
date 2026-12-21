@@ -120,6 +120,7 @@ def test_channel_mix_source_and_aesthetic_label():
     assert it.kind == "aesthetic" and it.meta["aesthetic"] and "not infrared" in it.meta["note"]
 
 
+@pytest.mark.perf
 def test_budget_1500():
     import time
     for n in ("data-heat-bleed", "data-terminal-panels", "multichan-composite"):

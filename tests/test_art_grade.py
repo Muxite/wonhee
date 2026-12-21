@@ -100,6 +100,7 @@ def test_web_exports():
     assert css.startswith("filter:")
 
 
+@pytest.mark.perf
 def test_speed_full_size():
     src = F.synthetic_source((1500, 1000), 1)
     for n in ("cold-blue-flash", "vhs", "cinestill-800t"):
