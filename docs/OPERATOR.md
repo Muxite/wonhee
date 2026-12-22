@@ -61,6 +61,10 @@ you read first and update before you stop. One Paperclip task is one conversatio
   **Trap rule (AUT-371):** if a step fails, times out or you are unsure the work will finish, your very next call is the
   disposition PATCH (`blocked` or `in_review`), not a retry; a retry may be the last thing the run gets to do. Every run's
   final answer starts with `PATCH <status> -> <http code>`; if you have no code to write, you have not finished.
+- **Budget the run before the first long step (AUT-397, 3 misses).** Before any render, test run or download, write down
+  the disposition you will PATCH if it fails, and cap its Bash `timeout` at 20 min (not 60). Any tool error, timeout or
+  non-zero exit that you do not fix with one retry-free change: the next call is the disposition PATCH. Do not start a
+  step you cannot finish and PATCH after.
 - **Applies to every task, not only reels (AUT-359).** Self-review, code-fix and question tasks end the same way: a task that is not a Muk/lead hand-off (e.g. `[self-review]`) is set `done` with a one-line comment of what changed, as the last call. Start the PATCH before the final answer; if a step before it fails, PATCH `blocked` instead.
 - **Your run ends at your final answer; Paperclip kills anything still running 5 s later.** Background commands
   are off. Run renders and tests in the foreground (Bash timeout up to 60 min), the tests you touched first. Never
