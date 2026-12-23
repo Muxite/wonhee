@@ -254,6 +254,7 @@ Photos and audio, all on the box except the optional shooting guide:
 - `wonhee vibe <photos...> --like <ref folder | content:id> --name <look>`: learn a look from references, get a shooting guide, and edit your photos toward it (measured grade, subject mask, lens effects; no image generation). See `docs/production/photo-looks.md`.
 - `wonhee audio <clip> [--preset voice|mixed|music] [--check] [--isolate [--music-db -15]]`: denoise, tame peaks, -14 LUFS; `--isolate` splits voice from music/noise on the GPU.
 - GPU extras (SAM masks from a text prompt, Demucs voice isolation, shot search): `uv sync --group gpu`.
+- `wonhee shots find "snow office"`: b-roll from the written index of Drive `content/`, with the best seconds and a privacy flag. New clips: `shots scan`, write notes from the sheets, `shots describe notes.json`, `shots publish`. No GPU. See `docs/production/footage.md`.
 - `wonhee shots index <video>` / `wonhee shots search "bus at sunset"`: cut footage into shots, embed and tag each keyframe (SigLIP2), then find shots by description across everything indexed.
 
 ## Warm GPU worker

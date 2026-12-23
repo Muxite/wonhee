@@ -1125,6 +1125,99 @@ def shots_search(conn, settings, query: str, k: int = 8) -> str:
     return "\n".join(out)
 
 
+def broll(settings, action: str, what: str = "", k: int = 10, clear: bool = False, out: str | None = None,
+          progress=None) -> tuple[bool, str]:
+    """The b-roll index over Drive content/ (engine wonhee/analyze/footage.py; docs/production/footage.md › The b-roll
+    index). Lives in <home>/broll/: index.json (the truth), raw/ (local copies), frames/, sheets/.
+    - scan: list Drive, fetch and measure the raw clips that are new, write contact sheets of undescribed ones.
+    - describe WHAT=notes.json: merge written descriptions; a bad note changes nothing.
+    - find WHAT=words: described clips and their best moment; never returns clips marked privacy "no".
+    - publish: INDEX.md, index.json, index.csv and thumbs/ into `out` (default ~/drive/content/broll)."""
+    import json
+    import shutil
+    import subprocess
+
+    from wonhee.analyze import footage as fs
+
+    home = Path(settings.home) / "broll"
+    f = home / "index.json"
+    index = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+    say = progress or (lambda m: None)
+
+    def save() -> None:
+        home.mkdir(parents=True, exist_ok=True)
+        write_atomic(f, json.dumps(index, indent=1, ensure_ascii=False) + "\n")
+
+    if action == "scan":
+        conf = Path.home() / ".config" / "automax" / "rclone.conf"
+        rc = ["rclone", "--config", str(conf)]
+        r = subprocess.run([*rc, "lsjson", "-R", "--hash", "--files-only", BROLL_REMOTE], capture_output=True, text=True)
+        if r.returncode:
+            return False, f"cannot list Drive: {r.stderr.strip()[-300:]}"
+        index = fs.merge_listing(index, json.loads(r.stdout))
+        raw = home / "raw"
+        need = [c["files"][0]["path"] for c in index["clips"].values() if not c.get("look") and not c.get("gone")
+                and not any((raw / x["path"]).is_file() for x in c["files"])]
+        if need:
+            raw.mkdir(parents=True, exist_ok=True)
+            (home / "fetch.txt").write_text("\n".join(need) + "\n", encoding="utf-8")
+            say(f"fetching {len(need)} new clips")
+            r = subprocess.run([*rc, "copy", BROLL_REMOTE, str(raw), "--files-from-raw", str(home / "fetch.txt"),
+                                "--transfers", "6"], capture_output=True, text=True)
+            if r.returncode:
+                say(f"some clips did not download, rescan to retry: {r.stderr.strip()[-200:]}")
+        used = fs.used_in(Path(settings.home) / "projects")
+        for c in index["clips"].values():
+            c["used"] = sorted({u for x in c["files"] for u in used.get(Path(x["path"]).name, [])})
+        done = fs.broll_scan(index, raw, home / "frames", progress=say)
+        save()
+        shutil.rmtree(home / "sheets", ignore_errors=True)
+        sheets = fs.contact_sheets(index, home / "frames", home / "sheets")
+        live = [c for c in index["clips"].values() if not c.get("gone")]
+        todo = sum(not c.get("desc") for c in live)
+        bad = [f"  could not read {c['files'][0]['path']}: {c['error']}" for c in live if c.get("error")]
+        return True, "\n".join([f"{len(live)} raw clips on Drive, {len(done)} measured now, {todo} without a description",
+                                *bad, *([f"look at {len(sheets)} sheets in {home / 'sheets'}, write notes.json, then: "
+                                         "wonhee shots describe notes.json"] if sheets else [])])
+    if index is None:
+        return False, "no b-roll index yet; run: wonhee shots scan"
+    if action == "describe":
+        try:
+            done = fs.describe(index, json.loads(Path(what).expanduser().read_text(encoding="utf-8")))
+        except (ValueError, KeyError, OSError) as e:
+            return False, f"nothing written: {e}"
+        save()
+        return True, f"{len(done)} clips described; {sum(not c.get('desc') for c in index['clips'].values())} left"
+    if action == "find":
+        lines = []
+        for score, key, m in fs.find(index, what, k=k, clear_only=clear):
+            c = index["clips"][key]
+            d = c["desc"]
+            lines.append(f"{score:5.2f}  {c['files'][0]['path']}  ({c['duration']:.0f} s, privacy {d['privacy']})")
+            lines.append(f"       {d['summary']}")
+            if m:
+                lines.append(f"       best: {m['in']}-{m['out']} s, {m['what']}")
+        return True, "\n".join(lines) or f"nothing matches {what!r}"
+    if action == "publish":
+        dest = Path(out).expanduser() if out else Path.home() / "drive" / "content" / "broll"
+        (dest / "thumbs").mkdir(parents=True, exist_ok=True)
+        n = 0
+        for key, c in index["clips"].items():
+            t = dest / "thumbs" / f"{key[:8]}.jpg"
+            if c.get("look") and not c.get("gone") and not t.exists():
+                pages = fs.contact_sheets(index, home / "frames", home / "strip", [key], cell=160, cols=14)
+                shutil.copyfile(pages[0], t)
+                n += 1
+        for name, text in (("INDEX.md", fs.index_md(index)), ("index.csv", fs.index_csv(index)),
+                           ("index.json", json.dumps(index, indent=1, ensure_ascii=False) + "\n")):
+            (dest / name).write_text(text, encoding="utf-8")
+        return True, f"written to {dest}: INDEX.md, index.json, index.csv, {n} new thumbs"
+    return False, f"unknown action {action!r}"
+
+
+BROLL_REMOTE = "automax-drive:content"  # Drive content/, read here; written only through the mount by `publish`
+
+
 def node_run(conn, settings, deps, node: str, inputs: dict | None = None, params: dict | None = None,
              wait: bool = True, progress=None, no_cache: bool = False) -> tuple[int, str]:
     """One node as a one-node chain."""

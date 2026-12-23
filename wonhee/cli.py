@@ -681,6 +681,11 @@ def _cmd_shots(a, settings) -> int:
     conn = _open(settings)
     if a.sub == "index":
         print(service.shots_index(conn, settings, build_deps(settings), Path(a.video), progress=_progress))
+    elif a.sub in ("scan", "describe", "find", "publish"):
+        ok, text = service.broll(settings, a.sub, getattr(a, "what", "") or "", k=getattr(a, "k", 10),
+                                 clear=getattr(a, "clear", False), out=getattr(a, "out", None), progress=_progress)
+        print(text)
+        return 0 if ok else 1
     else:
         print(service.shots_search(conn, settings, a.query, k=a.k))
     return 0
@@ -1313,6 +1318,17 @@ def _parser() -> argparse.ArgumentParser:
     n.set_defaults(fn=_cmd_shots)
     n = ss.add_parser("search", help='best-matching shots, e.g. "bus at sunset"'); n.add_argument("query")
     n.add_argument("-k", type=int, default=8); n.set_defaults(fn=_cmd_shots)
+    n = ss.add_parser("scan", help="b-roll index: list Drive content/, fetch and measure only new raw clips (CPU), "
+                                   "and make contact sheets of what still needs a description")
+    n.set_defaults(fn=_cmd_shots)
+    n = ss.add_parser("describe", help="b-roll index: merge written descriptions (JSON file) into the index")
+    n.add_argument("what", metavar="NOTES.json"); n.set_defaults(fn=_cmd_shots)
+    n = ss.add_parser("find", help='b-roll index: clips and moments by words, e.g. "train window night" (no GPU)')
+    n.add_argument("what", metavar="WORDS"); n.add_argument("-k", type=int, default=10)
+    n.add_argument("--clear", action="store_true", help="only clips with no privacy question")
+    n.set_defaults(fn=_cmd_shots)
+    n = ss.add_parser("publish", help="b-roll index: write INDEX.md, index.json, index.csv and thumbs/ to Drive")
+    n.add_argument("-o", "--out", help="folder (default ~/drive/content/broll)"); n.set_defaults(fn=_cmd_shots)
     s = sub.add_parser("export", help="copy a result (video, image, images manifest, content:<id>) into a folder")
     s.add_argument("ref", help="64-hex sha or content:<id>"); s.add_argument("dest"); s.set_defaults(fn=_cmd_export)
     s = sub.add_parser("profile", help="workload profiler (gauge): `wonhee profile doctor`, `... run <workload>`; "

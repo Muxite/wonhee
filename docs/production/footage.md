@@ -245,3 +245,41 @@ letterboxed male-model insert on the drop; write-up in `data/projects/2026-12-13
 `wonhee study <ref>` names the clip and places it against the music and the frames. Find it in the references before building: refs that share our sound
 (compare their audio with ours) show where the clip sits against the music, and the clip itself can be lifted from
 the cleanest ref (no caption, no handle over it) with `crop`. Place it at the same point in the song as the refs do.
+
+## The b-roll index
+
+Every raw clip on Drive `content/` is described once. Look there before you open a video:
+
+```bash
+wonhee shots find "leaving office night"     # clips, best in/out seconds, privacy flag; --clear for no-question clips
+wonhee shots scan                            # list Drive, fetch and measure what is new, make contact sheets
+wonhee shots describe notes.json             # merge what you wrote from the sheets (a bad note changes nothing)
+wonhee shots publish                         # INDEX.md, index.json, index.csv, thumbs/ into Drive content/broll/
+```
+
+The truth is `data/broll/index.json`; Drive holds a copy. It never moves, renames or deletes an original.
+
+**The method: spend looking only where the picture changes.**
+
+| tier | what | cost |
+|---|---|---|
+| 0 | List Drive with md5. Drop renders, exports and other people's reels by path (`NOT_BROLL`), collapse copies | one listing |
+| 1 | Keyframes at 1 fps (all frames at 2 fps under 10 s), shrunk to 24x24 colour thumbs. A motion peak is a mean change over 12/255 and over 2.5x the clip's own median. Keep 4 / 6 / 9 / 14 frames for clips up to 8 / 30 / 120 / longer seconds: a third for the peaks, the rest the frames least like those kept, stopping when the next differs by under 9/255 | CPU |
+| 2 | Read the contact sheets and write the notes | about 4 clips a sheet |
+| 3 | Only for a clip you are about to use, or a logo or face you are unsure of: a dense strip (`fps=1` to `fps=3`) or one full-size frame | seconds a clip |
+
+Measured on the first pass (2026-12-23): 186 clips, 2.7 hours of footage, 10,122 frames scanned, 997 kept to look at.
+
+A note per clip, keyed by the first 8 characters shown on the sheet:
+
+```json
+{"c3e3fe79": {"summary": "Night walk on a wet sidewalk, red traffic lights.", "theme": "night and city",
+  "tags": ["night", "walking", "rain"], "privacy": "clear", "privacy_note": "",
+  "moments": [{"in": 22, "out": 41, "what": "red lights on wet pavement"}],
+  "speed": "great", "sound": "", "use": "walk home"}}
+```
+
+- `privacy`: `clear`; `check` (blur, crop, or ask first; the note says what); `no` (never show, `find` hides it).
+- Reuse the themes already in INDEX.md; a theme with one clip helps nobody.
+- Limits: tier 2 sees about one frame in ten, so moment times are good to about a second and something short can be
+  missed. Small logos hide at sheet size: run tier 3 on every shot that goes into an edit. Sound is not transcribed.
