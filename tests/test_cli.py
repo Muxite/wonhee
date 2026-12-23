@@ -239,7 +239,7 @@ def test_mcp_server_tools_and_call(settings):
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out"},
                      "track": {"video", "prompt", "box", "start", "dur", "out"},
                      "depth": {"image", "blur", "focus", "out"},
-                     "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k"}, "workers": set(),
+                     "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k", "find"}, "workers": set(),
                      "filter_make": {"description", "photos", "name", "start", "rounds", "engine"},
                      "filter_apply": {"name", "photos", "intensity"},
                      "viz": {"kind", "path", "themes", "params", "then", "name"},
