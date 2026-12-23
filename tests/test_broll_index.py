@@ -54,12 +54,11 @@ def test_scan_measures_once_and_describe_checks_before_writing(tmp_path, tiny_vi
     shutil.copy(tiny_video, tmp_path / "raw" / "day" / "20261217_093245.mp4")
     (tmp_path / "raw" / "day" / "broken.mp4").write_bytes(b"nope")
     ix = fs.merge_listing(None, [listed("day/20261217_093245.mp4", A), listed("day/broken.mp4", B)])
-    say = lambda m: None  # noqa: E731
-    assert fs.broll_scan(ix, tmp_path / "raw", tmp_path / "frames", progress=say) == [A, B]
+    assert fs.broll_scan(ix, tmp_path / "raw", tmp_path / "frames", progress=str) == [A, B]
     r = ix["clips"][A]
     assert r["start_local"] == "2026-12-17T09:32:45-05:00" and r["look"]["looked_at"] >= 3  # three colour segments
     assert ix["clips"][B]["error"] and "look" not in ix["clips"][B]
-    assert fs.broll_scan(ix, tmp_path / "raw", tmp_path / "frames", progress=say) == [B]  # A cached, the bad one retried
+    assert fs.broll_scan(ix, tmp_path / "raw", tmp_path / "frames", progress=str) == [B]  # A cached, the bad one retried
     assert len(fs.contact_sheets(ix, tmp_path / "frames", tmp_path / "sheets")) == 1
     with pytest.raises(ValueError, match="outside"):
         fs.describe(ix, {A[:8]: desc("x", ["y"], moments=[{"in": 1, "out": 99, "what": "z"}])})
