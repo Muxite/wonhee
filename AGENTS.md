@@ -151,6 +151,9 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
   - Lines up to about 120 characters.
   - No new dependencies without a reason in the commit.
 - **Commits:** a short lowercase summary in the existing style (`add …`, `fix …`), one topic per commit. Run `uv run pytest` before committing.
+- **Save as you go.** Commit every working step on a branch. Push only what is fit for a public repo; say in the hand-off what
+  stayed local. Chat is not a source of truth: decisions go in DESIGN.md and current state in [STATUS.md](STATUS.md) (at most
+  40 lines), in the same commit as the work.
 - **Data stays out of git.** `data/` (DB, media, models, gauge ledger and traces) is gitignored. Third-party media never goes in the repo.
 - **Post-game analysis:** anything we publish gets a PGA within 7 days of its result ([docs/postgame/](docs/postgame/README.md), rule in PROCESS §5). Add the post to the registry when it ships.
 - **Unknowns are `None`, never 0.** This holds both in gauge summaries and in node reports.
