@@ -1024,7 +1024,7 @@ def _parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=_cmd_demo)
     s = sub.add_parser("worksim", help="codesweat: fake draw.io build with a scripted cursor, pan/zoom camera "
                                        "and synced keystrokes (the released ER reel's engine)")
-    s.add_argument("action", choices=["render", "still", "reel"]); s.add_argument("spec")
+    s.add_argument("action", choices=["render", "still", "reel", "layout"]); s.add_argument("spec")
     s.add_argument("out", help="render/still: a file; reel: a folder (blank.mp4, preview.mp4, top.mp4, keys.wav)")
     s.add_argument("--caption", help="reel: preliminary caption burned into preview.mp4 (\\n for a line break)")
     s.add_argument("--seconds", type=float, default=14.0)

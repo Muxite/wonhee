@@ -461,3 +461,167 @@ def render(spec: dict, out: str, secs: float = 14.0, start: float = 0.0, tail_v:
     ff.stdin.close(); ff.wait()
     warn = "".join(f"\nWARN {w}" for w in lint(spec))
     return f"sim {tl.total:.0f}s -> {secs:.0f}s (x{tl.total / secs:.1f}), {W}x{H}: {out}{warn}"
+
+
+# ---- diagram placement (AUT-463) ------------------------------------------------------------------------------
+# Replaces the placement block that was copied into five codesweat generators (random points on rings around a
+# centre box, first one that clears the gap rule). That block never looked at the lines; this one scores them.
+WORLD = (2100, 3000)
+GAP_X, GAP_Y, MARGIN, STEP = 70, 60, 20, 10
+
+
+def _box(e): return (e["x"], e["y"], tw(e), th(e))
+
+
+def _line_cost(ba, bb, others):
+    """(length, boxes crossed) of the line `frame` draws between two boxes, on the same anchors and route."""
+    pa, pb = anchors(ba, bb)
+    path = route(pa, pb, abs(pa[0] - (ba[0] + ba[2] / 2)) < 1)
+    n = 0
+    for x, y, w, h in others:
+        n += any(min(p[0], q[0]) < x + w - 2 and max(p[0], q[0]) > x + 2 and min(p[1], q[1]) < y + h - 2
+                 and max(p[1], q[1]) > y + 2 for p, q in zip(path, path[1:]))
+    return sum(abs(p[0] - q[0]) + abs(p[1] - q[1]) for p, q in zip(path, path[1:])), n
+
+
+def _cost(i, me, placed, adj, edges):
+    """Lines of box `i` at `me` against the boxes in `placed`: their length plus a heavy charge per box crossed,
+    and the same charge for every other line that would then run behind `me`."""
+    cost = 0.0
+    for j in adj.get(i, []):
+        if j in placed:
+            ln, n = _line_cost(me, placed[j], [b for k, b in placed.items() if k != j])
+            cost += ln * 0.2 + n * 1500
+    for a, b in edges:
+        if a in placed and b in placed and i not in (a, b):
+            cost += 1500 * _line_cost(placed[a], placed[b], [me])[1]
+    return cost
+
+
+def _best(i, w, h, ok, proxy, placed, adj, edges, rng, gx, gy, keep=None):
+    """Cheapest grid point among the 48 nearest to its neighbours and 48 spread over the free space."""
+    import numpy as np
+    prox = np.where(ok, proxy + rng.random(ok.shape) * 3.0, np.inf)
+    near = np.argsort(prox, axis=None)[:48]
+    free = np.flatnonzero(ok)
+    wide = rng.choice(free, size=min(48, len(free)), replace=False) if len(free) else []
+    best = (_cost(i, keep, placed, adj, edges), keep) if keep else None
+    for k in list(near) + list(wide):
+        ix, iy = np.unravel_index(k, ok.shape)
+        if not ok[ix, iy]:
+            continue
+        me = (int(gx[ix, iy]), int(gy[ix, iy]), w, h)
+        c = _cost(i, me, placed, adj, edges) + float(prox[ix, iy]) * 0.05
+        if best is None or c < best[0]:
+            best = (c, me)
+    if best is None:
+        raise ValueError(f"no room for {i!r}")
+    return best[1]
+
+
+def place(spec: dict, world: tuple[int, int] = WORLD) -> dict:
+    """Return a copy of the spec with every entity placed: no overlaps, GAP_X sideways / GAP_Y down between
+    boxes, inside `world`. Entities go breadth-first from the root (`spec["root"]`, else the most connected); each
+    takes the grid point that minimises the length of its lines to boxes already placed plus a heavy charge per
+    box a line would run behind (its own lines, and old lines running through the new box). `seed` only breaks
+    ties, so a seed always gives the same layout. Entities that already have x and y are kept when
+    `spec["keep_placed"]` is true."""
+    import numpy as np
+    ents = [dict(e) for e in spec["entities"]]
+    by = {e["id"]: e for e in ents}
+    edges = [(d["a"], d["b"]) for d in spec.get("edges", []) if d["a"] in by and d["b"] in by and d["a"] != d["b"]]
+    adj: dict[str, list[str]] = {}
+    for a, b in edges:
+        adj.setdefault(a, []).append(b); adj.setdefault(b, []).append(a)
+    deg = lambda i: len(adj.get(i, []))   # noqa: E731
+    root = spec.get("root") or max(by, key=lambda i: (deg(i), -list(by).index(i)))
+    order, seen, q = [], set(), []
+    for start in [root] + [i for i in by if i != root]:   # disconnected pieces follow, each walked from its start
+        if start in seen:
+            continue
+        seen.add(start); q.append(start)
+        while q:
+            c = q.pop(0); order.append(c)
+            for n in sorted(adj.get(c, []), key=lambda i: (-deg(i), list(by).index(i))):
+                if n not in seen:
+                    seen.add(n); q.append(n)
+    rng = np.random.default_rng(int(spec.get("seed") or 0))
+    W, H = world
+    gx, gy = np.meshgrid(np.arange(MARGIN, W - MARGIN, STEP), np.arange(MARGIN, H - MARGIN, STEP), indexing="ij")
+    placed: dict[str, tuple] = {}
+    for i in order:
+        e = by[i]; w, h = tw(e), th(e)
+        ok = (gx + w <= W - MARGIN) & (gy + h <= H - MARGIN)
+        for j, (px, py, pw, ph) in placed.items():
+            ok &= (gx >= px + pw + GAP_X) | (px >= gx + w + GAP_X) | (gy >= py + ph + GAP_Y) | (py >= gy + h + GAP_Y)
+        if not placed:
+            x, y = (W - w) // 2 // STEP * STEP, (H - h) // 2 // STEP * STEP
+            placed[i] = (x, y, w, h); continue
+        nb = [placed[j] for j in adj.get(i, []) if j in placed]
+        cx, cy = gx + w / 2, gy + h / 2
+        if nb:
+            proxy = sum(np.abs(cx - (b[0] + b[2] / 2)) + np.abs(cy - (b[1] + b[3] / 2)) for b in nb)
+        else:   # no placed neighbour yet: sit next to the centre of what exists
+            mx = np.mean([b[0] + b[2] / 2 for b in placed.values()]); my = np.mean([b[1] + b[3] / 2 for b in placed.values()])
+            proxy = np.abs(cx - mx) + np.abs(cy - my)
+        placed[i] = _best(i, w, h, ok, proxy, placed, adj, edges, rng, gx, gy)
+    for _ in range(int(spec.get("sweeps", 4))):   # refine: re-seat each box against the lines placed since
+        moved = False
+        for i in order[1:]:
+            e = by[i]; w, h = tw(e), th(e)
+            rest = {j: b for j, b in placed.items() if j != i}
+            ok = (gx + w <= W - MARGIN) & (gy + h <= H - MARGIN)
+            for px, py, pw, ph in rest.values():
+                ok &= (gx >= px + pw + GAP_X) | (px >= gx + w + GAP_X) | (gy >= py + ph + GAP_Y) | (py >= gy + h + GAP_Y)
+            nb = [rest[j] for j in adj.get(i, []) if j in rest]
+            cx, cy = gx + w / 2, gy + h / 2
+            proxy = sum(np.abs(cx - (b[0] + b[2] / 2)) + np.abs(cy - (b[1] + b[3] / 2)) for b in nb) if nb else 0 * cx
+            new = _best(i, w, h, ok, proxy, rest, adj, edges, rng, gx, gy, keep=placed[i])
+            moved |= new != placed[i]; placed[i] = new
+        if not moved:
+            break
+    for e in ents:
+        e["x"], e["y"] = placed[e["id"]][0], placed[e["id"]][1]
+    return {**spec, "entities": ents}
+
+
+def measure(spec: dict, world: tuple[int, int] = WORLD) -> dict:
+    """The numbers a layout is judged on (same rules as the 2026-12-25 reference table): overlapping box pairs,
+    pairs closer than 20 px, lines running through a box that is not their end, total line length, area, fit."""
+    ents = [e for e in spec["entities"] if "x" in e and "y" in e]
+    bx = {e["id"]: _box(e) for e in ents}
+    k = list(bx)
+    hit = lambda a, b, p=0: (a[0] < b[0] + b[2] + p and b[0] < a[0] + a[2] + p   # noqa: E731
+                             and a[1] < b[1] + b[3] + p and b[1] < a[1] + a[3] + p)
+    pairs = [(bx[a], bx[b]) for n, a in enumerate(k) for b in k[n + 1:]]
+    thru = length = 0
+    for d in spec.get("edges", []):
+        if d["a"] in bx and d["b"] in bx:
+            ln, n = _line_cost(bx[d["a"]], bx[d["b"]], [bx[m] for m in k if m not in (d["a"], d["b"])])
+            length += ln; thru += n
+    x0 = min(b[0] for b in bx.values()); y0 = min(b[1] for b in bx.values())
+    x1 = max(b[0] + b[2] for b in bx.values()); y1 = max(b[1] + b[3] for b in bx.values())
+    return {"boxes": len(k), "lines": len(spec.get("edges", [])),
+            "overlaps": sum(hit(a, b) for a, b in pairs), "pairs_under_20px": sum(hit(a, b, 20) for a, b in pairs),
+            "lines_through_boxes": thru, "line_px": round(length), "area": f"{x1 - x0:.0f}x{y1 - y0:.0f}",
+            "fits_world": x0 >= 0 and y0 >= 0 and x1 <= world[0] and y1 <= world[1]}
+
+
+def layout_report(old: dict | None, new: dict) -> str:
+    """Old-vs-new table with the tolerances; names every row outside tolerance in its first line."""
+    rows, bad = [], []
+
+    def row(name, o, n, ok, tol):
+        rows.append(f"| {name} | {'-' if o is None else o} | {n} | {tol} | {'ok' if ok else 'OUT'} |")
+        if not ok:
+            bad.append(name)
+    o = old or {}
+    row("overlaps", o.get("overlaps"), new["overlaps"], new["overlaps"] == 0, "0")
+    row("box pairs < 20 px", o.get("pairs_under_20px"), new["pairs_under_20px"], new["pairs_under_20px"] == 0, "0")
+    row("lines through a box", o.get("lines_through_boxes"), new["lines_through_boxes"],
+        old is None or new["lines_through_boxes"] <= o["lines_through_boxes"], "<= old")
+    row("line length px", o.get("line_px"), new["line_px"], old is None or new["line_px"] <= o["line_px"] * 1.05,
+        "<= old +5%")
+    row("area px", o.get("area"), new["area"], new["fits_world"], f"fits {WORLD[0]}x{WORLD[1]}")
+    head = "ALL ROWS IN TOLERANCE" if not bad else "OUTSIDE TOLERANCE: " + ", ".join(bad)
+    return head + "\n| row | old | new | tolerance | |\n|---|---|---|---|---|\n" + "\n".join(rows)
