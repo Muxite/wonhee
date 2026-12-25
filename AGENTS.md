@@ -85,6 +85,8 @@ the cache of the features that do recur across reels: filters, editing styles, C
   the project folder, look at the results and generalise later. Both are fine.
 - **Never generalise something that is insufficient.** If Muk says an approach is not good enough (the keying is
   too rough, the rotoscoping misses, the edit is the wrong way to do it), drop it. Do not turn it into a node.
+- **How to generalise a one-off:** [playbooks/generalize.md](docs/playbooks/generalize.md) (what the task text must
+  contain before it starts, the steps, the lossless comparison, a second input, landing, and what went wrong the first time).
 - **Check the toolbox first.** Before writing a script, look for an existing node (`wonhee node list`,
   `wonhee node usage`, [TOOLS.md](docs/TOOLS.md)) and call it, so the work shows up in the usage log. When a
   second reel needs a piece of a bespoke script, that piece becomes a node, if it is lossless.
@@ -167,6 +169,7 @@ Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, e
 | write a caption or plan a joke for a post | [docs/production/voice.md](docs/production/voice.md) (the owner's corrections; `wonhee voice check`), then a joke card (`wonhee joke new`) the owner OKs before any build. A new correction becomes a line in voice.md |
 | decide what runs where, or how many at once | `docs/production/policies.md` |
 | work as the Paperclip `wonhee operator` agent (automax) | [docs/OPERATOR.md](docs/OPERATOR.md) |
+| turn a one-off script into a reusable feature | [docs/playbooks/generalize.md](docs/playbooks/generalize.md) |
 | work on a reel, post, carousel or photo set (the Wonhee content task family) | [docs/families/content.md](docs/families/content.md) |
 | pick the next thing to build | `docs/VISION.md` › Where it's going, then `docs/DESIGN.md` (rows `approved, not built`) and `docs/production/workers.md` › Build next |
 | know who watches, what they fear, what reads a post first, or write and check a content card (`wonhee card check`) | [docs/audience/README.md](docs/audience/README.md) (+ private `AUDIENCE.md` on jifan) |
