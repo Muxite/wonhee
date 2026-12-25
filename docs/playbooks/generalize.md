@@ -23,15 +23,15 @@ Lossless rule: the feature matches the script on its own job, in every way you c
    values already in the project's README.
 3. **DESIGN.md row first** (status `approved`): contract, flags, which script it replaces, the number that proves it.
 4. **Engine in `wonhee/edit/` or `analyze/`, then CLI and MCP twin.** First gate: a Wonhee command on the branch
-   (`uv run wonhee ...`), no project script. A renamed project script is not a feature (poster pass 1).
+   (`uv run wonhee ...`), no project script. A renamed project script is not a feature (a rule; no round of the first run broke it).
 5. **Lossless comparison** against the original with the measuring script (`wonhee breakdown new.mp4 --golden old.mp4`
    for a reel; watch `compare.mp4`). Peak memory goes in the same table.
-6. **A second, unrelated input**, same spec format, no code change (photo stack: a second photo set; diagram
+6. **The reviewer runs the command and measures again** on its own render. A maker's `compare.md` is not a
+   measurement and a disclosed gap is still a gap (the first poster review said "ship it" on a poster with no person).
+7. **A second, unrelated input**, same spec format, no code change (photo stack: a second photo set; diagram
    placer: a new 14-box diagram, then a 400-box stress spec). A wrong value is either a spec value or a code fault;
    name which. This turns a script into a feature.
-7. **Own tests** with synthetic fixtures, test names that say what they cover.
-8. **The reviewer runs the command and measures again** on its own render. A maker's `compare.md` is not a
-   measurement and a disclosed gap is still a gap (the first poster review said "ship it" on a poster with no person).
+8. **Own tests** with synthetic fixtures, test names that say what they cover.
 9. **Land it as part of the job, after the final approval, not before.** Rebase, targeted tests, fast-forward, push;
    check `git log main` shows the commit. Approved but only on its branch is not done. A change request ending
    "and land" is not a licence to merge. Name who lands it in the task text.
