@@ -6,7 +6,7 @@ principle: [AGENTS.md › When to make a node](../../AGENTS.md#when-to-make-a-no
 
 **Result of the first run:** photo stack (AUT-462) passed in one round, 13.5 min. Diagram placement (AUT-463) passed
 in two rounds, 16.5 min. Two pieces salvaged from the poster kit (AUT-469) passed in two rounds. The poster kit
-(AUT-461, AUT-468) ran over two hours, three maker rounds, and was dropped. What separated them is the list below.
+(AUT-461, AUT-468) ran over two hours (AUT-461 three maker rounds, then AUT-468 three more maker runs) and was dropped. What separated them is the list below.
 
 ## 1. When to do it
 
@@ -17,7 +17,7 @@ every way you can measure. If it cannot, drop the job, and say why. Dropping is 
 
 ## 2. Before the job starts: put this in the task text
 
-The poster kit had none of this, and spent three rounds arguing about it. The photo stack had all of it and took one round.
+AUT-461 had none of this and spent three rounds arguing about it. The photo stack had all of it and took one round. AUT-468 did have numbers, tolerances and a measuring script in its text and was still dropped, so this list helps but this run does not show it is enough alone.
 A running agent does not reliably read comments posted later (three limit notes in a row missed a run by under
 2.5 minutes), so **everything below goes in the task text, before the first run, never as a late note.**
 
@@ -75,7 +75,7 @@ A running agent does not reliably read comments posted later (three limit notes 
 | Acceptance by eye: three rounds with no position or size measured; dots at 7 px instead of 4 that nobody saw | rounds 1 to 3 of the poster | §2 items 1 and 2 |
 | The reviewer approved a poster with no person in it, working from a disclosed gap | a round | §3 step 9 |
 | Settings argued about that were in `source/README.md` | a round | read the reference and list its numbers first |
-| Cutout cache existed and was not used until round 3; peak memory 7.7 GB fell to 0.3 GB | a round, and a service outage | §2 item 4 |
+| Cutout cache existed and was not used until round 3; peak memory 7.7 GB fell to 0.3 GB | a round (the outage came from the 14 GB cap reservation, next row; the missing cache is why the render needed that much memory) | §2 item 4 |
 | Cap raised from 6 to 10 to 14 GB in 28 s after a cap kill; the 14 GB reservation made the governor stop a shared model service for 3 min | an incident | a cap kill means fix the memory use, never raise the cap (§5) |
 | Limits and corrections posted as comments during a run were not read | two more 14 GB renders | §2: text before the start |
 | A one-off project script got renamed into the repo as the "feature", so it still only built one job | wasted pass | gate 1 is a Wonhee command (§2 item 3) |
