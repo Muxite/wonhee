@@ -957,7 +957,7 @@ def _parser() -> argparse.ArgumentParser:
                        "an edit.json, pre-cut private screens, render captioned cards, add key clicks "
                        "(docs/production/footage.md)")
     s.add_argument("action", choices=["scan", "pace", "match", "screens", "render", "audio", "needs", "steady",
-                                          "looks", "fx", "beats", "listen", "grid", "legible"])
+                                          "looks", "fx", "beats", "listen", "grid", "legible", "stack", "sharpest"])
     s.add_argument("target", help="the footage folder (scan), a clip (steady, looks, fx), a reel (listen), a beats "
                    "spec (beats), a song or reel (grid), a captioned video (legible) or the edit.json (everything else)")
     s.add_argument("--footage", help="raw clips folder (default <project>/broll)")

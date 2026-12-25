@@ -2918,6 +2918,11 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     - fx TARGET=clip: run a vfx stack over the clip from `at` for `dur` seconds into dst (default <clip>_fx.mp4).
       `stack` = a preset name or a JSON list of steps (wonhee/edit/vfx.py). In an edit, put the stack on a shot as
       "vfx" instead; render applies it.
+    - stack TARGET=spec.json: the animated photo stack (wonhee/edit/photostack.py): framed prints land one by one on a
+      blurred backdrop, earlier prints piling under. Cards name a clip + `t` (seconds, null for an image, or "sharp" for
+      the crispest frame), frame (polaroid / thin / bleed), entrance, width, angle, spot. Writes `dst` (default
+      <spec dir>/outputs/stack.mp4); clip paths are relative to `footage` (default the spec's folder).
+    - sharpest TARGET=clip: its `dur` (default 3) crispest frames at least 0.8 s apart, with times and scores.
     - beats TARGET=spec.json: a trend / beat-cut reel on one continuous music bed (wonhee/edit/beats.py): preview,
       blank, events.jpg (frames around every cut and dip) and plan.json into `out` (default <spec dir>/outputs/<version>).
     - grid TARGET=a song or reel: its beat grid measured from `at` for `dur` s (BPM by a least-squares line through
@@ -2985,6 +2990,22 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
             return True, f"wrote {d}: {r['frames']} frames at {r['fps']} fps, {r['mask_keys']} mask keyframes"
         except (vfx.VfxError, json.JSONDecodeError) as e:
             return False, str(e)
+    if action == "sharpest":
+        from wonhee.edit import photostack
+        if not t.is_file():
+            return False, f"no such clip: {t}"
+        picks = photostack.sharpest(t, n=int(dur or 3))
+        return True, "\n".join(f"{p['t']:.2f}s (frame {p['frame']}, sharpness {p['sharp']})" for p in picks)
+    if action == "stack":
+        from wonhee.edit import photostack
+        if not t.is_file():
+            return False, f"no such spec: {t}"
+        d = Path(dst).expanduser() if dst else t.parent / "outputs" / "stack.mp4"
+        try:
+            r = photostack.render(t, d, Path(footage).expanduser() if footage else None)
+        except (ValueError, KeyError, RuntimeError) as e:
+            return False, str(e)
+        return True, f"wrote {r['out']}: {r['frames']} frames, {r['seconds']} s; card starts (frames) {r['starts']}"
     if action == "beats":
         from wonhee.edit import beats, vfx
         if not t.is_file():

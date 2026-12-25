@@ -150,7 +150,11 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     or reel: measured beat grid from `at` for `dur` s, BPM, kick/snare/hat hits, sections, impact kicks; src = a
     rendered reel whose bed starts at `at`: each cut's distance from the beat in frames), legible (target = a captioned
     video, ref = the same render without captions: WCAG contrast of each caption against what is behind it, 4 per s;
-    fails under 3:1 and names the fix; beats runs it on every render).
+    fails under 3:1 and names the fix; beats runs it on every render), stack (target = a photo-stack spec.json:
+    framed prints land one by one on a blurred backdrop, earlier ones piling under; cards name a clip + time (a
+    number, null for an image, or "sharp" for the crispest frame), frame style, entrance, size, angle, spot; writes
+    dst, default <spec dir>/outputs/stack.mp4), sharpest (target = a clip: its `dur` (default 3) crispest frames,
+    each at least 0.8 s apart, with times and scores).
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,
