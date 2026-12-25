@@ -98,7 +98,7 @@ class Layer(BaseModel):
     kind: str | None = None  # pattern: flat|halftone|stars|glyph|stripes; shape: Shape; sticker: bubble|badge|...
     # photo
     src: int | str | None = None  # input index, "clip" (video formats: a transparent window for the clip), or "none" (an empty slot)
-    fit: Literal["cover", "contain"] = "cover"
+    fit: Literal["cover", "contain", "top"] = "cover"
     shape: Shape = "rect"
     outlines: list[Outline] = []  # offset strokes around a photo/shape/sticker, innermost first, outermost last
     cutout: bool = False  # subject only, through the mask engine
@@ -528,6 +528,14 @@ def _photo(layer: Layer, inputs: list[Image.Image], size: tuple[int, int], pal, 
     off = ((w - sw) // 2, (h - sh) // 2)
     if layer.fit == "contain":
         content.alpha_composite(_placed(src, contain, src.width / 2, src.height / 2, (sw, sh)), off)
+    elif layer.fit == "top":
+        # scaled to the box's width, at its OWN aspect ratio (not cropped/stretched to cover sw x sh), anchored
+        # at the box's own top-left -- a plate kept at its native proportions and positioned on the page, not a
+        # photo filling its frame (AUT-468: the "here we go" poster's dithered backdrop is placed this way, at
+        # a literal page offset that can run off either canvas edge, not cover-fit and centred).
+        s = sw / src.width
+        nim = src.resize((max(1, round(src.width * s)), max(1, round(src.height * s))), Image.LANCZOS)
+        _paste_clipped(content, nim, off[0], off[1])
     else:
         cx, cy = src.width / 2, src.height / 2
         if box is not None and layer.focus == "subject":
