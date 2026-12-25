@@ -4,7 +4,8 @@
     "canvas_w": {"default": 1080, "doc": "canvas width"},
     "canvas_h": {"default": 1350, "doc": "canvas height: 1350 (post) or 1920 (story)"},
     "palette": {"default": "popart-yellow", "doc": "named palette or a list of colours"},
-    "bg_photo": {"default": 0, "doc": "input index for the dithered backdrop (pre-crop it yourself; compose crops by cover-fit only)"},
+    "bg_photo": {"default": 0, "doc": "input index for the dithered backdrop (pre-crop it yourself; compose crops by cover-fit only). Pass an already-dithered, already canvas-sized image and set bg_effect to null to position it yourself (e.g. a plate kept at its own aspect ratio and top-anchored, rather than cover-cropped to the canvas) instead of letting this layer cover-fit and dither it"},
+    "bg_effect": {"default": "dither-photo", "doc": "a wonhee.art effect name for the backdrop, or null to use bg_photo as-is (already dithered/positioned)"},
     "bg_effect_params": {"default": {"cols": 150, "colors": "#e9f0fb,#1c3fe0", "algo": "bayer4"}, "doc": "dither-photo params"},
     "logo": {"default": 0, "doc": "input index of a decorative mark/logo (already a clean transparent photo, or traced via mask: logo)"},
     "logo_mask": {"default": "logo", "doc": "subject | logo: how the logo photo's alpha is derived"},
@@ -31,7 +32,7 @@
     "palette": "slot:palette",
     "layers": [
       {"type": "photo", "src": "slot:bg_photo", "fit": "cover", "box": {"x": 0, "y": 0, "w": 1, "h": 1},
-       "effect": "dither-photo", "effect_params": "slot:bg_effect_params"},
+       "effect": "slot:bg_effect", "effect_params": "slot:bg_effect_params"},
       {"type": "photo", "src": "slot:logo", "fit": "contain", "box": "slot:logo_box", "mask": "slot:logo_mask", "cutout": true},
       {"type": "photo", "src": "slot:subject", "fit": "cover", "box": "slot:subject_box", "cutout": true, "focus": "subject"},
       {"type": "band", "side": "bottom", "h_frac": "slot:band_h", "colour": "slot:band_colour"},
