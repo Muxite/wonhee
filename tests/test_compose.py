@@ -487,10 +487,10 @@ def test_cached_mask_fn_second_render_of_a_photo_skips_the_model(tmp_path, monke
 
 def test_cached_mask_fn_matches_default_mask_fn(tmp_path, monkeypatch):
     from wonhee.edit import mask as mk
-    ref = mask_of()
-
     def fake(im, models_dir, kind="object", feather=0.004):
-        m = ref(Image.fromarray(im[..., ::-1]))
+        h, w = im.shape[:2]
+        yy, xx = np.mgrid[:h, :w]  # a soft disc that does not follow the photo's edges, so edge refine would change it
+        m = np.clip(1.5 - np.hypot(xx - w / 2, yy - h / 2) / (0.25 * w), 0, 1).astype(np.float32)
         if feather > 0:
             import cv2
             m = np.clip(cv2.GaussianBlur(m, (0, 0), max(1.0, feather * max(m.shape))), 0, 1)
