@@ -238,6 +238,18 @@ def extent_x(box, rot):
     return cx - hw, cx + hw, cy - hh, cy + hh
 
 
+def test_safe_zone_false_lets_a_layer_sit_in_the_button_strip():
+    """AUT-461: a full-bleed static poster, not a spoken-caption reel, opts a layer out of the auto-nudge."""
+    lay = L(canvas={"w": 1080, "h": 1920, "bg": "#ffffff"}, layers=[
+        {"type": "text", "content": "pinned footer", "box": {"x": 0.0, "y": 0.9, "w": 1.0, "h": 0.08}, "safe_zone": False}])
+    im, notes = C.render_ex(lay)
+    assert not notes.adjusted
+    moved = L(canvas={"w": 1080, "h": 1920, "bg": "#ffffff"}, layers=[
+        {"type": "text", "content": "pinned footer", "box": {"x": 0.0, "y": 0.9, "w": 1.0, "h": 0.08}}])
+    _, notes2 = C.render_ex(moved)
+    assert notes2.adjusted  # the default (safe_zone true) still nudges it
+
+
 def test_safe_zone_moves_text_on_tall_canvases_only():
     """Spec amendment: the same rule as edit/text.py (12%..76% of the height; the centred 72% where the button strip is)."""
     W, H = 1080, 1920

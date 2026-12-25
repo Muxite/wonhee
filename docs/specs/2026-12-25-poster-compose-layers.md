@@ -28,15 +28,24 @@ renderer, so every existing template keeps working and gains them for free.
 - `shape: "logo"` + `logo_src: int | None` (photo layers): the layer's clip shape is another input image's logo
   mask (via `logo_mask`), not a `shape_mask` primitive. Reuses the existing subject-in-shape zoom-to-fit loop in
   `_photo` (the one that keeps `focus: subject`'s box inside a built-in shape) against this arbitrary mask, so a
-  face/cutout centres inside a logo's own hole (the bear-ear outline on the Hack Canada posters) by the logo's
-  measured bounding box, not eyeballed offsets.
+  face/cutout can centre inside a logo's own hole by the logo's measured bounding box, not eyeballed offsets. This
+  is a generalist capability (tested, and demoed on the unrelated-input proof) — the real "here we go" posters
+  turn out not to need it: their subject is a plain rectangular cutout, with the decorative mark layered
+  separately behind it, same as the original one-off scripts (`source/README.md`'s `meas.py`/`q.html`), so the two
+  real renders don't set `shape: "logo"`.
+- `safe_zone: bool = True` (text-like layers: `text`, `sticker`, `dotmatrix`, caption/word layers): `false` opts a
+  layer out of the IG button/caption auto-nudge in `safe_box()`, which exists for spoken-caption reels where a
+  viewer's thumb covers the bottom strip. A full-bleed static poster title/subtitle/CTA needs its own hand-placed
+  box instead, so the template sets this `false` on them.
 
 ## Template
 
-`compose_templates/hackathon_poster.json`: slots `size` (`post` → 1080x1350, `story` → 1080x1920 canvas), `bg`,
-`palette`, `logo` (photo index, `mask: logo`, outlined), `subject` (photo index, `cutout`, `shape: logo`,
-`logo_src` pointing at the logo slot's input index so the face centres in the logo's hole when the logo has one),
-`title` (`dotmatrix`), `subtitle`, `cta` (sticker). One spec, two canvas sizes.
+`compose_templates/hackathon_poster.json`: slots `canvas_w`/`canvas_h` (1080x1350 for a feed post, 1080x1920 for a
+story/reel cover — one spec, two canvas sizes), `palette`, `bg_photo` (+ `bg_effect_params`, run through
+`effect: "dither-photo"` as a full-bleed backdrop layer), `logo` (photo index, `mask: logo`, `cutout: true`, so the
+decorative mark gets a clean alpha with no stray background rectangle), `subject` (photo index, plain `cutout`,
+no shape-clipping — see above), `title` (`dotmatrix`, `safe_zone: false`), `subtitle`, `cta` (sticker, both
+`safe_zone: false`).
 
 ## What `photobash cutout` / `dither-photo` alone could not do (measured, see the project's `outputs/compare.md`)
 
