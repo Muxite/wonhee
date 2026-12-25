@@ -2842,7 +2842,9 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
     """codesweatulation renders. The spec's "scene" picks the tool shown (drawio, agents, ...). action `render`:
     the top video, plus keystroke audio locked to it when keys_out is given; `still`: one frame at fraction `at`
     (a cheap check before a render); `reel`: top + keys, stacked like GOLDEN G1 (band, sped-up face, typing bed)
-    into `out` (a folder) as blank.mp4 and preview.mp4 (caption burned in). Playbook: docs/playbooks/codesweat.md."""
+    into `out` (a folder) as blank.mp4 and preview.mp4 (caption burned in); `layout`: place every box of a drawio
+    spec without overlaps and with fewer lines through boxes, write the placed spec to `out` (a JSON file) and
+    return the old-vs-new table. Playbook: docs/playbooks/codesweat.md."""
     import json
     from pathlib import Path
 

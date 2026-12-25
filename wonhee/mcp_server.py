@@ -227,7 +227,9 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
             at: float = 0.6, keys_out: str | None = None, synth_keys: bool = False, caption: str | None = None) -> str:
     """codesweat: a human-looking screen recording of the work the caption is about, in the fitting tool (spec
     "scene": drawio, agents). action `still` (one frame), `render` (top video, keys when keys_out is set) or `reel`
-    (out = a folder: stacked blank.mp4 + preview.mp4 with `caption`, G1 layout)."""
+    (out = a folder: stacked blank.mp4 + preview.mp4 with `caption`, G1 layout) or `layout` (spec = a drawio
+    spec; places every box without overlaps, fewer lines through boxes; writes the placed spec JSON to `out` and
+    returns the old-vs-new table)."""
     return service.worksim(action, spec, out, seconds, start, tail, at, keys_out,
                            None if synth_keys else service.WORKSIM_TYPING, caption)
 
