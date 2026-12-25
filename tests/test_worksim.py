@@ -324,3 +324,74 @@ def test_drawio_lint_finds_hidden_and_stacked_connectors():
            "edges": [{"a": "a", "b": "b"}, {"a": "a", "b": "b"}]}
     w = drawio.lint(bad)
     assert any("behind c" in x for x in w) and any("share" in x for x in w)
+
+
+def _grid_spec(n=10, seed=1, connect="chain"):
+    ents = [{"id": f"e{i}", "title": f"Box{i}", "split": 1, "fields": [[f"f{i}", "int", "-"]]} for i in range(n)]
+    if connect == "chain":
+        edges = [{"a": f"e{i}", "b": f"e{i + 1}", "ca": "none", "cb": "one"} for i in range(n - 1)]
+    else:
+        edges = [{"a": "e0", "b": f"e{i}", "ca": "none", "cb": "one"} for i in range(1, n)]
+    return {"seed": seed, "layout": "split", "style": "uml", "entities": ents, "edges": edges}
+
+
+def test_place_has_no_overlaps_or_near_pairs():
+    sp = drawio.place(_grid_spec(16, seed=3, connect="star"))
+    m = drawio.measure(sp)
+    assert m["overlaps"] == 0 and m["pairs_under_20px"] == 0 and m["fits_world"]
+
+
+def test_place_is_deterministic_per_seed():
+    a = drawio.place(_grid_spec(12, seed=7))
+    b = drawio.place(_grid_spec(12, seed=7))
+    assert [(e["x"], e["y"]) for e in a["entities"]] == [(e["x"], e["y"]) for e in b["entities"]]
+    c = drawio.place(_grid_spec(12, seed=8))
+    assert [(e["x"], e["y"]) for e in a["entities"]] != [(e["x"], e["y"]) for e in c["entities"]]
+
+
+def test_place_matches_or_beats_reference_specs():
+    """The five codesweat specs the layout block was copied into: lossless means no worse than the original on
+    every row the hand-off is measured on."""
+    refs = {
+        "electron-bench/v2/spec.json": {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 8,
+                                         "line_px": 11420},
+        "leak-budget/spec.json": {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 3, "line_px": 10067},
+        "osi-layer/spec.json": {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 10, "line_px": 14000},
+        "rust-throttle/spec_v2.json": {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 1,
+                                        "line_px": 10767},
+        "texture-dupes/v2/spec.json": {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 20,
+                                        "line_px": 15368},
+    }
+    base = Path(__file__).resolve().parent.parent / "data" / "projects"
+    for rel, old in refs.items():
+        folder = "2026-12-05-codesweat-" + rel.split("/")[0]
+        f = base / folder / "/".join(rel.split("/")[1:])
+        if not f.exists():
+            continue   # content data, not in the public repo; measured once and pinned above
+        sp = json.loads(f.read_text())
+        m = drawio.measure(drawio.place(sp))
+        assert m["overlaps"] == 0 and m["pairs_under_20px"] == 0
+        assert m["lines_through_boxes"] <= old["lines_through_boxes"]
+        assert m["line_px"] <= old["line_px"] * 1.05
+        assert m["fits_world"]
+
+
+def test_layout_report_names_rows_outside_tolerance():
+    old = {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 0, "line_px": 100, "area": "10x10"}
+    new_ok = {"overlaps": 0, "pairs_under_20px": 0, "lines_through_boxes": 0, "line_px": 100, "area": "10x10",
+              "fits_world": True}
+    assert drawio.layout_report(old, new_ok).startswith("ALL ROWS IN TOLERANCE")
+    new_bad = {**new_ok, "overlaps": 2, "line_px": 200}
+    rep = drawio.layout_report(old, new_bad)
+    assert rep.startswith("OUTSIDE TOLERANCE:") and "overlaps" in rep.split("\n")[0] and "line length px" in rep.split("\n")[0]
+
+
+def test_worksim_layout_action_cli_and_service(tmp_path):
+    from wonhee import service
+    sp = _grid_spec(8, seed=2)
+    spec_path = tmp_path / "spec.json"; spec_path.write_text(json.dumps(sp))
+    out_path = tmp_path / "placed.json"
+    msg = service.worksim("layout", str(spec_path), str(out_path))
+    assert "same seed, same layout: yes" in msg
+    placed = json.loads(out_path.read_text())
+    assert all("x" in e and "y" in e for e in placed["entities"])

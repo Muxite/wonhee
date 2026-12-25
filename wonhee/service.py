@@ -2886,8 +2886,17 @@ def worksim(action: str, spec: str, out: str, seconds: float = 14.0, start: floa
         if caption:   # a shell can't easily pass a newline: accept a literal backslash-n as the line break
             msg += "\n" + stack(top, str(d / "preview.mp4"), caption=caption.replace("\\n", "\n"), **kw)
         return msg
+    if action == "layout":   # place every box of a drawio spec without overlaps; table of old vs new
+        old = drawio.measure(sp) if all("x" in e for e in sp["entities"]) else None
+        new_sp = drawio.place(sp)
+        again = drawio.place(sp)
+        Path(out).expanduser().write_text(json.dumps(new_sp, indent=1))
+        rep = drawio.layout_report(old, drawio.measure(new_sp))
+        same = [e["x"] for e in again["entities"]] == [e["x"] for e in new_sp["entities"]] and \
+            [e["y"] for e in again["entities"]] == [e["y"] for e in new_sp["entities"]]
+        return f"{rep}\nsame seed, same layout: {'yes' if same else 'NO'}\nwrote {out}"
     if action != "render":
-        raise ValueError(f"unknown worksim action {action!r} (render, still, reel)")
+        raise ValueError(f"unknown worksim action {action!r} (render, still, reel, layout)")
     msg = drawio.render(sp, out, seconds, start, tail)
     if keys_out:
         r = rec and (Path(rec) if Path(rec).is_absolute() else REPO_ROOT / rec)
