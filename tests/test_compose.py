@@ -437,3 +437,66 @@ def test_caption_overlays_never_share_a_frame(conn, settings, tiny_video, monkey
     assert len(wins) == 3 and "between(" not in graph
     for t in [i / 1000 for i in range(0, 2500)] + [a for a, _ in wins] + [b for _, b in wins]:
         assert sum(1 for a, b in wins if a <= t < b) <= 1, t
+
+
+# ---- page-literal layout and the cached cutout ---------------------------------------------------------
+
+def _literal_template(tmp_path, monkeypatch, H):
+    spec = {"name": "lit_test", "doc": "test", "slots": {"page_offset_y": {"default": 0, "doc": "shift"}},
+            "layout": {"canvas": {"w": 1000, "h": H, "bg": "#000000"}, "layers": [
+                {"type": "shape", "kind": "rect", "fill": "#ffffff", "box": {"px": [100, 200, 500, 400]}}]}}
+    d = tmp_path / "tpl"
+    d.mkdir(exist_ok=True)
+    (d / "lit_test.json").write_text(json.dumps(spec))
+    monkeypatch.setattr(C, "_template_files", lambda: {"lit_test": d / "lit_test.json"})
+
+
+def _white_box(im):
+    a = np.asarray(im.convert("L")) > 128
+    ys, xs = np.where(a)
+    return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+
+def test_page_literal_boxes_hold_px_at_two_sizes(tmp_path, monkeypatch):
+    _literal_template(tmp_path, monkeypatch, 1000)
+    post = C.render(C.load_template("lit_test", {}), [], 1)
+    assert _white_box(post) == (100, 200, 500, 400)
+    _literal_template(tmp_path, monkeypatch, 1800)  # the taller size: same spec, the page shifted down 300px
+    story = C.render(C.load_template("lit_test", {"page_offset_y": 300}), [], 1)
+    assert story.size == (1000, 1800) and _white_box(story) == (100, 500, 500, 700)
+    assert C._resolve_page_literals({"bottom_px": 100}, 1000, 1000, 0) == 0.9
+    assert C._resolve_page_literals({"px_h": 50}, 1000, 1000, 300) == 0.05
+
+
+def test_cached_mask_fn_second_render_of_a_photo_skips_the_model(tmp_path, monkeypatch):
+    from wonhee.edit import mask as mk
+    calls = []
+
+    def fake(im, models_dir, kind="object", feather=0.004):
+        calls.append(1)
+        return mask_of()(Image.fromarray(im[..., ::-1]))
+    monkeypatch.setattr(mk, "subject", fake)
+    fn = C.cached_mask_fn(tmp_path / "models", tmp_path / "cache")
+    a = fn(photo())
+    assert len(calls) == 1
+    b = fn(photo())
+    assert len(calls) == 1 and np.allclose(a, b, atol=1e-3)
+    fn(photo(w=420))  # a different photo: the model runs
+    assert len(calls) == 2
+
+
+def test_cached_mask_fn_matches_default_mask_fn(tmp_path, monkeypatch):
+    from wonhee.edit import mask as mk
+    ref = mask_of()
+
+    def fake(im, models_dir, kind="object", feather=0.004):
+        m = ref(Image.fromarray(im[..., ::-1]))
+        if feather > 0:
+            import cv2
+            m = np.clip(cv2.GaussianBlur(m, (0, 0), max(1.0, feather * max(m.shape))), 0, 1)
+        return m
+    monkeypatch.setattr(mk, "subject", fake)
+    im = photo(w=600, h=800)
+    want = C.default_mask_fn(tmp_path)(im)
+    got = C.cached_mask_fn(tmp_path, tmp_path / "cache")(im)
+    assert np.abs(want - got).max() < 1e-4

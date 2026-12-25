@@ -393,6 +393,23 @@ def default_mask_fn(models_dir: Path | None, kind: str = "object") -> MaskFn:
     return fn
 
 
+def cached_mask_fn(models_dir: Path | None, cache_dir: Path, kind: str = "object", feather: float = 0.004) -> MaskFn:
+    """Same mask as `default_mask_fn`, but the raw model mask goes through `edit/composite/matte.py`'s content-hash
+    cache (no edge refine, so output matches), then the same feather `mask.subject` applies. The same photo a second
+    time is a PNG read, not a model call."""
+    def fn(im: Image.Image) -> np.ndarray:
+        from wonhee.edit.composite import matte
+        if models_dir is None:
+            raise RuntimeError("cutout needs the models directory (compose is run without one)")
+        h, w = im.height, im.width
+        m = matte.cutout(_to_cv(im), models_dir, model=kind, do_refine=False, cache_dir=cache_dir,
+                         decontam=False).alpha
+        if feather > 0:
+            m = cv2.GaussianBlur(m, (0, 0), max(1.0, feather * max(h, w)))
+        return np.clip(m, 0, 1)
+    return fn
+
+
 @dataclass
 class Notes:
     """What render() did that a reviewer should see: layers moved into a safe zone, and the clip windows."""
@@ -826,6 +843,25 @@ def _fill_slots(node, slots: dict):
     return node
 
 
+def _resolve_page_literals(node, W: float, H: float, o: float):
+    """Literal page-px forms a template may use instead of hand-computed fractions, all shifted by one `o`
+    (the `page_offset_y` slot) so a taller variant is a lower crop of the same page, not a rescale:
+    `{"px": [x0, y0, x1, y1]}` (a Box), `{"bottom_px": n}` (a fraction measured up from the canvas bottom) and
+    `{"px_h": n}` (a size held constant in real px). Resolved after `_fill_slots`, so a slot value may use them."""
+    if isinstance(node, dict):
+        if set(node) == {"px"}:
+            x0, y0, x1, y1 = node["px"]
+            return {"x": x0 / W, "y": (y0 + o) / H, "w": (x1 - x0) / W, "h": (y1 - y0) / H}
+        if set(node) == {"bottom_px"}:
+            return (H - (node["bottom_px"] + o)) / H
+        if set(node) == {"px_h"}:
+            return node["px_h"] / H
+        return {k: _resolve_page_literals(v, W, H, o) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_resolve_page_literals(x, W, H, o) for x in node]
+    return node
+
+
 def load_template(name: str, slots: dict | None = None) -> Layout:
     files = _template_files()
     if name not in files:
@@ -844,7 +880,10 @@ def load_template(name: str, slots: dict | None = None) -> Layout:
                         else {"x": 0.07, "y": 0.065, "w": 0.86, "h": 0.32})
         title["size_frac"] = 0.033
         title["role"] = "caption"
-    layout = Layout.model_validate(_fill_slots(d["layout"], merged))
+    filled = _fill_slots(d["layout"], merged)
+    cv = filled.get("canvas") or {}
+    filled = _resolve_page_literals(filled, cv.get("w", 1080), cv.get("h", 1350), merged.get("page_offset_y") or 0)
+    layout = Layout.model_validate(filled)
     if name in {"desktop_caption", "desktop_reel"}:
         for ly in layout.layers:
             if ly.type == "text" and ly.content:

@@ -101,7 +101,7 @@ def compose_fn(ctx, inputs, p: ComposeParams) -> dict[str, str]:
     if inputs.get("refs"):
         for note in copy_guard(layout, media.path_for(ctx.settings.media_dir, inputs["refs"]).read_text(encoding="utf-8")):
             ctx.flag("IDEA_COPY", note)
-    mask_fn = C.default_mask_fn(ctx.settings.home / "models")
+    mask_fn = C.cached_mask_fn(ctx.settings.home / "models", ctx.settings.home / "cache" / "matte")
     img, notes = C.render_ex(layout, _images(ctx, inputs.get("images")), p.seed, mask_fn=mask_fn)
     if notes.adjusted:
         ctx.flag("LAYOUT_ADJUSTED", "; ".join(notes.adjusted))
