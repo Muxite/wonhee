@@ -17,6 +17,11 @@
     "band_h": {"default": 0.22, "doc": "band height as a fraction of the canvas"},
     "subtitle": {"default": "", "doc": "one line under the title, empty = none"},
     "subtitle_box": {"default": {"x": 0.05, "y": 0.91, "w": 0.6, "h": 0.06}, "doc": "subtitle box"},
+    "date": {"default": "", "doc": "second, dimmer subtitle run after the subtitle (e.g. \"Jan 8\u201310\"), empty = none"},
+    "date_box": {"default": {"x": 0.37, "y": 0.91, "w": 0.2, "h": 0.06}, "doc": "date box: start x just right of the subtitle text"},
+    "date_ink": {"default": "#b9cbff", "doc": "date colour"},
+    "cta_ink": {"default": "#1c3fe0", "doc": "CTA text colour on its white pill"},
+    "info_size": {"default": 0.028, "doc": "subtitle/date/CTA text height as a fraction of canvas height; scale by 1350/canvas_h for a taller canvas to keep the same pixel size"},
     "cta": {"default": "", "doc": "sticker label text (e.g. \"Going too? DM me\"), empty = none"},
     "cta_box": {"default": {"x": 0.62, "y": 0.905, "w": 0.33, "h": 0.06}, "doc": "CTA sticker box"},
     "ink": {"default": "#ffffff", "doc": "title/CTA ink colour"}
@@ -32,8 +37,12 @@
       {"type": "band", "side": "bottom", "h_frac": "slot:band_h", "colour": "slot:band_colour"},
       {"type": "dotmatrix", "content": "slot:title", "box": "slot:title_box", "colour": "slot:ink", "align": "center", "safe_zone": false},
       {"type": "text", "content": "slot:subtitle", "box": "slot:subtitle_box", "preset": "outline", "align": "left",
-       "colour": "slot:ink", "size_frac": 0.028, "safe_zone": false},
-      {"type": "sticker", "kind": "label", "content": "slot:cta", "box": "slot:cta_box", "colours": ["#ffffff", "pal:2"], "safe_zone": false}
+       "colour": "slot:ink", "size_frac": "slot:info_size", "stroke_em": 0, "safe_zone": false},
+      {"type": "text", "content": "slot:date", "box": "slot:date_box", "preset": "outline", "align": "left",
+       "colour": "slot:date_ink", "size_frac": "slot:info_size", "stroke_em": 0, "safe_zone": false},
+      {"type": "text", "content": "slot:cta", "box": "slot:cta_box", "preset": "outline", "align": "center",
+       "colour": "slot:cta_ink", "size_frac": "slot:info_size", "stroke_em": 0, "bg_box": "pill", "bg_colour": "#ffffff", "bg_pad_em": 0.5,
+       "safe_zone": false}
     ]
   }
 }
