@@ -131,16 +131,91 @@ def test_shapes_cover_the_box():
         assert m.size == (200, 160) and np.asarray(m).max() == 255 and 0 < inner[0] < inner[2] <= 200
 
 
+# ---- poster layers (AUT-461): effect, dotmatrix, logo mask/shape ---------------------------------------------------
+
+def flat_circle_logo(size=240):
+    """A synthetic flat/vector logo: a solid mark on a uniform ground (edit/mask.py:logo_mask's flood-fill path,
+    not the rembg subject model)."""
+    im = Image.new("RGB", (size, size), (230, 235, 245))
+    ImageDraw.Draw(im).ellipse((size * 0.1, size * 0.1, size * 0.9, size * 0.9), fill=(20, 30, 90))
+    return im
+
+
+def test_photo_layer_effect_quantises_the_fitted_content_and_keeps_cutout_alpha():
+    lay = L(canvas={"w": 300, "h": 300, "bg": "#00000000"}, layers=[
+        {"type": "photo", "src": 0, "cutout": True, "effect": "dither-photo",
+         "effect_params": {"cols": 40, "algo": "bayer4", "colors": "#000000,#ffffff"}}])
+    plain = L(canvas={"w": 300, "h": 300, "bg": "#00000000"}, layers=[{"type": "photo", "src": 0, "cutout": True}])
+    a = C.render(lay, [photo(300, 300)], 0, mask_fn=mask_of())
+    b = C.render(plain, [photo(300, 300)], 0, mask_fn=mask_of())
+    assert png_bytes(a) != png_bytes(b)
+    aa = np.asarray(a)
+    assert aa[5, 5, 3] == 0 and aa[150, 150, 3] == 255  # the cutout's own alpha survives the effect
+    inside = aa[100:200, 100:200, :3].reshape(-1, 3)  # well inside the subject box (0.3..0.7 of 300)
+    assert {tuple(p) for p in inside} <= {(0, 0, 0), (255, 255, 255)}  # a 2-colour dither, nothing else
+
+
+def test_dotmatrix_draws_inside_its_box_and_an_empty_title_draws_nothing():
+    lay = L(canvas={"w": 400, "h": 200, "bg": "#ffffff"}, layers=[
+        {"type": "dotmatrix", "content": "HI", "colour": "#000000", "box": {"x": 0.1, "y": 0.2, "w": 0.8, "h": 0.6}}])
+    im = C.render(lay)
+    a = np.asarray(im.convert("RGB"))
+    drawn = np.argwhere((a != 255).any(axis=2))
+    assert len(drawn) > 20
+    assert drawn[:, 1].min() >= 0.1 * 400 - 1 and drawn[:, 1].max() <= 0.9 * 400 + 1
+    assert drawn[:, 0].min() >= 0.2 * 200 - 1 and drawn[:, 0].max() <= 0.8 * 200 + 1
+    empty = C.render(L(canvas={"w": 100, "h": 100, "bg": "#ffffff"},
+                       layers=[{"type": "dotmatrix", "content": "", "box": {"x": 0, "y": 0, "w": 1, "h": 1}}]))
+    assert np.asarray(empty.convert("RGB")).std() == 0
+
+
+def test_photo_layer_mask_logo_cleans_a_flat_background_for_cutout():
+    logo = flat_circle_logo()
+    lay = L(canvas={"w": 240, "h": 240, "bg": "#ffffff"}, layers=[
+        {"type": "photo", "src": 0, "cutout": True, "mask": "logo", "box": {"x": 0, "y": 0, "w": 1, "h": 1}}])
+    im = C.render(lay, [logo])
+    a = np.asarray(im.convert("RGB"))
+    assert tuple(a[5, 5]) == (255, 255, 255)       # the flat ground is cut away, canvas bg shows through
+    assert tuple(a[120, 120]) == (20, 30, 90)      # the mark itself stays
+
+
+def test_shape_logo_traces_another_input_and_centres_the_subjects_box_inside_it():
+    logo = flat_circle_logo()
+    lay = L(canvas={"w": 400, "h": 400, "bg": "#ffffff"}, layers=[
+        {"type": "photo", "src": 1, "focus": "subject", "shape": "logo", "logo_src": 0,
+         "box": {"x": 0, "y": 0, "w": 1, "h": 1}}])
+    im = C.render(lay, [logo, photo(400, 400, subject=(0.0, 0.0, 0.2, 0.2))], mask_fn=mask_of((0.0, 0.0, 0.2, 0.2)))
+    a = np.asarray(im.convert("RGB")).astype(int)
+    face = (a == np.array([250, 10, 10])).all(axis=2)
+    assert face.sum() > 50
+    ys, xs = np.where(face)
+    # the subject sat in the photo's top-left corner; measured against the logo's own traced shape it recentres
+    assert abs(xs.mean() - 200) < 30 and abs(ys.mean() - 200) < 30
+    assert not face[5, 5]  # clipped to the traced circle, not the full square box
+
+
+def test_logo_layer_fields_are_validated():
+    with pytest.raises(ValueError, match="logo_src"):
+        L(layers=[{"type": "photo", "src": 0, "shape": "logo"}])
+    with pytest.raises(ValueError, match="photo-layer"):
+        L(layers=[{"type": "text", "content": "hi", "effect": "dither-photo"}])
+
+
 # ---- templates, validation, safe zones ---------------------------------------------------------------------------
 
 def test_every_template_renders_and_lists_its_slots():
     names = {t["name"] for t in C.list_templates()}
     assert names == {"meme_frame", "sticker_frame", "brag_collage", "popart_cutout", "slop_card", "legend", "explainer",
-                     "scrapbook", "series", "list", "lecture", "lecture_card", "desktop_caption", "desktop_reel"}
+                     "scrapbook", "series", "list", "lecture", "lecture_card", "desktop_caption", "desktop_reel",
+                     "hackathon_poster"}
     for t in C.list_templates():
         assert t["slots"] and all("default" in s and s.get("doc") for s in t["slots"].values())
-        im = C.render(C.load_template(t["name"], {"cutout": False} if "cutout" in t["slots"] else {}), [photo()], 1,
-                      mask_fn=mask_of())
+        slots = {"cutout": False} if "cutout" in t["slots"] else {}
+        inputs = [photo()]
+        if t["name"] == "hackathon_poster":  # logo (0) and subject (1) are different inputs
+            slots = {"subject": 1}
+            inputs = [photo(), photo()]
+        im = C.render(C.load_template(t["name"], slots), inputs, 1, mask_fn=mask_of())
         # a reel style's clip window is a transparent hole (the video fills it); every other template is opaque
         assert im.size[0] == C.load_template(t["name"], {}).canvas.w and (im.getchannel("A").getextrema()[0] == 255 or t["reel"]), t["name"]
 
