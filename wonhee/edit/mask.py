@@ -91,6 +91,41 @@ def subject(im: np.ndarray, models_dir: Path, kind: Kind = "person", feather: fl
     return np.clip(m, 0, 1)
 
 
+def logo_mask(im: np.ndarray, tol: int = 24, feather: float = 0.003) -> np.ndarray:
+    """A float32 0..1 mask (1 = the mark) for a flat/vector logo on a near-flat or gently-graded background (a
+    badge, an icon on a plain or sky backdrop): no model, a corner flood-fill by colour distance (`tol`, 0..255
+    scale per channel, fixed to each seed so it can't drift across a long gradient) from several edge seeds,
+    closed up with morphology so thin strokes stay solid, then lightly feathered. `im` may be RGB or RGBA; real
+    transparency (an alpha that is not just uniformly opaque) is trusted outright instead of flood-filled. For a
+    logo over a busy photo background use `subject(..., kind="object")` instead."""
+    h, w = im.shape[:2]
+    if im.ndim == 3 and im.shape[2] == 4:
+        a = im[..., 3].astype(np.float32) / 255
+        if a.min() < 0.98:
+            if feather > 0:
+                a = cv2.GaussianBlur(a, (0, 0), max(1.0, feather * max(h, w)))
+            return np.clip(a, 0, 1)
+        im = im[..., :3]
+    bg = np.zeros((h, w), np.uint8)
+    seeds = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]
+    diff = (int(tol),) * 3
+    flags = 4 | cv2.FLOODFILL_MASK_ONLY | (255 << 8) | cv2.FLOODFILL_FIXED_RANGE
+    for sx, sy in seeds:
+        if bg[sy, sx]:
+            continue
+        m = np.zeros((h + 2, w + 2), np.uint8)
+        cv2.floodFill(im.copy(), m, (sx, sy), 255, loDiff=diff, upDiff=diff, flags=flags)
+        bg |= m[1:-1, 1:-1]
+    fg = (255 - bg).astype(np.float32) / 255
+    k = max(1, round(min(h, w) * 0.003))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, kernel)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, kernel)
+    if feather > 0:
+        fg = cv2.GaussianBlur(fg, (0, 0), max(1.0, feather * max(h, w)))
+    return np.clip(fg, 0, 1)
+
+
 # --- GPU: a mask from a text prompt ("person", "plush toy", "laptop") ---------------------------------------------
 # Grounding-DINO finds boxes for the words, SAM 2.1 turns each box into an exact mask. Both are Apache-2.0 and loaded
 # through `transformers` (pure PyTorch, so no custom CUDA kernels to build on Blackwell). Needs the `gpu` dependency

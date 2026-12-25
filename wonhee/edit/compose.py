@@ -9,8 +9,12 @@ seeded with seed + layer index, and nothing reads the clock).
 Reuses edit/text.py for every glyph (emoji and CJK included; its `sticker` preset is the two-stroke slanted one) and
 the mask engine (edit/mask.py) for `cutout`.
 
-Layer kinds, painted in order: photo, pattern, shape, sticker, text, band. The layer type is the field `type`
-(the spec's `kind` is the subkind: pattern kind, shape kind, sticker kind), a naming choice the spec left open.
+Layer kinds, painted in order: photo, pattern, shape, sticker, text, band, dotmatrix. The layer type is the field
+`type` (the spec's `kind` is the subkind: pattern kind, shape kind, sticker kind), a naming choice the spec left
+open. Poster layers (AUT-461, docs/specs/2026-12-25-poster-compose-layers.md): a photo layer's `effect` runs a
+`wonhee.art` effect over its fitted content; `mask: "logo"` traces a flat/vector logo instead of a subject;
+`shape: "logo"` + `logo_src` clips (and, with `focus: subject`, centres) a photo inside another input's traced
+logo shape; `dotmatrix` draws `art/dotkit.py`'s dot-matrix title.
 """
 from __future__ import annotations
 
@@ -29,7 +33,7 @@ from wonhee.edit import text as T
 
 TEMPLATES = Path(__file__).resolve().parent / "compose_templates"
 SS = 3  # supersampling for shape masks
-Shape = Literal["rect", "rounded", "circle", "heart", "star", "burst", "bubble"]
+Shape = Literal["rect", "rounded", "circle", "heart", "star", "burst", "bubble", "logo"]
 
 PALETTES: dict[str, list[str]] = {  # [background, accent, ink, highlight]; generic, chosen by the user, not lifted
     "popart-yellow": ["#ffe600", "#ff3fa4", "#1b1030", "#ffffff"],
@@ -86,7 +90,7 @@ class TimeSpan(BaseModel):
 class Layer(BaseModel):
     """One layer. Only the fields of its `type` are read; the rest must stay at their defaults' meaning."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    type: Literal["photo", "pattern", "shape", "sticker", "text", "band", "captions", "stack", "list"]
+    type: Literal["photo", "pattern", "shape", "sticker", "text", "band", "captions", "stack", "list", "dotmatrix"]
     box: Box = Box()
     rotate: float = Field(default=0.0, ge=-180, le=180)
     opacity: float = Field(default=1.0, ge=0, le=1)
@@ -98,6 +102,10 @@ class Layer(BaseModel):
     outlines: list[Outline] = []  # offset strokes around a photo/shape/sticker, innermost first, outermost last
     cutout: bool = False  # subject only, through the mask engine
     focus: Literal["center", "subject"] = "center"  # subject: keep the mask's box inside a non-rect shape
+    mask: Literal["subject", "logo"] = "subject"  # cutout/focus mask engine: the rembg model, or a flood-fill logo mask
+    logo_src: int | None = None  # shape "logo": input index whose logo_mask becomes this layer's clip shape
+    effect: str | None = None  # a wonhee.art effect name, run over the photo's fitted content (RGB; alpha kept)
+    effect_params: dict | None = None  # params for `effect` (its own defaults fill in the rest)
     # pattern / shape / sticker colours
     colours: list[str] | None = None
     density: float = Field(default=0.5, ge=0, le=1)
@@ -180,6 +188,10 @@ class Layout(BaseModel):
                 raise ValueError(f"layer {i}: unknown shape kind '{ly.kind}'")
             if ly.type == "pattern" and ly.kind not in (None, "flat", "halftone", "stars", "glyph", "stripes"):
                 raise ValueError(f"layer {i}: unknown pattern kind '{ly.kind}'")
+            if ly.type == "photo" and ly.shape == "logo" and ly.logo_src is None:
+                raise ValueError(f"layer {i}: shape 'logo' needs logo_src (the input index to trace)")
+            if ly.type != "photo" and (ly.logo_src is not None or ly.effect is not None):
+                raise ValueError(f"layer {i}: logo_src/effect are photo-layer fields")
         return self
 
 
@@ -258,6 +270,34 @@ def shape_mask(kind: str, w: int, h: int, tail: Point | None = None) -> tuple[Im
         raise ValueError(f"unknown shape '{kind}'")
     mask = im.resize((w, h), Image.LANCZOS)
     return mask, (round(inner[0] * w), round(inner[1] * h), round(inner[2] * w), round(inner[3] * h))
+
+
+def _logo_shape(logo: Image.Image, w: int, h: int) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """The logo's own silhouette (edit/mask.py:logo_mask), fit (contain, centred) into w x h: an AA L mask plus its
+    drawn bbox (the "inner" box other shapes return for text; here it is just the mark's own footprint)."""
+    from wonhee.edit import mask as mk
+    arr = np.asarray(ImageOps.exif_transpose(logo).convert("RGBA"))
+    bw = Image.fromarray((np.clip(mk.logo_mask(arr), 0, 1) * 255).round().astype(np.uint8), "L")
+    bb = bw.getbbox()
+    if bb is None:
+        return Image.new("L", (w, h), 255), (0, 0, w, h)
+    crop = bw.crop(bb)
+    scale = min(w / crop.width, h / crop.height)
+    nw, nh = max(1, round(crop.width * scale)), max(1, round(crop.height * scale))
+    small = crop.resize((nw, nh), Image.LANCZOS)
+    out = Image.new("L", (w, h), 0)
+    out.paste(small, ((w - nw) // 2, (h - nh) // 2))
+    return out, (out.getbbox() or (0, 0, w, h))
+
+
+def shape_mask_for(shape: str, w: int, h: int, tail: Point | None = None,
+                    logo: Image.Image | None = None) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """`shape_mask`, plus "logo" (needs `logo`: a photo to trace with `_logo_shape`)."""
+    if shape == "logo":
+        if logo is None:
+            raise ValueError("shape 'logo' needs a logo image")
+        return _logo_shape(logo, w, h)
+    return shape_mask(shape, w, h, tail)
 
 
 def _regions(mask: Image.Image, radii: list[float]) -> list[Image.Image]:
@@ -352,15 +392,15 @@ def _fill_image(fill, size, pal, rng, default) -> Image.Image:
 
 
 def _shaped(content: Image.Image, shape: str, outlines: list[Outline], pal: list[str], canvas_short: int,
-            tail: Point | None = None) -> tuple[Image.Image, tuple[int, int, int, int]]:
+            tail: Point | None = None, logo: Image.Image | None = None) -> tuple[Image.Image, tuple[int, int, int, int]]:
     """`content` (RGBA, layer-sized) clipped to `shape`, with offset outlines (innermost first) inside the layer box.
     The shape is inset by the outlines' total width so the whole thing stays within the box. Also returns the inner
-    text box of the shape, in layer pixels."""
+    text box of the shape, in layer pixels. `logo` is the photo to trace when shape == "logo"."""
     w, h = content.size
     widths = [max(1, round(o.width_frac * canvas_short)) for o in outlines]
     inset = sum(widths)
     sw, sh = max(4, w - 2 * inset), max(4, h - 2 * inset)
-    small, inner = shape_mask(shape, sw, sh, tail)
+    small, inner = shape_mask_for(shape, sw, sh, tail, logo)
     mask = Image.new("L", (w, h), 0)
     mask.paste(small, (inset, inset))
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -414,19 +454,39 @@ def _placed(src: Image.Image, scale: float, cx: float, cy: float, size: tuple[in
     return out
 
 
+def _apply_effect(content: Image.Image, effect: str, params: dict, seed: int) -> Image.Image:
+    """Run a `wonhee.art` effect over a photo layer's fitted content (its RGB is the effect's `source`); the
+    content's own alpha (cutout mask or contain padding) is kept as-is."""
+    from wonhee.art import compose as AC
+    rgb = np.asarray(content.convert("RGB")).astype(np.float32) / 255
+    out = AC.render_effect(effect, size=content.size, seed=seed, params=params, source=rgb)
+    out_img = Image.fromarray((np.clip(out, 0, 1) * 255).round().astype(np.uint8), "RGB").convert("RGBA")
+    out_img.putalpha(content.getchannel("A"))
+    return out_img
+
+
 def _photo(layer: Layer, inputs: list[Image.Image], size: tuple[int, int], pal, canvas_short: int,
-           mask_fn: MaskFn | None, notes: Notes | None = None, index: int = 0) -> tuple[Image.Image, tuple]:
+           mask_fn: MaskFn | None, notes: Notes | None = None, index: int = 0, seed: int = 0) -> tuple[Image.Image, tuple]:
     w, h = size
     idx = layer.src if isinstance(layer.src, int) else 0
     if idx >= len(inputs) or idx < 0:
         raise ValueError(f"photo layer wants input {idx}, but only {len(inputs)} image(s) were given")
     src = ImageOps.exif_transpose(inputs[idx]).convert("RGBA")
+    logo_img = None
+    if layer.shape == "logo":
+        if layer.logo_src is None or layer.logo_src >= len(inputs) or layer.logo_src < 0:
+            raise ValueError(f"photo layer wants logo input {layer.logo_src}, but only {len(inputs)} image(s) were given")
+        logo_img = inputs[layer.logo_src]
     alpha = None
     box = None
     if layer.cutout or layer.focus == "subject":
-        if mask_fn is None:
-            raise RuntimeError("cutout/focus needs a mask engine")
-        m = np.clip(mask_fn(src.convert("RGB")), 0, 1)
+        if layer.mask == "logo":
+            from wonhee.edit import mask as mk
+            m = np.clip(mk.logo_mask(np.asarray(src)), 0, 1)
+        else:
+            if mask_fn is None:
+                raise RuntimeError("cutout/focus needs a mask engine")
+            m = np.clip(mask_fn(src.convert("RGB")), 0, 1)
         if layer.cutout:
             alpha = Image.fromarray((m * 255).round().astype(np.uint8), "L")
         ys, xs = np.where(m > 0.5)
@@ -450,8 +510,9 @@ def _photo(layer: Layer, inputs: list[Image.Image], size: tuple[int, int], pal, 
             cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         scale = cover
         if layer.focus == "subject" and box is not None and layer.shape != "rect":
-            # keep the subject's box inside the shape: zoom out from cover, over a blurred copy, until it fits
-            sm = np.asarray(shape_mask(layer.shape, sw, sh)[0])
+            # keep the subject's box inside the shape: zoom out from cover, over a blurred copy, until it fits.
+            # measured by the shape's own mask: a built-in kind, or (shape == "logo") the logo's traced silhouette.
+            sm = np.asarray(shape_mask_for(layer.shape, sw, sh, None, logo_img)[0])
             corners = [(box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3])]
             for _ in range(40):
                 pts = [(sw / 2 + (x - cx) * scale, sh / 2 + (y - cy) * scale) for x, y in corners]
@@ -463,9 +524,11 @@ def _photo(layer: Layer, inputs: list[Image.Image], size: tuple[int, int], pal, 
             content.alpha_composite(back, off)
         else:
             content.alpha_composite(_placed(src, scale, cx, cy, (sw, sh), clamp=True), off)
+    if layer.effect:
+        content = _apply_effect(content, layer.effect, layer.effect_params or {}, seed)
     if layer.shape == "rect" and not layer.outlines:
         return content, (0, 0, w, h)
-    return _shaped(content, layer.shape, layer.outlines, pal, canvas_short)
+    return _shaped(content, layer.shape, layer.outlines, pal, canvas_short, logo=logo_img)
 
 
 # ---- stickers ----------------------------------------------------------------------------------------------------
@@ -486,6 +549,29 @@ def _text_into(img: Image.Image, spec: T.TextSpec, inner: tuple[int, int, int, i
         return
     block = T.render_block(spec, (x1 - x0, y1 - y0), ref_h)
     img.alpha_composite(block, (x0, y0))
+
+
+def _dotmatrix(layer: Layer, text: str, size: tuple[int, int], pal: list[str]) -> Image.Image:
+    """A blocky dot-matrix title (art/dotkit.py:text_matrix): square dots scaled to fill the box height, aligned
+    inside the box by `align`. One line of dots per `\\n` in `text`, same spacing dotkit already lays out."""
+    from wonhee.art import dotkit as DK
+    bw, bh = size
+    bits = DK.text_matrix(text)
+    rows, cols = bits.shape
+    if rows == 0 or cols == 0:
+        return Image.new("RGBA", size, (0, 0, 0, 0))
+    dot = max(1, min(bh // rows, bw // cols))  # fits the box on whichever side binds first
+    big = np.kron(bits, np.ones((dot, dot), bool))
+    th, tw = big.shape
+    rgb = colour(layer.colour or "#ffffff", pal)
+    rgba = np.zeros((th, tw, 4), np.uint8)
+    rgba[big] = rgb
+    img = Image.fromarray(rgba, "RGBA")
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    ox = {"left": 0, "center": (bw - tw) // 2, "right": bw - tw}[layer.align]
+    oy = (bh - th) // 2
+    out.alpha_composite(img, (max(0, ox), max(0, oy)))
+    return out
 
 
 def _checkbox(d: ImageDraw.ImageDraw, x: int, y: int, s: int, ink, tick) -> None:
@@ -634,7 +720,7 @@ def layer_box(ly: Layer, c: Ctx, index: int, safe: bool = True) -> tuple[int, in
     """The layer's pixel box; text-like layers are moved into the safe zone (and noted) on tall canvases."""
     W, H = c.W, c.H
     box = (round(ly.box.x * W), round(ly.box.y * H), round((ly.box.x + ly.box.w) * W), round((ly.box.y + ly.box.h) * H))
-    if safe and ly.type in ("text", "sticker", *WORD_TYPES):
+    if safe and ly.type in ("text", "sticker", "dotmatrix", *WORD_TYPES):
         box, moved = safe_box(box, W, H, ly.rotate)
         if moved:
             c.notes.adjusted.append(f"layer {index} ({ly.type}) moved into the safe zone")
@@ -691,14 +777,15 @@ def layer_image(ly: Layer, i: int, c: Ctx, content: str | None = None) -> tuple[
         y0 = 0 if ly.side == "top" else H - bh
         return Image.new("RGBA", (W, bh), colour(ly.colour or "#000000", c.pal)), (0, y0, W, y0 + bh)
     text = ly.content if content is None else content
-    if ly.type in ("text", "sticker") and not (text or "").strip() and not ly.items:
+    if ly.type in ("text", "sticker", "dotmatrix") and not (text or "").strip() and not ly.items:
         return None  # an empty slot draws nothing
     box = layer_box(ly, c, i)
     bw, bh = max(1, box[2] - box[0]), max(1, box[3] - box[1])
     if ly.type == "photo":
         if ly.src in ("clip", "video", "none"):  # "none": a template's empty inset slot draws nothing (reel styles §6)
             return None
-        img, _ = _photo(ly, c.inputs, (bw, bh), c.pal, c.short, c.mask_fn, c.notes, i)
+        seed = int(rng.integers(0, 2 ** 31 - 1))
+        img, _ = _photo(ly, c.inputs, (bw, bh), c.pal, c.short, c.mask_fn, c.notes, i, seed=seed)
     elif ly.type == "pattern":
         img = pattern_image(_pattern_of(ly), (bw, bh), c.pal, rng)
     elif ly.type == "shape":
@@ -707,6 +794,8 @@ def layer_image(ly: Layer, i: int, c: Ctx, content: str | None = None) -> tuple[
     elif ly.type == "sticker":
         img = _sticker(ly if content is None else ly.model_copy(update={"content": content}), (bw, bh), c.pal, rng, H,
                        c.short)
+    elif ly.type == "dotmatrix":
+        img = _dotmatrix(ly, text or "", (bw, bh), c.pal)
     else:  # text
         spec = text_spec(ly, c.pal, text or "")  # colours go through text._style
         img = backed_block(spec, (bw, bh), H) if spec.box in ("box", "pill") else T.render_block(spec, (bw, bh), H)
