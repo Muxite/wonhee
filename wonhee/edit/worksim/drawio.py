@@ -519,6 +519,19 @@ def _best(i, w, h, ok, proxy, placed, adj, edges, rng, gx, gy, keep=None):
     return best[1]
 
 
+def _squeeze(w, h, placed, gx, gy):
+    """No grid point clears the gap rule: take the one overlapping the placed boxes least (the old scripts fell
+    back to a random point; this is the same never-raise behaviour, but the least bad one)."""
+    import numpy as np
+    pen = np.zeros(gx.shape)
+    for px, py, pw, ph in placed.values():
+        pen += (np.clip(np.minimum(gx + w, px + pw) - np.maximum(gx, px), 0, None)
+                * np.clip(np.minimum(gy + h, py + ph) - np.maximum(gy, py), 0, None))
+    pen = np.where((gx + w <= gx.max() + STEP) & (gy + h <= gy.max() + STEP), pen, np.inf)
+    ix, iy = np.unravel_index(int(np.argmin(pen)), pen.shape)
+    return (int(gx[ix, iy]), int(gy[ix, iy]), w, h)
+
+
 def place(spec: dict, world: tuple[int, int] = WORLD) -> dict:
     """Return a copy of the spec with every entity placed: no overlaps, GAP_X sideways / GAP_Y down between
     boxes, inside `world`. Entities go breadth-first from the root (`spec["root"]`, else the most connected); each
@@ -549,11 +562,14 @@ def place(spec: dict, world: tuple[int, int] = WORLD) -> dict:
     W, H = world
     gx, gy = np.meshgrid(np.arange(MARGIN, W - MARGIN, STEP), np.arange(MARGIN, H - MARGIN, STEP), indexing="ij")
     placed: dict[str, tuple] = {}
+    degraded: list[str] = []   # entities that found no free spot and were squeezed in; layout_report names them
     for i in order:
         e = by[i]; w, h = tw(e), th(e)
         ok = (gx + w <= W - MARGIN) & (gy + h <= H - MARGIN)
         for j, (px, py, pw, ph) in placed.items():
             ok &= (gx >= px + pw + GAP_X) | (px >= gx + w + GAP_X) | (gy >= py + ph + GAP_Y) | (py >= gy + h + GAP_Y)
+        if placed and not ok.any():
+            placed[i] = _squeeze(w, h, placed, gx, gy); degraded.append(i); continue
         if not placed:
             x, y = (W - w) // 2 // STEP * STEP, (H - h) // 2 // STEP * STEP
             placed[i] = (x, y, w, h); continue
@@ -571,6 +587,8 @@ def place(spec: dict, world: tuple[int, int] = WORLD) -> dict:
             e = by[i]; w, h = tw(e), th(e)
             rest = {j: b for j, b in placed.items() if j != i}
             ok = (gx + w <= W - MARGIN) & (gy + h <= H - MARGIN)
+            if i in degraded:
+                continue
             for px, py, pw, ph in rest.values():
                 ok &= (gx >= px + pw + GAP_X) | (px >= gx + w + GAP_X) | (gy >= py + ph + GAP_Y) | (py >= gy + h + GAP_Y)
             nb = [rest[j] for j in adj.get(i, []) if j in rest]
@@ -582,7 +600,7 @@ def place(spec: dict, world: tuple[int, int] = WORLD) -> dict:
             break
     for e in ents:
         e["x"], e["y"] = placed[e["id"]][0], placed[e["id"]][1]
-    return {**spec, "entities": ents}
+    return {**spec, "entities": ents, **({"placement_degraded": degraded} if degraded else {})}
 
 
 def measure(spec: dict, world: tuple[int, int] = WORLD) -> dict:
@@ -604,6 +622,7 @@ def measure(spec: dict, world: tuple[int, int] = WORLD) -> dict:
     return {"boxes": len(k), "lines": len(spec.get("edges", [])),
             "overlaps": sum(hit(a, b) for a, b in pairs), "pairs_under_20px": sum(hit(a, b, 20) for a, b in pairs),
             "lines_through_boxes": thru, "line_px": round(length), "area": f"{x1 - x0:.0f}x{y1 - y0:.0f}",
+            "degraded": list(spec.get("placement_degraded", [])),
             "fits_world": x0 >= 0 and y0 >= 0 and x1 <= world[0] and y1 <= world[1]}
 
 
@@ -623,5 +642,7 @@ def layout_report(old: dict | None, new: dict) -> str:
     row("line length px", o.get("line_px"), new["line_px"], old is None or new["line_px"] <= o["line_px"] * 1.05,
         "<= old +5%")
     row("area px", o.get("area"), new["area"], new["fits_world"], f"fits {WORLD[0]}x{WORLD[1]}")
+    if new.get("degraded"):
+        rows.append(f"| degraded placement | - | {', '.join(new['degraded'])} | none | OUT |"); bad.append("degraded placement")
     head = "ALL ROWS IN TOLERANCE" if not bad else "OUTSIDE TOLERANCE: " + ", ".join(bad)
     return head + "\n| row | old | new | tolerance | |\n|---|---|---|---|---|\n" + "\n".join(rows)

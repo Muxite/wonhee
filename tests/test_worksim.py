@@ -395,3 +395,12 @@ def test_worksim_layout_action_cli_and_service(tmp_path):
     assert "same seed, same layout: yes" in msg
     placed = json.loads(out_path.read_text())
     assert all("x" in e and "y" in e for e in placed["entities"])
+
+
+def test_place_dense_spec_degrades_instead_of_raising():
+    sp = drawio.place(_grid_spec(400, seed=2), world=(900, 900))
+    assert len(sp["entities"]) == 400 and all("x" in e and "y" in e for e in sp["entities"])
+    assert sp["placement_degraded"]
+    m = drawio.measure(sp, world=(900, 900))
+    assert m["degraded"] == sp["placement_degraded"]
+    assert drawio.layout_report(None, m).startswith("OUTSIDE TOLERANCE") and "degraded placement" in drawio.layout_report(None, m)
