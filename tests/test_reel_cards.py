@@ -56,6 +56,18 @@ def test_zero_x_items_and_missing_db(tmp_path):
     assert h["x_all"] == 0 and [s["url"] for s in h["scout"]] == ["https://a"]
 
 
+def test_x_items_only_last_48_hours(tmp_path):
+    db = tmp_path / "scout.db"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE item (url TEXT, title TEXT, summary TEXT, published TEXT, source TEXT, seen TEXT)")
+    for url, h in (("https://new", 47), ("https://old", 49)):
+        seen = (datetime.now(timezone.utc) - timedelta(hours=h)).isoformat(timespec="seconds")
+        c.execute("INSERT INTO item VALUES (?,?,?,?,?,?)", (url, "@a: t", "1 likes, 0 reposts, 9 views on X", seen,
+                                                            "X: list", seen))
+    c.commit()
+    assert [r["url"] for r in hotlist.x_items(db)] == ["https://new"]
+
+
 SRCS = [{"id": "S1", "kind": "x", "url": "https://x.com/a/status/1", "text": "t", "evidence": "e"},
         {"id": "S2", "kind": "scout", "url": "https://arxiv.org/abs/1", "text": "t", "evidence": "e"}]
 
@@ -125,3 +137,40 @@ def test_morning_falls_back_flash_to_intern(settings, monkeypatch, tmp_path):
         {"cards": [{"line1": "you are paying for a grep", "receipts": ["S1"]}]}, {"tokens_in": 1, "tokens_out": 1}))
     ok, text = service.cards_morning(settings, day="2026-12-18", push=False)
     assert "Engine: intern" in text and "flash: gateway down" in text
+
+
+def _past_cards(home, day, url):
+    import json
+    d = home / "reel-cards" / day
+    d.mkdir(parents=True)
+    (d / "cards.json").write_text(json.dumps({"cards": [{"sources": [url], "inserts": [
+        {"receipt": url + "/r"}, {"receipt": "receipt needed: x"}]}]}))
+
+
+def test_recent_urls_window(tmp_path):
+    _past_cards(tmp_path, "2026-12-24", "https://same-day")
+    _past_cards(tmp_path, "2026-12-23", "https://yesterday")
+    _past_cards(tmp_path, "2026-12-19", "https://five")
+    _past_cards(tmp_path, "2026-12-18", "https://six")
+    (tmp_path / "reel-cards" / "2026-12-22").mkdir()
+    (tmp_path / "reel-cards" / "2026-12-22" / "cards.json").write_text("{broken")
+    assert rc.recent_urls(tmp_path, "2026-12-24") == {"https://yesterday", "https://yesterday/r", "https://five",
+                                                      "https://five/r"}
+
+
+def test_sources_skip_lets_the_next_one_in():
+    hot = {"x_hot": [], "scout": [{"url": f"https://{i}", "title": "t", "source": "HN", "action": "try", "score": 4}
+                                  for i in range(12)]}
+    s = rc.sources(hot, [], {"https://0"})
+    assert [x["url"] for x in s] == [f"https://{i}" for i in range(1, 11)] and s[0]["id"] == "S1"
+
+
+def test_morning_does_not_offer_yesterdays_source(settings, monkeypatch):
+    from wonhee import service
+    item = {"title": "t", "source": "HN", "action": "try", "score": 3.5, "one_line": "x"}
+    monkeypatch.setattr(hotlist, "hot_list", lambda *a, **k: {
+        "x_hot": [], "x_all": 0, "scout": [{**item, "url": "https://used"}, {**item, "url": "https://fresh"}]})
+    _past_cards(settings.home, "2026-12-23", "https://used")
+    ok, _ = service.cards_morning(settings, day="2026-12-24", push=False, engine="template")
+    out = (settings.home / "reel-cards" / "2026-12-24" / "cards.md").read_text()
+    assert ok and "https://fresh" in out and "https://used" not in out

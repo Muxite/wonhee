@@ -16,12 +16,14 @@ from __future__ import annotations
 import json
 import os
 import re
+from datetime import date, timedelta
 from pathlib import Path
 
 INTERN_URL = os.environ.get("WONHEE_INTERN_URL", "http://172.17.0.1:8090/v1")
 MODEL = os.environ.get("WONHEE_CARDS_MODEL", "intern")
 SERIES_BANNER = os.environ.get("WONHEE_SERIES_BANNER", "the AI desk")   # guess: Muk renames it once
 N_CARDS = 3
+REPEAT_DAYS = 5    # a source used in a card is not offered again for this many days
 HOOK_KINDS = ("overclaim_rollback", "measured", "object_first")
 LINE1_TYPES = ("threat", "curiosity", "identity")
 # Line 1 is the claim, never the context ("so today", "in this video", "here's what happened").
@@ -58,9 +60,27 @@ def format_priors(home: Path, limit: int = 6) -> list[dict]:
     return sorted(rows, key=lambda f: f.get("median_plays") or 0, reverse=True)[:limit]
 
 
-def sources(hot: dict, corpus: list[dict]) -> list[dict]:
-    """Numbered sources S1..Sn: the only things a receipt may point at."""
+def recent_urls(home: Path, day: str, days: int = REPEAT_DAYS) -> set[str]:
+    """Source URLs the cards of the last `days` days were built from (`day` itself excluded, so a re-run is the same)."""
+    out: set[str] = set()
+    for n in range(1, days + 1):
+        p = Path(home) / "reel-cards" / (date.fromisoformat(day) - timedelta(days=n)).isoformat() / "cards.json"
+        try:
+            cards = json.loads(p.read_text())["cards"]
+        except (OSError, ValueError, KeyError):   # no cards that day, or a broken file: nothing to exclude
+            continue
+        for c in cards:
+            out |= set(c.get("sources") or [])
+            out |= {i.get("receipt") or "" for i in c.get("inserts") or []}
+    return {u for u in out if u.startswith(("http://", "https://"))}
+
+
+def sources(hot: dict, corpus: list[dict], skip: set[str] = frozenset()) -> list[dict]:
+    """Numbered sources S1..Sn: the only things a receipt may point at. URLs in `skip` are left out and the next in
+    line takes the place."""
     out = []
+    hot = {k: [x for x in hot.get(k, []) if x["url"] not in skip] for k in ("x_hot", "scout")}
+    corpus = [x for x in corpus if x["url"] not in skip]
     for x in hot.get("x_hot", [])[:8]:
         out.append({"kind": "x", "url": x["url"], "text": f"@{x['author']}: {x['text'][:240]}",
                     "evidence": f"{x['likes']} likes in {x['hours']:g} h, velocity {x['velocity']}x the author's "

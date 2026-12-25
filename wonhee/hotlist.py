@@ -5,7 +5,8 @@ Reads the automax scout DB read-only (it belongs to scout; we never write it). T
 - X posts (sources named "X: ..."): title "@user: text", summary "N likes, M reposts, V views on X · ...", a
   published time. velocity = likes per hour since published / that author's median likes per hour (author needs
   >= 3 items, else the source's median). hot = velocity >= HOT_X. A new post with many likes per hour beats an old
-  post with many likes, which is the point: we want what is breaking, not what was big.
+  post with many likes, which is the point: we want what is breaking, not what was big. Only posts scout first saw in
+  the last WINDOW_H hours count.
 - Everything else scout triaged `read` or `try` with score >= MIN_SCORE in the last WINDOW_H hours.
 
 Works with zero X items (the X source may not be running). Engine only: a path in, dicts out."""
@@ -88,11 +89,11 @@ def _connect(path: Path) -> sqlite3.Connection | None:
     return c
 
 
-def x_items(path: Path = SCOUT_DB, days: int = 7) -> list[dict]:
+def x_items(path: Path = SCOUT_DB, hours: int = WINDOW_H) -> list[dict]:
     c = _connect(path)
     if c is None:
         return []
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
     try:
         return [dict(r) for r in c.execute(
             "SELECT url, title, summary, published, source FROM item WHERE source LIKE 'X:%' AND seen >= ?", (since,))]

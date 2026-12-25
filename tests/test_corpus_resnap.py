@@ -92,3 +92,31 @@ def test_run_budget_stops_the_niche(tmp_path, monkeypatch):
     pull.pull(tmp_path, "creators", force=True, apify=fake, log=lambda s: None)
     assert len(fake.calls) == 1          # spent 0.2 + next est 0.23 would pass 0.3
     assert "run budget" in c.execute("SELECT note FROM spend WHERE what LIKE '%skipped'").fetchone()[0]
+
+
+def _spend(c, what, hours_ago, note=""):
+    at = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+    c.execute("INSERT INTO spend VALUES (?,?,?,?,?)", (at, f"apify:{what}", 0.0, 0, note))
+
+
+def test_due_clock_ignores_resnaps_and_skips(tmp_path):
+    c, cfg = _home(tmp_path, {}), {"every_hours": 72}
+    assert pull.due(c, "creators", cfg)                                 # never pulled
+    _spend(c, "creators:instagram-reel-scraper", 100)
+    _spend(c, "creators:resnap", 1)
+    _spend(c, "creators:skipped", 1, "acct:a budget")
+    _spend(c, "creators:error", 1, "resnap:d1: boom")
+    _spend(c, "cs-tech:instagram-reel-scraper", 1)
+    assert pull.due(c, "creators", cfg)
+    _spend(c, "creators:instagram-scraper", 71)
+    assert not pull.due(c, "creators", cfg)
+
+
+def test_due_backs_off_after_a_failed_pull(tmp_path):
+    c, cfg = _home(tmp_path, {}), {"every_hours": 72}
+    _spend(c, "creators:instagram-reel-scraper", 100)
+    _spend(c, "creators:error", 23, "acct:a: boom")
+    assert not pull.due(c, "creators", cfg)
+    c.execute("DELETE FROM spend WHERE what LIKE '%:error'")
+    _spend(c, "creators:error", 25, "acct:a: boom")
+    assert pull.due(c, "creators", cfg)

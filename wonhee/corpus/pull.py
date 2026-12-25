@@ -37,6 +37,7 @@ CHUNK = 5                    # accounts per actor run: a failed run loses little
 MONTHLY_CAP_USD = float(os.environ.get("WONHEE_MONTHLY_CAP_USD", "35"))   # all Wonhee Apify + LLM spend a month
 RESNAP_GRACE_DAYS = 2        # a missed mark is chased for 2 days, then given up (the next mark takes over)
 RESNAP_MAX = 60              # posts per resnap run
+ERROR_BACKOFF_H = 24         # a failed pull waits this long (or every_hours, if shorter) before the next try
 
 
 def niches_path(home: Path) -> Path:
@@ -77,11 +78,18 @@ def cap_allows(c, est_usd: float, cap: float | None = None, today: datetime | No
 
 
 def due(c, niche: str, cfg: dict) -> bool:
-    last = c.execute("SELECT MAX(at) FROM spend WHERE what LIKE ?", (f"apify:{niche}:%",)).fetchone()[0]
-    if not last:
-        return True
-    age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 3600
-    return age_h >= float(cfg.get("every_hours", 24))
+    """Only a pull that returned resets the clock: resnaps, cap skips and errors don't. A failed pull backs off
+    ERROR_BACKOFF_H, so it is retried sooner than every_hours but never on every timer tick (errors can cost money)."""
+    p = f"apify:{niche}:"
+    every = float(cfg.get("every_hours", 24))
+    ok = c.execute("SELECT MAX(at) FROM spend WHERE what LIKE ? AND what NOT IN (?,?,?)",
+                   (p + "%", p + "resnap", p + "skipped", p + "error")).fetchone()[0]
+    err = c.execute("SELECT MAX(at) FROM spend WHERE what = ? AND COALESCE(note, '') NOT LIKE 'resnap:%'",
+                    (p + "error",)).fetchone()[0]
+
+    def waited(at: str | None, hours: float) -> bool:
+        return not at or (datetime.now(timezone.utc) - datetime.fromisoformat(at)).total_seconds() / 3600 >= hours
+    return waited(ok, every) and waited(err, min(ERROR_BACKOFF_H, every))
 
 
 def _ingest(c, niche: str, items: list[dict], source: str) -> tuple[int, int]:

@@ -3660,8 +3660,9 @@ def cards_morning(settings, *, day: str | None = None, push: bool = True, engine
     home = Path(settings.home)
     day = day or date.today().isoformat()
     hot = hotlist.hot_list(Path(scout_db).expanduser() if scout_db else hotlist.SCOUT_DB)
-    corpus = rc.corpus_top(home)
-    srcs = rc.sources(hot, corpus)
+    recent = rc.recent_urls(home, day)
+    corpus = rc.corpus_top(home, limit=8 + len(recent))   # spares for the ones already carded
+    srcs = rc.sources(hot, corpus, recent)
     c = store.connect(home)
     used, usage, err = "template", {"tokens_in": 0, "tokens_out": 0}, ""
     cards: list[dict] = []
@@ -3700,7 +3701,8 @@ def cards_morning(settings, *, day: str | None = None, push: bool = True, engine
     for i, x in enumerate(cards, 1):
         x["card_id"] = f"{day}-{i}"
     header = (f"{len(hot['x_hot'])} hot X posts (of {hot['x_all']} scored), {len(hot['scout'])} scout picks, "
-              f"{len(corpus)} corpus top-decile cards. Engine: {used}" + (f" ({err})" if err else "") + ".")
+              f"{sum(s['kind'] == 'corpus' for s in srcs)} corpus top-decile cards, {len(recent)} sources carded in the "
+              f"last {rc.REPEAT_DAYS} days left out. Engine: {used}" + (f" ({err})" if err else "") + ".")
     out_dir = home / "reel-cards" / day
     out_dir.mkdir(parents=True, exist_ok=True)
     write_atomic(out_dir / "cards.md", rc.render_md(cards, day, header))

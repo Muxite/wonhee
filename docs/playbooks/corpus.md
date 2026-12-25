@@ -14,7 +14,7 @@ at filling enums from a catalog, and it runs for free all day. The corpus is alw
 
 | Step | Command | Lane | Notes |
 |---|---|---|---|
-| Pull | `corpus pull [--niche N] [--force]` | timer, every 2 h (pulls only when `every_hours` has passed) | Apify `instagram-reel-scraper` per 5 accounts, `instagram-hashtag-scraper` per tag. Budget: `WONHEE_CORPUS_APIFY_CAP` (4.50) per Apify cycle (15th to 14th). First pull 2026-12-16: 377 posts for US$0.96 |
+| Pull | `corpus pull [--niche N] [--force]` | timer, every 2 h (pulls only when `every_hours` has passed since the last pull that returned; resnaps and cap skips don't reset it; a failed pull waits 24 h) | Apify `instagram-reel-scraper` per 5 accounts, `instagram-hashtag-scraper` per tag. Budget: `WONHEE_CORPUS_APIFY_CAP` (4.50) per Apify cycle (15th to 14th). First pull 2026-12-16: 377 posts for US$0.96 |
 | Feed posts | `posts_per_account: N` in niches.yaml | with the pull | the reel scraper skips carousels and photos, so these come from `instagram-scraper` (profile URLs, `resultsType: posts`). They have no public play count: ranked on **likes** in their own table, never mixed with reel plays (2026-12-17) |
 | Prep | `corpus work --lane prep [--forever]` | CPU, `wonhee-corpus-prep.service` (3 GB cap, nice 10) | download, 1 fps tesseract OCR (dedup consecutive), faster-whisper `small` int8 on CPU (`WONHEE_CORPUS_WHISPER`), one contact sheet kept, video deleted. ~38 s a reel |
 | Extract | `corpus work --lane extract [--forever]` | intern, `wonhee-corpus-extract.service` | one call per post, ~20 s, one retry on validation. Stands aside 03:20-06:45 Toronto (intern exam + kaizen; `WONHEE_CORPUS_QUIET`) |
