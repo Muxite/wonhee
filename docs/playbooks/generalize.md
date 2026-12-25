@@ -23,7 +23,7 @@ Lossless rule: the feature matches the script on its own job, in every way you c
    values already in the project's README.
 3. **DESIGN.md row first** (status `approved`): contract, flags, which script it replaces, the number that proves it.
 4. **Engine in `wonhee/edit/` or `analyze/`, then CLI and MCP twin.** First gate: a Wonhee command on the branch
-   (`uv run wonhee ...`), no project script. A renamed project script is not a feature (a rule; no round of the first run broke it).
+   (`uv run wonhee ...`), no project script. A renamed project script is not a feature (the last pass of AUT-468).
 5. **Lossless comparison** against the original with the measuring script (`wonhee breakdown new.mp4 --golden old.mp4`
    for a reel; watch `compare.mp4`). Peak memory goes in the same table.
 6. **The reviewer runs the command and measures again** on its own render. A maker's `compare.md` is not a
