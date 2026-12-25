@@ -1,0 +1,43 @@
+{
+  "doc": "AUT-461: the 'here we go' hackathon-transfer poster (a logo graphic over a dithered band, a subject cutout optionally centred in the logo's own hole, a dot-matrix title band with subtitle and a CTA sticker). One spec; pass canvas_h 1350 for a feed post or 1920 for a story/reel cover.",
+  "slots": {
+    "canvas_w": {"default": 1080, "doc": "canvas width"},
+    "canvas_h": {"default": 1350, "doc": "canvas height: 1350 (post) or 1920 (story)"},
+    "palette": {"default": "popart-yellow", "doc": "named palette or a list of colours"},
+    "bg_photo": {"default": "none", "doc": "input index for the dithered backdrop, or \"none\" for a flat canvas.bg"},
+    "bg_effect": {"default": "dither-photo", "doc": "art effect name run over bg_photo, or null for a plain photo"},
+    "bg_effect_params": {"default": {}, "doc": "params for bg_effect, e.g. {\"cols\": 140, \"colors\": \"#bcd2ff,#2a52c9\"}"},
+    "logo": {"default": 0, "doc": "input index of the logo photo (vector/flat mark on a plain or soft-gradient ground)"},
+    "logo_box": {"default": {"x": 0.08, "y": 0.02, "w": 0.84, "h": 0.42}, "doc": "where the logo's clean cutout sits"},
+    "logo_outline": {"default": "#1b1030", "doc": "logo outline colour"},
+    "subject": {"default": 1, "doc": "input index of the person photo"},
+    "subject_box": {"default": {"x": 0.08, "y": 0.02, "w": 0.84, "h": 0.42}, "doc": "subject's box; same as logo_box when subject_shape is \"logo\" (centres the face in the logo's hole)"},
+    "subject_shape": {"default": "rect", "doc": "rect (plain cutout) or logo (clip + centre inside the logo slot's traced shape)"},
+    "title": {"default": "HERE WE GO", "doc": "dot-matrix title text"},
+    "title_box": {"default": {"x": 0.05, "y": 0.78, "w": 0.9, "h": 0.1}, "doc": "title box"},
+    "band_colour": {"default": "pal:1", "doc": "band behind the title/subtitle/cta"},
+    "band_h": {"default": 0.28, "doc": "band height as a fraction of the canvas"},
+    "subtitle": {"default": "", "doc": "one line under the title, empty = none"},
+    "subtitle_box": {"default": {"x": 0.06, "y": 0.9, "w": 0.6, "h": 0.06}, "doc": "subtitle box"},
+    "cta": {"default": "", "doc": "sticker label text (e.g. \"Going too? DM me\"), empty = none"},
+    "cta_box": {"default": {"x": 0.62, "y": 0.895, "w": 0.32, "h": 0.06}, "doc": "CTA sticker box"},
+    "ink": {"default": "#ffffff", "doc": "title/CTA ink colour"}
+  },
+  "layout": {
+    "canvas": {"w": "slot:canvas_w", "h": "slot:canvas_h", "bg": "#ffffff"},
+    "palette": "slot:palette",
+    "layers": [
+      {"type": "photo", "src": "slot:bg_photo", "fit": "cover", "box": {"x": 0, "y": 0, "w": 1, "h": 1},
+       "effect": "slot:bg_effect", "effect_params": "slot:bg_effect_params"},
+      {"type": "photo", "src": "slot:logo", "fit": "contain", "box": "slot:logo_box", "mask": "logo", "cutout": true,
+       "outlines": [{"width_frac": 0.012, "colour": "slot:logo_outline"}]},
+      {"type": "photo", "src": "slot:subject", "fit": "cover", "box": "slot:subject_box", "cutout": true,
+       "focus": "subject", "shape": "slot:subject_shape", "logo_src": "slot:logo"},
+      {"type": "band", "side": "bottom", "h_frac": "slot:band_h", "colour": "slot:band_colour"},
+      {"type": "dotmatrix", "content": "slot:title", "box": "slot:title_box", "colour": "slot:ink", "align": "center"},
+      {"type": "text", "content": "slot:subtitle", "box": "slot:subtitle_box", "preset": "outline", "align": "left",
+       "colour": "slot:ink", "size_frac": 0.028},
+      {"type": "sticker", "kind": "label", "content": "slot:cta", "box": "slot:cta_box", "colours": ["#ffffff", "pal:2"]}
+    ]
+  }
+}
