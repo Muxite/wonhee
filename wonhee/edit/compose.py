@@ -14,7 +14,8 @@ Layer kinds, painted in order: photo, pattern, shape, sticker, text, band, dotma
 open. Poster layers (AUT-461, docs/specs/2026-12-25-poster-compose-layers.md): a photo layer's `effect` runs a
 `wonhee.art` effect over its fitted content; `mask: "logo"` traces a flat/vector logo instead of a subject;
 `shape: "logo"` + `logo_src` clips (and, with `focus: subject`, centres) a photo inside another input's traced
-logo shape; `dotmatrix` draws `art/dotkit.py`'s dot-matrix title.
+logo shape; `dotmatrix` draws `art/dotkit.py`'s dot-matrix title; a text-like layer's `safe_zone: false` lets it
+sit in the IG button/caption zones (a full-bleed poster format, not a spoken-caption reel).
 """
 from __future__ import annotations
 
@@ -106,6 +107,8 @@ class Layer(BaseModel):
     logo_src: int | None = None  # shape "logo": input index whose logo_mask becomes this layer's clip shape
     effect: str | None = None  # a wonhee.art effect name, run over the photo's fitted content (RGB; alpha kept)
     effect_params: dict | None = None  # params for `effect` (its own defaults fill in the rest)
+    safe_zone: bool = True  # false: this text-like layer may sit in the IG button/caption zones (a full-bleed poster
+    # format, not a spoken-caption reel where the viewer's thumb would cover it)
     # pattern / shape / sticker colours
     colours: list[str] | None = None
     density: float = Field(default=0.5, ge=0, le=1)
@@ -720,7 +723,7 @@ def layer_box(ly: Layer, c: Ctx, index: int, safe: bool = True) -> tuple[int, in
     """The layer's pixel box; text-like layers are moved into the safe zone (and noted) on tall canvases."""
     W, H = c.W, c.H
     box = (round(ly.box.x * W), round(ly.box.y * H), round((ly.box.x + ly.box.w) * W), round((ly.box.y + ly.box.h) * H))
-    if safe and ly.type in ("text", "sticker", "dotmatrix", *WORD_TYPES):
+    if safe and ly.safe_zone and ly.type in ("text", "sticker", "dotmatrix", *WORD_TYPES):
         box, moved = safe_box(box, W, H, ly.rotate)
         if moved:
             c.notes.adjusted.append(f"layer {index} ({ly.type}) moved into the safe zone")
