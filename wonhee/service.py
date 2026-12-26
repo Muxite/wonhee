@@ -2426,6 +2426,32 @@ RECOLOR_EXAMPLE = {
 }
 
 
+def dot_title(text: str, out: str, *, box: str = "992x152", colour: str = "#ffffff", dot: float = 0.8,
+              letter_spacing: int = 1, word_gap: int = 3, align: str = "center", shape: str = "round",
+              background: str | None = None) -> tuple[bool, str]:
+    """A dotted title that fills its box (engine wonhee/edit/dottitle.py). Writes a transparent PNG of exactly the
+    box size (or on `background`, a colour) and reports the ink size, dot size, pitch and which side limited it."""
+    from PIL import Image
+    from wonhee.edit.dottitle import render_dot_title
+    try:
+        bw, bh = (int(v) for v in box.lower().split("x"))
+        t = render_dot_title(text, (bw, bh), colour=colour, dot=dot, letter_spacing=letter_spacing,
+                             word_gap=word_gap, align=align, shape=shape)
+    except ValueError as e:
+        return False, f"dottitle: {e}"
+    img = t.image
+    if background:
+        base = Image.new("RGBA", img.size, background)
+        base.alpha_composite(img)
+        img = base
+    dest = Path(out)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    img.save(dest)
+    iw, ih = t.ink_size
+    return True, (f"dottitle: {text!r} -> {dest} ({bw}x{bh}); ink {iw}x{ih} px at {t.ink[:2]}, {t.rows}x{t.cols} dots, "
+                  f"dot {t.diameter} px, pitch {t.pitch:.2f} px, limited by {t.limit}")
+
+
 def photobash(images: list[str], out: str, *, spec: str | None = None, style: str = "film", seed: int = 0,
               size: str = "1080x1350") -> tuple[bool, str]:
     """Photobash several photos into one picture (engine wonhee/art/photobash.py, usage docs/production/photobash.md).
