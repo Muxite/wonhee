@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -184,6 +185,46 @@ def test_preview_refuses_a_broken_photo(tmp_path):
     (tmp_path / "x.JPG").write_bytes(b"not a photo")
     with pytest.raises(ValueError, match="unreadable"):
         pc.preview([tmp_path / "x.JPG"], tmp_path / "out.jpg")
+
+
+def test_a_raw_whose_pixels_cannot_be_decoded_shows_the_jpeg_inside_it_upright(tmp_path, monkeypatch):
+    rawpy = pytest.importorskip("rawpy")
+    side = _scene(6)   # stored on its side, 1200 wide
+
+    class Raw:
+        sizes = SimpleNamespace(width=1200, height=800, flip=6)
+        thumb = cv2.imencode(".jpg", side)[1].tobytes()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def postprocess(self, **kw):
+            raise rawpy.LibRawFileUnsupportedError(b"no")
+
+        def extract_thumb(self):
+            return SimpleNamespace(data=self.thumb)
+    monkeypatch.setattr(rawpy, "imread", lambda p: Raw())
+    got = pc.preview([tmp_path / "x.dng"], tmp_path / "out.jpg", side=600)
+    im = cv2.imread(str(tmp_path / "out.jpg"))
+    assert got["raw"] and (got["width"], got["height"]) == (800, 1200) and im.shape[:2] == (600, 400)
+    want = cv2.resize(cv2.rotate(side, cv2.ROTATE_90_CLOCKWISE), (400, 600), interpolation=cv2.INTER_AREA)
+    assert np.abs(im.astype(int) - want).mean() < 12
+    Raw.thumb = b"junk"
+    with pytest.raises(ValueError, match="unreadable"):
+        pc.preview([tmp_path / "x.dng"], tmp_path / "out.jpg")
+
+
+def test_one_broken_photo_does_not_stop_the_day(tmp_path, capsys):
+    day = tmp_path / "day"
+    day.mkdir()
+    cv2.imwrite(str(day / "good.jpg"), _scene(1))
+    (day / "bad.jpg").write_bytes(b"not a photo")
+    pc.main(["prep", str(day), str(tmp_path / "work")])
+    g = json.loads((tmp_path / "work" / "groups.json").read_text())
+    assert list(g["frames"]) == ["good"] and "left out bad" in capsys.readouterr().out
 
 
 def test_prep_carries_on_where_it_stopped(tmp_path, monkeypatch):

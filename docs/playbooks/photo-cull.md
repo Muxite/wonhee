@@ -40,6 +40,9 @@ On a laptop with 16 threads, CPU only, two real days (145 and 172 photos, camera
 
 - **Groups against the owner's own pruning** (172 photos he had already cut to 40): 21 same-framing sets holding 56 photos.
   He kept none in 13, one in 7, two in 1. So at most one winner per set held in 20 of 21.
+- **Phone raws:** some `.dng` files are JPEGs under a raw name; `prep` lists them and treats them as JPEGs. Some real ones
+  open but LibRaw can't decode them, so the embedded JPEG is used. A photo nothing can read is left out and named, and the
+  rest of the day goes on.
 - **Speed:** first full `prep` 311 s for 145 photos, about 215 s per 100 (reading raws and measuring is most of it). Matching
   alone took 76 s for 145 and 112 s for 172. A second run reuses the previews.
 - **Memory:** peak 1.8 GB on the full run, 1.6 GB for matching 172 photos.

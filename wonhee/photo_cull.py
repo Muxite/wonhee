@@ -71,8 +71,28 @@ def _develop(raw: Path, half: bool):
     import cv2
     import rawpy
     with rawpy.imread(str(raw)) as r:   # half size skips demosaicing: about 5x faster and a quarter of the memory
-        return cv2.cvtColor(r.postprocess(use_camera_wb=True, no_auto_bright=True, output_bps=8, bright=1.6,
-                                          half_size=half), cv2.COLOR_RGB2BGR)
+        try:
+            return cv2.cvtColor(r.postprocess(use_camera_wb=True, no_auto_bright=True, output_bps=8, bright=1.6,
+                                              half_size=half), cv2.COLOR_RGB2BGR)
+        except rawpy.LibRawError:   # a phone DNG with newer compression: LibRaw reads its header but not its pixels
+            pass
+    with rawpy.imread(str(raw)) as r:   # opened again: after a failed decode LibRaw no longer hands out the JPEG
+        return _embedded(r)
+
+
+def _embedded(r):
+    """The full-size JPEG a phone puts inside its raw, turned the way the raw says."""
+    import cv2
+    import numpy as np
+    import rawpy
+    try:
+        im = cv2.imdecode(np.frombuffer(r.extract_thumb().data, np.uint8), cv2.IMREAD_COLOR)
+    except (rawpy.LibRawError, cv2.error, ValueError):
+        im = None
+    if im is None:
+        raise ValueError("unreadable photo: raw pixels cannot be decoded and there is no JPEG inside")
+    turn = {5: cv2.ROTATE_90_COUNTERCLOCKWISE, 6: cv2.ROTATE_90_CLOCKWISE}.get(r.sizes.flip)
+    return cv2.rotate(im, turn) if turn is not None and im.shape[1] > im.shape[0] else im
 
 
 def _raw_shape(raw: Path) -> tuple[int, int] | None:
@@ -316,16 +336,23 @@ def prep(day: Path, work: Path) -> list[dict]:
     info = json.loads(seen.read_text(encoding="utf-8")) if seen.exists() else {}
     info = {s: i for s, i in info.items() if s in photos and (work / f"{s}.jpg").exists()}
     todo = [s for s in photos if s not in info]
+    unreadable = {}
+
+    def one(s):
+        try:
+            return preview(photos[s], work / f"{s}.jpg")
+        except ValueError as e:   # one broken file must not stop a day of 300; it is named at the end
+            unreadable[s] = str(e)
     with ThreadPoolExecutor(BATCH) as ex:   # full-size frames: only BATCH of them are ever in memory
         for k in range(0, len(todo), BATCH):
             part = todo[k:k + BATCH]
-            info.update(zip(part, ex.map(lambda s: preview(photos[s], work / f"{s}.jpg"), part)))
+            info.update({s: i for s, i in zip(part, ex.map(one, part)) if i})
             seen.write_text(json.dumps(info), encoding="utf-8")   # a stopped run carries on from here
-    info = {s: info[s] for s in photos}
+    info = {s: info[s] for s in photos if s in info}
     found = matches({s: work / f"{s}.jpg" for s in info})
     scenes = arrange(info, found)
     (work / "groups.json").write_text(json.dumps({"day": day.name, "scenes": scenes, "frames": info,
-                                                  "clock": clock_offsets(info, found)}, indent=1), encoding="utf-8")
+                                                  "clock": clock_offsets(info, found), "unreadable": unreadable}, indent=1), encoding="utf-8")
     return scenes
 
 
@@ -611,8 +638,10 @@ def main(argv: list[str] | None = None) -> None:
     if a.cmd == "prep":
         for sc in prep(*p):
             print(sc["id"], " | ".join(" ".join(st["frames"]) for st in sc["sets"]))
-        info = json.loads((p[1] / "groups.json").read_text(encoding="utf-8"))["frames"]
-        fake = [i["file"] for i in info.values() if i.get("fake_raw")]
+        g = json.loads((p[1] / "groups.json").read_text(encoding="utf-8"))
+        for s, why in g["unreadable"].items():
+            print(f"left out {s}: {why}")
+        fake = [i["file"] for i in g["frames"].values() if i.get("fake_raw")]
         if fake:
             print(f"{len(fake)} raw files hold no raw data, only a JPEG: {' '.join(fake)}")
     elif a.cmd == "screen":
