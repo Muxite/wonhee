@@ -89,7 +89,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 | technique | kind | purpose | status | p | chain | also called |
 |---|---|---|---|---|---|---|
 | **Tracked callout (dot, line, label)** `tracked_callout` | effect | clarity | built | 1 | point_track -> keyframe_ease -> text_render | label that follows, arrow on him, pointer, annotation follows, name tag follows |
-| **Blur / pixelate that follows (faces, private screens)** `blur_follow` | effect | clarity | partial | 2 | alpha_matte -> point_track | censor, blur face, hide screen, keep window |
+| **Blur / pixelate that follows (faces, private screens)** `blur_follow` | effect | clarity | built | 2 | alpha_matte -> point_track -> face | censor, blur face, hide screen, keep window |
 | **Stabilize a handheld shot** `stabilize_shot` | effect | clarity | built | 2 | stabilize | stabilise, remove shake, smooth camera |
 
 ### transitions
@@ -211,7 +211,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 | `stabilize` Stabilize / restore motion | remove camera motion for a region, work on it still, then put the motion back | 3 | none yet |
 | `optical_flow` Optical flow | dense per-pixel motion between frames (motion blur, retiming, mask propagation) | 2 | opencv-dis |
 | `depth` Depth | relative near/far per frame, temporally stable for video | 3 | da2-small |
-| `face` Face boxes | largest face per sample, grown for hair and chin | 6 | yunet |
+| `face` Face boxes | largest face per sample, grown for hair and chin | 7 | yunet |
 | `pose` Body / hand pose | body, hand and face keypoints (finger tips for holdouts, wrists for callouts) | 0 | none yet |
 | `words` Word timings | transcript with a start/end per word | 8 | faster-whisper |
 | `beat_grid` Beat grid | bpm, phase, downbeats, hits and sections of the music bed | 4 | beatgrid |

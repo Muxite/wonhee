@@ -76,12 +76,15 @@ def track_box(frames: list[np.ndarray], box: tuple[float, float, float, float], 
 
 
 def track_plane(frames: list[np.ndarray], quad: list[tuple[float, float]], *, start: int = 0,
-                sigma: float = 1.0) -> list[np.ndarray | None]:
+                sigma: float = 1.0, conf_out: list[bool] | None = None) -> list[np.ndarray | None]:
     """Four corners (TL, TR, BR, BL px on frame `start`) through the clip as a homography per frame.
 
     ORB re-acquisition against the reference frame (vendored OpenCV PlaneTracker) where it finds enough matches;
     otherwise the corners ride LK from the previous frame, so a plain screen with few features still tracks.
-    Corners are smoothed over time. Returns a (4, 2) float32 per frame, None where it never locked."""
+    Corners are smoothed over time. Returns a (4, 2) float32 per frame, None where it never locked. `conf_out`, if
+    given, is filled in place (same length and order as the return) with True where the homography re-acquired the
+    plane this frame and False where it only rode LK from the previous frame (a caller that must fail safe treats
+    False as low confidence: grow the covered area instead of trusting the tight corners)."""
     from wonhee.fx.vendor.plane_tracker import PlaneTracker
 
     q0 = np.float32(quad)
@@ -94,6 +97,8 @@ def track_plane(frames: list[np.ndarray], quad: list[tuple[float, float]], *, st
     n = len(frames)
     out: list[np.ndarray | None] = [None] * n
     out[start] = q0
+    locked = [False] * n
+    locked[start] = True
     lk = track_points(frames, [tuple(p) for p in q0], start=start, sigma=0)
     for i in range(n):
         if i == start:
@@ -101,8 +106,12 @@ def track_plane(frames: list[np.ndarray], quad: list[tuple[float, float]], *, st
         found = pt.track(frames[i]) if len(pt.targets[0].keypoints) >= 10 else []
         if found:
             out[i] = cv2.perspectiveTransform(q0.reshape(1, -1, 2), found[0].H).reshape(4, 2)
+            locked[i] = True
         else:
             out[i] = np.float32(lk[i])
+            locked[i] = False
+    if conf_out is not None:
+        conf_out[:] = locked
     if sigma > 0:
         arr = np.stack(out)  # (n, 4, 2)
         for c in range(4):
