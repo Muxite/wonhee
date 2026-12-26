@@ -440,8 +440,10 @@ def _cmd_fx(a, settings) -> int:
     elif a.sub == "why":
         print(service.fx_why(" ".join(a.technique)))
     else:
-        text = service.fx_run(settings, a.technique, Path(a.clip), Path(a.out),
-                              json.loads(a.params) if a.params else {}, matte=a.matte, progress=print)
+        params = json.loads(a.params) if a.params else {}
+        if a.strength is not None:
+            params["strength"] = a.strength
+        text = service.fx_run(settings, a.technique, Path(a.clip), Path(a.out), params, matte=a.matte, progress=print)
         print(text)
         return 1 if " FAIL " in f" {text} " else 0
     return 0
@@ -1225,6 +1227,7 @@ def _parser() -> argparse.ArgumentParser:
     n = s.add_parser("run"); n.add_argument("technique"); n.add_argument("clip"); n.add_argument("--out", required=True)
     n.add_argument("--params", help="JSON, e.g. '{\"text\": \"MAX\", \"occluders\": [\"hand\"]}'")
     n.add_argument("--matte", help="matte method: sam2-track (default, GPU), birefnet, u2net")
+    n.add_argument("--strength", type=float, help="stabilize_shot: 0 light .. 1 heavy (default 0.6); same as --params")
     n.set_defaults(fn=_cmd_fx)
     s = sub.add_parser("bundle", help="measure a clip's primitives once (matte per prompt, face, words, beats, "
                                       "depth), cached by content and method version")

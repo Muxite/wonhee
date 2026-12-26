@@ -21,7 +21,8 @@ from wonhee.nodes.subtitles import save_text
 
 class FxParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    technique: Literal["text_behind", "freeze_cutout", "spotlight", "loupe", "callout", "punch_in", "screen_insert"]
+    technique: Literal["text_behind", "freeze_cutout", "spotlight", "loupe", "callout", "punch_in", "screen_insert",
+                       "stabilize_shot"]
     params: dict = Field(default_factory=dict, description="the technique's own arguments, as `wonhee fx run --params`")
     matte: Literal["sam2-track", "birefnet", "u2net"] | None = Field(
         default=None, description="matte method; none = the catalog default (sam2-track, GPU)")
