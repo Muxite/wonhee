@@ -236,7 +236,7 @@ def test_mcp_server_tools_and_call(settings):
                      "voice_check": {"text", "kind"}, "voice_rules": set(),
                      "joke_card": {"action", "folder", "fields"},
                      "ideas": {"topic", "n", "top", "out", "model"},
-                     "audio": {"file", "preset", "check", "isolate", "music_db", "out"},
+                     "audio": {"file", "preset", "check", "isolate", "music_db", "out", "sync_with"},
                      "track": {"video", "prompt", "box", "start", "dur", "out"},
                      "depth": {"image", "blur", "focus", "out"},
                      "filter_show": {"name", "cube"}, "filter_calibrate": {"photos", "n", "engine"}, "shots": {"query", "video", "k", "find"}, "workers": set(),
