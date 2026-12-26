@@ -934,8 +934,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")
     s.add_argument("--relation", choices=["ours", "friend", "external"]); s.set_defaults(fn=_cmd_inspire)
     s = sub.add_parser("breakdown", help="measured shot-by-shot breakdown of a reel as a VIDEO.md package; with "
-                       "--golden, a measured pass/warn/fail compare against the golden (CPU, no model)")
-    s.add_argument("video"); s.add_argument("-o", "--out", help="package folder, or the compare .md file")
+                       "--golden, a measured pass/warn/fail compare against the golden (CPU, no model); a picture "
+                       "path instead of a video needs --golden and runs the still compare (element positions, "
+                       "sizes, colours, missing/extra pieces, texture density)")
+    s.add_argument("video", help="a reel, or a picture (png/jpg/webp/bmp) to measure against --golden")
+    s.add_argument("-o", "--out", help="package folder, or the compare .md file")
     s.add_argument("--layout", choices=["full", "codesweat"], default="full",
                    help="regions to track; codesweat = the G1 stack (top / band / face)")
     s.add_argument("--full", action="store_true", help="measure every frame at the native rate (dips, jump cuts, "
