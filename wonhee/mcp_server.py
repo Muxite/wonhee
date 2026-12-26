@@ -391,6 +391,18 @@ def larp(task: str, image: str | None = None, video: str | None = None, pick: in
 
 @mcp.tool()
 @_guard
+def dottitle(text: str, out: str, box: str = "992x152", colour: str = "#ffffff", dot: float = 0.8,
+             letter_spacing: int = 1, word_gap: int = 3, align: str = "center", shape: str = "round",
+             background: str | None = None) -> str:
+    """Dotted title: `text` drawn as equal dots whose ink fills `box` (WxH px) on the side that limits it, written
+    to PNG `out` (transparent unless `background`). `dot` is the dot size as a fraction of the pitch; spacing is in
+    dot columns. Same engine as the compose `dottitle` layer and the `dots-title` art effect. Never publishes."""
+    return service.dot_title(text, out, box=box, colour=colour, dot=dot, letter_spacing=letter_spacing,
+                             word_gap=word_gap, align=align, shape=shape, background=background)[1]
+
+
+@mcp.tool()
+@_guard
 def photobash(images: list[str], out: str, spec: str | None = None, style: str = "film", seed: int = 0,
               size: str = "1080x1350") -> str:
     """Photobash: layer several photos (masks, blend modes, art effects, a finishing stack) into one picture `out`.

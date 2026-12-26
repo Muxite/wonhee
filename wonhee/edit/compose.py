@@ -9,7 +9,7 @@ seeded with seed + layer index, and nothing reads the clock).
 Reuses edit/text.py for every glyph (emoji and CJK included; its `sticker` preset is the two-stroke slanted one) and
 the mask engine (edit/mask.py) for `cutout`.
 
-Layer kinds, painted in order: photo, pattern, shape, sticker, text, band. The layer type is the field `type`
+Layer kinds, painted in order: photo, pattern, shape, sticker, text, band, dottitle (dots that fill their box). The layer type is the field `type`
 (the spec's `kind` is the subkind: pattern kind, shape kind, sticker kind), a naming choice the spec left open.
 """
 from __future__ import annotations
@@ -86,7 +86,7 @@ class TimeSpan(BaseModel):
 class Layer(BaseModel):
     """One layer. Only the fields of its `type` are read; the rest must stay at their defaults' meaning."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    type: Literal["photo", "pattern", "shape", "sticker", "text", "band", "captions", "stack", "list"]
+    type: Literal["photo", "pattern", "shape", "sticker", "text", "band", "captions", "stack", "list", "dottitle"]
     box: Box = Box()
     rotate: float = Field(default=0.0, ge=-180, le=180)
     opacity: float = Field(default=1.0, ge=0, le=1)
@@ -146,6 +146,10 @@ class Layer(BaseModel):
     at_ms: list[int] | None = None  # list: when each of `items` becomes active (else spread over the layer's time)
     keyword_colours: dict[str, str] | None = None  # list: entry text -> colour
     scroll_ms: int = Field(default=470, ge=0, le=2000)  # list: how long the scroll to the next entry takes
+    dot: float = Field(default=0.8, ge=0.2, le=1.0)  # dottitle: dot diameter as a fraction of the dot pitch
+    letter_spacing: int = Field(default=1, ge=0, le=6)  # dottitle: blank dot columns between letters
+    word_gap: int = Field(default=3, ge=0, le=12)  # dottitle: blank dot columns for a space
+    dot_shape: Literal["round", "square"] = "round"  # dottitle
     marks: dict[str, str] | None = None  # captions: spoken word (lowercase, no punctuation) -> footnote marker after its first use
 
     @field_validator("kind")
@@ -651,7 +655,7 @@ def layer_box(ly: Layer, c: Ctx, index: int, safe: bool = True) -> tuple[int, in
     """The layer's pixel box; text-like layers are moved into the safe zone (and noted) on tall canvases."""
     W, H = c.W, c.H
     box = (round(ly.box.x * W), round(ly.box.y * H), round((ly.box.x + ly.box.w) * W), round((ly.box.y + ly.box.h) * H))
-    if safe and ly.type in ("text", "sticker", *WORD_TYPES):
+    if safe and ly.type in ("text", "sticker", "dottitle", *WORD_TYPES):
         box, moved = safe_box(box, W, H, ly.rotate)
         if moved:
             c.notes.adjusted.append(f"layer {index} ({ly.type}) moved into the safe zone")
@@ -708,7 +712,7 @@ def layer_image(ly: Layer, i: int, c: Ctx, content: str | None = None) -> tuple[
         y0 = 0 if ly.side == "top" else H - bh
         return Image.new("RGBA", (W, bh), colour(ly.colour or "#000000", c.pal)), (0, y0, W, y0 + bh)
     text = ly.content if content is None else content
-    if ly.type in ("text", "sticker") and not (text or "").strip() and not ly.items:
+    if ly.type in ("text", "sticker", "dottitle") and not (text or "").strip() and not ly.items:
         return None  # an empty slot draws nothing
     box = layer_box(ly, c, i)
     bw, bh = max(1, box[2] - box[0]), max(1, box[3] - box[1])
@@ -724,6 +728,11 @@ def layer_image(ly: Layer, i: int, c: Ctx, content: str | None = None) -> tuple[
     elif ly.type == "sticker":
         img = _sticker(ly if content is None else ly.model_copy(update={"content": content}), (bw, bh), c.pal, rng, H,
                        c.short)
+    elif ly.type == "dottitle":  # dots that fill the box (edit/dottitle.py)
+        from wonhee.edit.dottitle import render_dot_title
+        img = render_dot_title(text or "", (bw, bh), colour=colour(ly.colour or "#ffffff", c.pal), dot=ly.dot,
+                               letter_spacing=ly.letter_spacing, word_gap=ly.word_gap, align=ly.align,
+                               shape=ly.dot_shape).image
     else:  # text
         spec = text_spec(ly, c.pal, text or "")  # colours go through text._style
         img = backed_block(spec, (bw, bh), H) if spec.box in ("box", "pill") else T.render_block(spec, (bw, bh), H)

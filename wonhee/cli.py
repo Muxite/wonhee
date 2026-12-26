@@ -568,6 +568,13 @@ def _cmd_picmerge(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_dottitle(a, settings) -> int:
+    ok, text = service.dot_title(a.text, a.out, box=a.box, colour=a.colour, dot=a.dot, letter_spacing=a.letter_spacing,
+                                 word_gap=a.word_gap, align=a.align, shape=a.shape, background=a.background)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_photobash(a, settings) -> int:
     if a.images[0] in service.PHOTOBASH_ACTIONS:  # realistic mode: photobash <action> [target]
         if len(a.images) > 2:
@@ -823,6 +830,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--ramp", action="store_true", help="animate the first moves, then skip through the rest")
     s.add_argument("--out", metavar="DIR", help="default: data/picmerge/<date>/")
     s.set_defaults(fn=_cmd_picmerge)
+    s = sub.add_parser("dottitle", help="a title made of dots that fills its box (WxH) on the limiting side, to a PNG")
+    s.add_argument("text")
+    s.add_argument("--out", required=True)
+    s.add_argument("--box", default="992x152", help="WxH px the ink fills (height or width, whichever limits first)")
+    s.add_argument("--colour", default="#ffffff")
+    s.add_argument("--dot", type=float, default=0.8, help="dot diameter / pitch, 0.2..1")
+    s.add_argument("--letter-spacing", type=int, default=1, help="blank dot columns between letters")
+    s.add_argument("--word-gap", type=int, default=3, help="blank dot columns for a space")
+    s.add_argument("--align", choices=["left", "center", "right"], default="center")
+    s.add_argument("--shape", choices=["round", "square"], default="round")
+    s.add_argument("--background", help="fill colour behind the dots (default transparent)")
+    s.set_defaults(fn=_cmd_dottitle)
     s = sub.add_parser("photobash", help="collage: layer photos with masks, blends and art effects; realistic: "
                        "photobash cutout|scene|check|bench|example (docs/production/photobash.md)")
     s.add_argument("images", nargs="+", help="collage: photos (the first is the base unless --spec says otherwise). "
