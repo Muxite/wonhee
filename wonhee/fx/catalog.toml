@@ -959,12 +959,12 @@ name = "Blur / pixelate that follows (faces, private screens)"
 aliases = ["censor", "blur face", "hide screen", "keep window"]
 section = "tracking"
 kind = "effect"
-chain = ["alpha_matte", "point_track"]
-status = "partial"
+chain = ["alpha_matte", "point_track", "face"]
+status = "built"
 purpose = ["clarity"]
 priority = 2
-engine = ""
-note = "the wake-up reel's keep-windows were hand-built on the SAM track; no named one-step tool yet"
+engine = "wonhee.fx.techniques:blur_follow"
+note = "AUT-501, 2026-12-26: box (plane-tracked, CPU) and faces (every-frame YuNet, all/largest/all-but:largest, CPU) built and measured; prompt (bundle matte) wired through the same report shape, not yet measured against a real screen"
 
 [[technique]]
 id = "stabilize_shot"

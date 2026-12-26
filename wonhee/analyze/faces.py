@@ -29,10 +29,8 @@ def model_path(models_dir: Path) -> Path:
     return p
 
 
-def track(src: Path, models_dir: Path, *, fps: float = 5.0, start: float = 0.0, end: float | None = None,
-          score: float = 0.6) -> tuple[list[Face], tuple[int, int]]:
-    """Largest face per sample at `fps` between start and end. Returns (faces, (w, h)); samples with no face are
-    left out."""
+def _detector(src, models_dir: Path, score: float):
+    """(cap, detector, vfps, n, (W, H), q) shared by `track` and `track_all`."""
     import cv2
 
     try:   # YuNet on OpenCV 5 prints a harmless 'targets are not supported' warning on every create
@@ -45,6 +43,20 @@ def track(src: Path, models_dir: Path, *, fps: float = 5.0, start: float = 0.0, 
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     q = 4 if min(W, H) >= 720 else 2
     det = cv2.FaceDetectorYN.create(str(model_path(models_dir)), "", (W // q, H // q), score)
+    return cap, det, vfps, n, (W, H), q
+
+
+def _grow(x, y, w, h, W, H) -> tuple[int, int, int, int]:
+    return (int(max(0, x - 0.08 * w)), int(max(0, y - 0.35 * h)), int(min(W, x + 1.08 * w)), int(min(H, y + 1.12 * h)))
+
+
+def track(src: Path, models_dir: Path, *, fps: float = 5.0, start: float = 0.0, end: float | None = None,
+          score: float = 0.6) -> tuple[list[Face], tuple[int, int]]:
+    """Largest face per sample at `fps` between start and end. Returns (faces, (w, h)); samples with no face are
+    left out."""
+    import cv2
+
+    cap, det, vfps, n, (W, H), q = _detector(src, models_dir, score)
     step = max(1, round(vfps / fps))
     f0 = int(start * vfps)
     f1 = min(n, int(end * vfps)) if end else n
@@ -58,7 +70,30 @@ def track(src: Path, models_dir: Path, *, fps: float = 5.0, start: float = 0.0, 
         if faces is None or not len(faces):
             continue
         x, y, w, h = (max(faces, key=lambda r: r[2] * r[3])[:4] * q).tolist()
-        out.append(Face(round(f / vfps, 3), (int(max(0, x - 0.08 * w)), int(max(0, y - 0.35 * h)),
-                                              int(min(W, x + 1.08 * w)), int(min(H, y + 1.12 * h)))))
+        out.append(Face(round(f / vfps, 3), _grow(x, y, w, h, W, H)))
+    cap.release()
+    return out, (W, H)
+
+
+def track_all(src: Path, models_dir: Path, *, start: float = 0.0, end: float | None = None,
+              score: float = 0.5) -> tuple[list[list[tuple[int, int, int, int]]], tuple[int, int]]:
+    """Every face box on every frame between start and end (no fps thinning: a censor following a turning face
+    needs every frame, not a sampled one it would have to interpolate). Returns (per-frame list of boxes, grown for
+    hair/chin like `track`; a frame with no detection gets an empty list, (w, h)). The caller decides how to fail
+    safe on an empty frame (hold the last known boxes, widen them)."""
+    import cv2
+
+    cap, det, vfps, n, (W, H), q = _detector(src, models_dir, score)
+    f0 = int(start * vfps)
+    f1 = min(n, int(end * vfps)) if end else n
+    cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
+    out = []
+    for _f in range(f0, f1):
+        ok, fr = cap.read()
+        if not ok:
+            break
+        _, faces = det.detect(cv2.resize(fr, (W // q, H // q)))
+        boxes = [] if faces is None else [_grow(*(r[:4] * q).tolist(), W, H) for r in faces]
+        out.append(boxes)
     cap.release()
     return out, (W, H)

@@ -25,6 +25,9 @@ def needs(technique: str, params: dict) -> tuple[list[str], list[str]]:
         need = [n for n in need if n != "words"]
     if technique == "callout" and params.get("box"):
         need = []
+    if technique == "blur_follow" and params.get("prompt"):
+        need = ["matte"]
+        prompts = [params["prompt"]]
     return need, prompts
 
 
@@ -69,6 +72,11 @@ def run(technique: str, src: Path, out: Path, params: dict | None = None, *, hom
         rep = fn(src, out, b=b, **p)
     elif technique == "loupe":
         rep = fn(src, out, box=tuple(p.pop("box")), **p)
+    elif technique == "blur_follow":
+        if p.get("box"):
+            p["box"] = tuple(p["box"])
+        p.pop("models_dir", None)   # always the clip bundle's own models dir, not a caller's
+        rep = fn(src, out, b, models_dir=home / "models", **p)
     else:
         if "times" in p:
             p["times"] = [tuple(t) for t in p["times"]]

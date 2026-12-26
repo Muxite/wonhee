@@ -3661,9 +3661,11 @@ def bundle(settings, src: Path, need: list[str], *, prompts: list[str] | None = 
 def fx_run(settings, technique: str, src: Path, out: Path, params: dict | None = None, *,
            matte: str | None = None, progress=None) -> str:
     """Run one hook/clarity technique (text_behind, freeze_cutout, spotlight, loupe, callout, punch_in,
-    screen_insert) on a clip. The primitives it needs are bundled first (cached). Writes <out> and
+    screen_insert, blur_follow) on a clip. The primitives it needs are bundled first (cached). Writes <out> and
     <out>.fx.json (the report with its checks). For text_behind pass text/preset/position/size_frac/at/colours in
-    params; occluders=["hand"] holds a hand above the title."""
+    params; occluders=["hand"] holds a hand above the title. For blur_follow pass exactly one of
+    box=[x,y,w,h]/faces="largest"|"all-but:largest"|"all"/prompt="laptop screen", plus style="blur"|"pixelate"|
+    "solid"."""
     from wonhee.fx import run as fxrun
     rep = fxrun.run(technique, Path(src).expanduser(), Path(out).expanduser(), params, home=settings.home,
                     matte=matte, progress=progress, lock=(_gpu_lock, _gpu_release))

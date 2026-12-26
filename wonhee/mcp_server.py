@@ -942,7 +942,8 @@ def fx_why(technique: str) -> str:
 @_guard
 def fx_run(technique: str, clip: str, out: str, params: dict | None = None, matte: str | None = None) -> str:
     """Run a hook/clarity technique on a clip: text_behind, freeze_cutout, spotlight, loupe, callout, punch_in,
-    screen_insert. Needed primitives are bundled first (cached). Writes out + <out>.fx.json with pass/fail checks."""
+    screen_insert, blur_follow. Needed primitives are bundled first (cached). Writes out + <out>.fx.json with
+    pass/fail checks."""
     return service.fx_run(get_settings(), technique, _in_path(clip), _out_path(out), params, matte=matte)
 
 

@@ -9,6 +9,8 @@ computing its own, and each returns a report with deterministic checks.
     callout         dot + line + label parented to a tracked box or the face
     punch_in        eased zoom on emphasis words (or hard alternating zoom across jump cuts), never cropping the face
     screen_insert   a picture or clip corner-pinned onto a tracked phone/monitor, fingers kept on top
+    blur_follow     blur/pixelate/solid cover that follows a tracked box, a bundle-matte prompt or faces; fails
+                    safe (covers more, not less, when tracking is unsure) and reports low-confidence ranges
 
 Selective on purpose (Muk, 2026-12-17): these serve a hook or make a point clearer. Polish-only looks live in vfx.py.
 Frames stream (decode -> process -> encode) so a 1080x1920 clip never sits in RAM whole; only tracking keeps a list,
@@ -684,10 +686,102 @@ def screen_insert(src: Path, dst: Path, insert: Path, quad: list[tuple[float, fl
     return rep
 
 
+# ------------------------------------------------------------------------------------------------ blur follow
+
+def blur_follow(src: Path, dst: Path, b: Bundle | None = None, *, box: tuple[float, float, float, float] | None = None,
+                prompt: str | None = None, faces: str | None = None, style: str = "blur", pad: float = 0.16,
+                start: float = 0.0, end: float | None = None, models_dir: Path | None = None) -> dict:
+    """Blur, pixelate or solid-fill a target that moves through the clip: `box` (x, y, w, h on frame `start`,
+    tracked as a turning plane so a panel held at an angle stays covered, not just its first pose), `prompt` (a
+    bundle matte, e.g. "laptop screen"), or `faces` ("largest", "all-but:largest" or "all", detected on every
+    frame, not sampled). Exactly one of the three.
+
+    Fails safe: `wonhee.edit.censor` pads every cover box, and pads it further on a frame where tracking could
+    not confirm the target (plane re-acquisition missed, or a face frame had no detection and is holding the last
+    known boxes) rather than trusting a tight, possibly-wrong box. Those frames are reported as
+    `low_confidence_ranges`. Checks: `full cover` fails if any frame in the window had a target to cover and
+    nothing was painted over it."""
+    from wonhee.edit import censor
+
+    if sum(bool(v) for v in (box, prompt, faces)) != 1:
+        raise FxError("blur_follow needs exactly one of box, prompt, faces")
+    c = clip(src)
+    f0, f1 = _window(c, start, end)
+
+    if box is not None:
+        tf, s = _track_frames(c, f0, f1)
+        tbox = tuple(v * s for v in box)
+        covers = censor.plane_cover(tf, tbox, w=round(c.w * s), h=round(c.h * s), start=0, pad=pad)
+        targets = [[(tuple(v / s for v in bx), conf)] for bx, conf in covers]
+        mode = f"box {tuple(round(v, 1) for v in box)}"
+    elif faces is not None:
+        from wonhee.analyze import faces as fz
+        if models_dir is None:
+            raise FxError("blur_follow faces= needs models_dir (the detector weights live under <home>/models)")
+        raw, (fw, fh) = fz.track_all(src, models_dir, start=start, end=end)
+        targets = censor.face_cover(raw, mode=faces, w=c.w, h=c.h, scale=(c.w / fw, c.h / fh), pad=pad)
+        mode = f"faces {faces}"
+    else:
+        path = _need_matte(b, prompt)
+        mstream = _hold_last(_grey_stream(path, (c.w, c.h)))
+        for _ in range(f0):   # the matte video is one frame per source frame; skip to the window's start
+            next(mstream)
+        targets = []
+        last = None
+        for i in range(f1 - f0):
+            m = next(mstream)
+            bbox = _bbox(ops.harden(m))
+            if bbox is not None:
+                last = bbox
+                targets.append([(censor.pad_box(bbox, c.w, c.h, pad), 1.0)])
+            elif last is not None:
+                targets.append([(censor.pad_box(last, c.w, c.h, pad * 1.8), 0.4)])
+            else:
+                targets.append([])
+        mode = f"prompt {prompt!r}"
+
+    wr = Writer(dst, (c.w, c.h), c.fps, src)
+    viewed = uncovered = 0
+    low_ranges: list[list[float]] = []
+    cur_low: list[float] | None = None
+    try:
+        for i, fr in enumerate(frames(src)):
+            if not (f0 <= i < f1):
+                wr.write(fr)
+                continue
+            boxes = targets[i - f0]
+            viewed += 1
+            out = fr
+            any_low = False
+            for bx, conf in boxes:
+                out = censor.apply_cover(out, bx, style=style)
+                any_low = any_low or conf < 1.0
+            if not boxes:
+                uncovered += 1
+            t = round(i / c.fps, 3)
+            if any_low:
+                cur_low = [t, t] if cur_low is None else [cur_low[0], t]
+            elif cur_low is not None:
+                low_ranges.append(cur_low)
+                cur_low = None
+            wr.write(out)
+        if cur_low is not None:
+            low_ranges.append(cur_low)
+    finally:
+        wr.close()
+    rep = {"technique": "blur_follow", "frames": wr.count, "window": [f0, f1], "style": style, "target": mode,
+           "low_confidence_ranges": low_ranges, "flags": [], "checks": []}
+    rep["checks"].append(_check("full cover", uncovered == 0,
+                                f"{uncovered} of {viewed} frames in view had no cover"))
+    if low_ranges:
+        rep["flags"].append(f"LOW_CONFIDENCE {len(low_ranges)} range(s) widened cover, see low_confidence_ranges")
+    return rep
+
+
 # ------------------------------------------------------------------------------------------------ dispatch
 
 TECHNIQUES = {"text_behind": text_behind, "freeze_cutout": freeze_cutout, "spotlight": spotlight, "loupe": loupe,
-              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert}
+              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert, "blur_follow": blur_follow}
 NEEDS = {"text_behind": ["matte"], "freeze_cutout": ["matte"], "spotlight": ["matte"], "loupe": [],
-         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": []}
+         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": [], "blur_follow": []}
 RETIMES = {"freeze_cutout"}   # changes the clip's length: cannot be an in-place step on a timeline entry
