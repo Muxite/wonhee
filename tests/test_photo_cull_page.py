@@ -13,9 +13,9 @@ from wonhee import photo_cull as pc
 
 sync = pytest.importorskip("playwright.sync_api")
 
-STORE = """window.store=JSON.parse(sessionStorage.store||'{}');window.claude={use:async()=>{
+STORE = r"""window.store=JSON.parse(sessionStorage.store||'{}');window.claude={use:async()=>{
   await new Promise(r=>setTimeout(r,700));return {
-  doc:p=>({set:async v=>{store[p]=JSON.parse(JSON.stringify(v));sessionStorage.store=JSON.stringify(store)}}),
+  doc:p=>({set:async v=>{if(!/^[\w.~:@+-]+(\/[\w.~:@+-]+)*$/.test(p))throw Error('bad path '+p);store[p]=JSON.parse(JSON.stringify(v));sessionStorage.store=JSON.stringify(store)}}),
   collection:c=>({limit:()=>({get:async()=>({docs:Object.keys(store).filter(k=>k.startsWith(c+'/'))
     .map(k=>({id:k.split('/')[1],data:()=>Object.freeze(store[k])}))})})})}}}"""
 
@@ -29,7 +29,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 def url(tmp_path_factory):
     work = tmp_path_factory.mktemp("work")
     many = [f"P{n:02d}" for n in range(16)]
-    names = [*many, "A", "B", "LONE"]
+    names = [*many, "A", "B", "LONE (1)"]
     r = np.random.default_rng(0)
     for s in names:
         cv2.imwrite(str(work / f"{s}.jpg"), r.integers(0, 255, (400, 600, 3), np.uint8))
@@ -38,7 +38,7 @@ def url(tmp_path_factory):
     def scene(i, st):
         return {"id": i, "time": 0, "sets": [{"id": i + "-1", "frames": st, "ref": st[0], "move": {s: [1, 0, 0, 0] for s in st[1:]}}]}
     (work / "groups.json").write_text(json.dumps(
-        {"day": "test day", "frames": fr, "scenes": [scene("s01", ["A", "B"]), scene("s02", many), scene("s03", ["LONE"])]}))
+        {"day": "test day", "frames": fr, "scenes": [scene("s01", ["A", "B"]), scene("s02", many), scene("s03", ["LONE (1)"])]}))
     root = pc.page(work, {s: {"tier": "cut", "why": "w"} for s in names}).parent
     sv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(root)))
     threading.Thread(target=sv.serve_forever, daemon=True).start()
@@ -108,7 +108,7 @@ def test_compare_flips_cuts_and_closes_and_a_lone_photo_has_no_rival_buttons(ope
     g.keyboard.press("Escape")
     assert not g.is_visible("#cmp") and tier(g, "A") == "keep"
     g.click('#nav button[data-i="2"]')
-    g.click('[data-z="LONE"]')
+    g.click('[data-z="LONE (1)"]')
     assert not g.is_visible("#flip") and not g.is_visible("#cutA") and g.is_visible("#cutB")
     g.keyboard.press("Space")
     assert g.locator(".pane").count() == 1
@@ -122,3 +122,15 @@ def test_pictures_load_as_they_are_reached_and_a_phone_does_not_scroll_sideways(
     g.wait_for_timeout(500)
     assert 0 < len(seen) < 16
     assert g.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_a_copy_named_with_brackets_saves_and_comes_back_from_the_store(open_page):
+    g = open_page(store=True)
+    g.click('#nav button[data-i="2"]')
+    g.click('[data-s="LONE (1)"] [data-t=gem]')
+    g.wait_for_function("store['picks/LONE~20~~28~1~29~']?.tier=='gem'")
+    g.evaluate("localStorage.clear()")   # as on another device
+    g.reload()
+    g.wait_for_function("document.getElementById('saved').textContent.startsWith('Your picks')")
+    g.click('#nav button[data-i="2"]')
+    assert tier(g, "LONE (1)") == "gem"

@@ -50,10 +50,12 @@ const KEY='cull:'+D.day;let P={},R={},db=null,cur=0;
 try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');P=o.P||{};R=o.R||{}}catch{}
 const tier=s=>P[s]?.tier||F[s].tier,esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=s=>s.replace(/^DSC0?/,'').replace(/^\d{8}_(\d\d)(\d\d)(\d\d)$/,'phone $1:$2:$3');
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({P,R}))}catch{}};
+// the store takes only letters, digits and _-.~:@+ in a name, so "IMG(1)" goes in as "IMG~28~1~29~"
+const enc=s=>s.replace(/[^\w.:@+-]/gu,c=>'~'+c.codePointAt(0).toString(16)+'~'),dec=s=>s.replace(/~([0-9a-f]+)~/g,(_,h)=>String.fromCodePoint(parseInt(h,16)));
 const busy={},again={};
 async function push(path,val){ // one write at a time per document
   if(!db)return;if(busy[path]){again[path]=val;return}busy[path]=1;$('saved').textContent='Saving';
-  try{await db.doc(path).set(val);$('saved').textContent='Saved'}catch{$('saved').textContent='Not saved online. Use Copy my picks.'}
+  try{await db.doc(path.replace(/\/(.*)/,(_,i)=>'/'+enc(i))).set(val);$('saved').textContent='Saved'}catch{$('saved').textContent='Not saved online. Use Copy my picks.'}
   busy[path]=0;if(again[path]){const v=again[path];delete again[path];push(path,v)}}
 function pick(s,t,note){const o=P[s]||{};P[s]={tier:t??tier(s),note:note??o.note??'',at:new Date().toISOString()};local();push('picks/'+s,P[s]);paint(s);count()}
 function paint(s){const c=document.querySelector(`[data-s="${s}"]`);if(!c)return;c.className='card '+tier(s);c.querySelectorAll('.row button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t==tier(s)));
@@ -100,7 +102,7 @@ show(Math.max(0,S.findIndex(s=>!R[s.id])));
 (async()=>{let d=null;try{d=await window.claude?.use?.('db')}catch{}if(!d)return;
   try{const [p,r]=await Promise.all([d.collection('picks').limit(1000).get(),d.collection('checked').limit(1000).get()]);
     // newest wins, photo by photo; what was picked before the store answered is sent now
-    const seen={},sync=(snap,mine,kind,ok)=>{snap.docs.forEach(x=>{const v=x.data();if(!ok(x.id))return;seen[kind+x.id]=v.at;if(!mine[x.id]||mine[x.id].at<v.at)mine[x.id]={...v}})};
+    const seen={},sync=(snap,mine,kind,ok)=>{snap.docs.forEach(x=>{const v=x.data(),i=dec(x.id);if(!ok(i))return;seen[kind+i]=v.at;if(!mine[i]||mine[i].at<v.at)mine[i]={...v}})};
     sync(p,P,'picks/',i=>F[i]);sync(r,R,'checked/',()=>true);db=d;local();$('saved').textContent='Your picks save as you go';
     for(const [mine,kind] of [[P,'picks/'],[R,'checked/']])for(const i in mine)if(!(seen[kind+i]>=mine[i].at))push(kind+i,mine[i]);
     const typing=document.activeElement?.matches('textarea');if(!typing)show(Math.max(0,S.findIndex(s=>!R[s.id])))}catch{$('saved').textContent='Picks stay in this browser. Use Copy my picks.'}})();
