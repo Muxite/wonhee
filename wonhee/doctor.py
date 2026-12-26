@@ -163,8 +163,9 @@ def checks(settings: Settings) -> list[Check]:
         from wonhee.db.connect import open_db
         conn = open_db(settings)
         n = conn.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+        path = conn.execute("PRAGMA database_list").fetchone()["file"]  # a branch may be on a copy (db/guard.py)
         conn.close()
-        out.append(Check("database", True, f"{settings.db_path} migrated ({n} tables)"))
+        out.append(Check("database", True, f"{path} migrated ({n} tables)"))
     except Exception as e:  # noqa: BLE001
         out.append(Check("database", False, f"{settings.db_path}: {e}"))
     out.append(_stale_runs_check(settings))

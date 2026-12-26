@@ -16,15 +16,16 @@ _FK_GUARD = ("CREATE TEMP TABLE _fk_guard (violations INTEGER CHECK (violations 
              "DROP TABLE _fk_guard;")
 
 
+def files(directory: Path = MIGRATIONS) -> list[tuple[int, Path]]:
+    """(version, file) of every migration, in order."""
+    return [(int(m.group(1)), f) for f in sorted(directory.iterdir()) if (m := _NAME.match(f.name))]
+
+
 def migrate(conn: sqlite3.Connection, directory: Path = MIGRATIONS) -> list[int]:
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL) STRICT")
     done = {r[0] for r in conn.execute("SELECT version FROM schema_migration")}
     applied: list[int] = []
-    for f in sorted(directory.iterdir()):
-        m = _NAME.match(f.name)
-        if not m:
-            continue
-        v = int(m.group(1))
+    for v, f in files(directory):
         if v in done:
             continue
         sql = f.read_text()

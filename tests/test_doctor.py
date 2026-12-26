@@ -94,8 +94,8 @@ def test_missing_bundled_fonts_message_is_about_the_package_not_apt():
     assert "apt" in _fonts_fix(["emoji"])
 
 
-def test_gateway_install_needs_the_gateway_key_not_openrouter(monkeypatch):
-    from wonhee.config import Settings
+def test_gateway_install_needs_the_gateway_key_not_openrouter(settings, monkeypatch):
+    from wonhee.config import Settings  # `settings` points it at a temporary home, never the checkout's data/
     from wonhee.doctor import checks
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("WONHEE_LLM_KEY", raising=False)

@@ -45,9 +45,11 @@ def tx(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
 
 def open_db(settings) -> sqlite3.Connection:
+    from wonhee.db.guard import db_for
     from wonhee.db.migrate import migrate
 
+    db = db_for(settings.db_path)
     settings.home.mkdir(parents=True, exist_ok=True)
-    conn = connect(settings.db_path)
+    conn = connect(db)
     migrate(conn)
     return conn
