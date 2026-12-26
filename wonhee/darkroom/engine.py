@@ -251,6 +251,7 @@ class Session:
         self.photo = photo
         self._geo: dict = {}
         self._masks: dict = {}
+        self.between = None  # called before each render: lets a waiting slider move go first (server.Desk._low)
         self._guides: OrderedDict = OrderedDict()  # recent guides, so a slider that does not feed them costs nothing here
 
     # geometry -------------------------------------------------------------------------------------------------------
@@ -420,6 +421,8 @@ class Session:
                bits: int = 8, guides: Guides | None = None) -> np.ndarray:
         """sRGB picture, HxWx3 RGB. `long_side` None = full size. `box` (x0, y0, x1, y1) in the pixels of that size
         renders only that part, exactly as it is in the whole."""
+        if self.between:
+            self.between()
         r = developed(r, self.photo)
         size = self.photo.size if long_side is None else self.fit(long_side)
         w, h = size

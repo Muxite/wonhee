@@ -1,6 +1,6 @@
 """Darkroom page: how long a slider drag takes to show, and whether the layout holds, measured in Chromium.
 
-    ~/projects/automax/scripts/capped 4 -- uv run python scripts/darkroom_page_bench.py speed A.ARW B.ARW C.jpg ...
+    ~/projects/automax/scripts/capped 8 -- uv run python scripts/darkroom_page_bench.py speed A.ARW B.ARW C.jpg ... [--profile=desktop|phone] [--only=clarity,haze] [--drag=512|768]
     uv run python scripts/darkroom_page_bench.py layout            # made-up JPEG, needs no raw
     uv run python scripts/darkroom_page_bench.py shots OUTDIR      # screenshots at the four sizes
 
@@ -95,7 +95,7 @@ def stats(moves: list, firsts: list, sharps: list) -> dict:
             "sharp_ms": {"median": pct(sharps, .5), "p95": pct(sharps, .95), "max": pct(sharps, 1)}}
 
 
-def speed(photos: list[Path], runs: int = 2, only: list[str] | None = None) -> dict:
+def speed(photos: list[Path], runs: int = 1, only: list[str] | None = None, profile: str = "", drag: int = 0) -> dict:
     from playwright.sync_api import sync_playwright
     work = Path(tempfile.mkdtemp(prefix="darkroom-page-"))
     for p in photos:
@@ -109,6 +109,8 @@ def speed(photos: list[Path], runs: int = 2, only: list[str] | None = None) -> d
             profiles = {"desktop 1280x800": (dict(viewport={"width": 1280, "height": 800}), 1),
                         "phone Pixel 7, CPU 4x slower": (dict(px), 4)}
             for name, (o, throttle) in profiles.items():
+                if profile and profile not in name:
+                    continue
                 allm, allf, alls = [], [], []
                 fam: dict[str, tuple[list, list, list]] = {k: ([], [], []) for k in FAMILIES}
                 per_photo: dict[str, dict] = {}
@@ -122,7 +124,7 @@ def speed(photos: list[Path], runs: int = 2, only: list[str] | None = None) -> d
                             cold(desk)
                             if throttle > 1:
                                 ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": throttle})
-                            page.goto(url + "#" + photo.name)
+                            page.goto(url + (f"?drag={drag}" if drag else "") + "#" + photo.name)
                             page.wait_for_selector("#pic[src^=blob]", timeout=300000)
                             page.wait_for_timeout(2000)
                             page.evaluate("() => document.querySelectorAll('#groups details').forEach(d => d.open = true)")
@@ -211,9 +213,11 @@ if __name__ == "__main__":
     sys.path.insert(0, os.environ.get("DARKROOM_REPO") or str(Path(__file__).resolve().parent.parent))
     cmd = sys.argv[1] if len(sys.argv) > 1 else "layout"
     if cmd == "speed":
-        names = [a for a in sys.argv[2:] if not a.startswith("--only=")]
+        names = [a for a in sys.argv[2:] if not a.startswith("--")]
+        drag = int(next((a[7:] for a in sys.argv[2:] if a.startswith("--drag=")), 0))
+        profile = next((a[10:] for a in sys.argv[2:] if a.startswith("--profile=")), "")
         only = next((a[7:].split(",") for a in sys.argv[2:] if a.startswith("--only=")), None)
-        print(json.dumps(speed([Path(a).expanduser() for a in names], only=only), indent=1))
+        print(json.dumps(speed([Path(a).expanduser() for a in names], only=only, profile=profile, drag=drag), indent=1))
     elif cmd == "shots":
         print(json.dumps(layout(Path(sys.argv[2])), indent=1))
     else:

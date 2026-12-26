@@ -82,7 +82,7 @@ const def=k=>D?.defaults?.[k]??S[k].default,val=k=>D.recipe.sliders[k]??def(k);
 // A drag asks for a small copy (the server has its own warm guides for it); letting go asks for the sharp one at screen size.
 // Pages number their requests so the server can drop the ones that are already out of date, and at the end of a drag the
 // sharp request goes out beside the one still running instead of behind it.
-const TAB=Math.random().toString(36).slice(2),DRAG_LONG=matchMedia("(pointer:coarse)").matches?512:768;
+const TAB=Math.random().toString(36).slice(2),DRAG_LONG=+new URLSearchParams(location.search).get("drag")||512;
 let want=false,flying=0,seq=0,shown=0,lastDraw=0;
 const idle=async()=>{while(dragging||flying||Date.now()-lastDraw<800)await new Promise(r=>setTimeout(r,150))};
 function draw(){want=true;lastDraw=Date.now();kick()}

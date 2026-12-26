@@ -139,9 +139,10 @@ class Desk:
         return {"rev": book.read(f).rev if f.exists() else 0}
 
     @contextlib.contextmanager
-    def _low(self):
+    def _low(self, session: engine.Session | None = None):
         """The render lock for work nobody is waiting on (warm-up, starting-point thumbnails, check): it goes only when
-        no render is waiting, so a slider never queues behind it for more than the step already running."""
+        no render is waiting, and gives the lock back between its own renders when one arrives, so a slider never
+        queues behind more than the one render already running."""
         while True:
             while self._hot:
                 time.sleep(0.01)
@@ -149,9 +150,24 @@ class Desk:
             if not self._hot:
                 break
             self._busy.release()
+        me = threading.get_ident()
+
+        def breathe():
+            if threading.get_ident() != me or not self._hot:
+                return
+            self._busy.release()
+            try:
+                while self._hot:
+                    time.sleep(0.005)
+            finally:
+                self._busy.acquire()
+        if session is not None:
+            session.between = breathe
         try:
             yield
         finally:
+            if session is not None:
+                session.between = None
             self._busy.release()
 
     @contextlib.contextmanager
@@ -234,7 +250,7 @@ class Desk:
 
     def style_thumb(self, q: dict) -> bytes:
         _, old, s = self._r(q)
-        with self._low():
+        with self._low(s):
             r, _ = auto.make(s, q["style"], old, safe=False)
             return jpeg(s.render(r, 300), 85)
 
@@ -249,7 +265,7 @@ class Desk:
 
     def check(self, q: dict) -> dict:
         _, r, s = self._r(q)
-        with self._low():
+        with self._low(s):
             found, m = check.check(s, r, blame=bool(q.get("blame", True)))
         return {"found": [f.line() for f in found], "beyond": check.beyond(r), "measures": m}
 
