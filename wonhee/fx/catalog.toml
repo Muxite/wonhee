@@ -1351,7 +1351,7 @@ status = "partial"
 purpose = ["clarity", "hook"]
 priority = 1
 engine = "wonhee.edit.explainer"
-note = "data is the point (Muk): explainer + viz draw it; no tracked/eased count-up node yet"
+note = "data is the point (Muk): explainer + viz draw it; count-up is `cut count` (wonhee.edit.countup, AUT-505); no chart overlay yet"
 
 [[technique]]
 id = "lower_third"

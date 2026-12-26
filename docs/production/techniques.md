@@ -140,7 +140,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 
 | technique | kind | purpose | status | p | chain | also called |
 |---|---|---|---|---|---|---|
-| **Data overlay (numbers, count-up, chart)** `data_overlay` | effect | clarity, hook | built (count-up only; no chart) | 1 | caption_layer -> keyframe_ease | stats, count up, number on screen, chart overlay |
+| **Data overlay (numbers, count-up, chart)** `data_overlay` | effect | clarity, hook | partial | 1 | text_render -> keyframe_ease | stats, count up, number on screen, chart overlay |
 | **Instagram-native caption slot** `ig_caption_slot` | effect | clarity | built | 1 | face -> text_render | caption, native text, ig text |
 | **Karaoke captions (word by word)** `karaoke_captions` | effect | clarity | partial | 1 | words -> text_render -> keyframe_ease | word highlight captions, animated captions, tiktok captions |
 | **Draw-on circle / arrow** `draw_on_annotation` | effect | clarity | partial | 2 | point_track -> keyframe_ease | circle it, arrow, highlight, underline |
