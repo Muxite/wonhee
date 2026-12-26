@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 from wonhee.config import Settings
@@ -20,12 +21,24 @@ def pytest_configure(config):
     import subprocess
     if not shutil.which("uv"):
         return
+    # Probe the environment pytest runs in (sys.prefix), not uv's default .venv: `uv run --active` uses another.
+    env = {**os.environ, "UV_PROJECT_ENVIRONMENT": sys.prefix}
+    env.pop("VIRTUAL_ENV", None)
     r = subprocess.run(["uv", "sync", "--all-extras", "--inexact", "--dry-run"], capture_output=True, text=True,
-                       cwd=str(config.rootpath), timeout=60)
+                       cwd=str(config.rootpath), timeout=60, env=env)
+    if r.returncode != 0:
+        pytest.exit("environment check failed (uv exit %d); set WONHEE_SKIP_ENV_CHECK=1 to skip:\n%s"
+                    % (r.returncode, (r.stderr or r.stdout).strip()), returncode=3)
     missing = [ln.split()[1] for ln in (r.stdout + r.stderr).splitlines()
                if ln.startswith(" + ") and not ln.split()[1].startswith("wonhee")]
     if missing:
-        pytest.exit("environment is missing " + ", ".join(missing) + "; run: uv sync --all-extras --inexact", returncode=3)
+        default = os.path.realpath(os.path.join(str(config.rootpath), ".venv"))
+        fix = "uv sync --all-extras --inexact"
+        if os.path.realpath(sys.prefix) != default or os.environ.get("UV_PROJECT_ENVIRONMENT"):
+            # name the checked venv: a plain sync would repair .venv, or the env var's venv, not this one
+            import shlex
+            fix = "env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=%s uv sync --all-extras --inexact" % shlex.quote(sys.prefix)
+        pytest.exit("environment is missing " + ", ".join(missing) + "; run: " + fix, returncode=3)
 
 
 @pytest.fixture
