@@ -34,23 +34,26 @@ def files(directory: Path = MIGRATIONS) -> list[tuple[int, Path]]:
     return [(int(m.group(1)), f) for f in sorted(directory.iterdir()) if (m := _NAME.match(f.name))]
 
 
-def held_back(db: Path, directory: Path = MIGRATIONS) -> set[int]:
-    """Versions not to apply to `db` because main does not have them. Only a checkout's own data/ is guarded; any other
+def held_back(db: Path, directory: Path = MIGRATIONS) -> set[str]:
+    """File names not to apply to `db` because main does not have them. Only a checkout's own data/ is guarded; any other
     home (a scratch WONHEE_HOME, an installed package) migrates freely. Code from another checkout is refused, so a
     branch fails before it does any work; the checkout's own code skips the file, so live services keep running."""
-    data = db.parent.resolve()
+    data = db.resolve().parent
     checkout = data.parent
     if data.name != "data" or not (checkout / ".git").exists():
-        return set()
+        return set()  # note: a container that mounts data/ sees no .git, so build it from main only
     if "pytest" in sys.modules or "PYTEST_CURRENT_TEST" in os.environ:  # the variable reaches subprocesses
         raise RuntimeError(f"a test tried to open {db}: tests use their own database (the `settings` fixture)")
     if (checkout / ".git").is_file():
         return set()  # a worktree's own data/, shared with nobody
     merged = _on_main(checkout)
-    extra = {v: f.name for v, f in files(directory) if (f.name, _blob_id(f)) not in merged}
-    if extra and directory.resolve() != (checkout / "wonhee/db/migrations").resolve():
+    extra = [f.name for _, f in files(directory) if (f.name, _blob_id(f)) not in merged]
+    own = directory.resolve() == (checkout / "wonhee/db/migrations").resolve()
+    if own and not merged and not db.exists():
+        return set()  # a first run in a clone with no main branch, or no git: nothing to protect yet
+    if extra and not own:
         raise UnmergedMigration(
-            f"{', '.join(extra.values())} is not on main, so this branch may not open {db}. Merge it first, or work on a "
+            f"{', '.join(extra)} is not on main, so this branch may not open {db}. Merge it first, or work on a "
             f"scratch home: WONHEE_HOME=<folder>, with models/ and media/ linked from {data}")
     return set(extra)
 
@@ -74,14 +77,14 @@ def _blob_id(f: Path) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
-def migrate(conn: sqlite3.Connection, directory: Path = MIGRATIONS, hold: set[int] = frozenset()) -> list[int]:
+def migrate(conn: sqlite3.Connection, directory: Path = MIGRATIONS, hold: set[str] = frozenset()) -> list[int]:
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL) STRICT")
     done = {r[0] for r in conn.execute("SELECT version FROM schema_migration")}
     applied: list[int] = []
     for v, f in files(directory):
         if v in done:
             continue
-        if v in hold:
+        if f.name in hold:
             log.warning("%s is not on main yet: not applied", f.name)
             continue
         sql = f.read_text()

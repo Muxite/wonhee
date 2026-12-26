@@ -84,6 +84,21 @@ def test_the_live_home_is_guarded_however_it_is_reached(repo):
     assert run(wt, WONHEE_HOME=str(main / "data"))[0] is None and not live.exists()  # not even to create it
 
 
+def test_a_link_to_the_live_file_is_guarded(repo, tmp_path):
+    _, wt, live = repo
+    add_migration(wt)
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home/wonhee.db").symlink_to(live)
+    assert run(wt, WONHEE_HOME=str(tmp_path / "home"))[0] is None
+
+
+def test_a_first_run_without_git_makes_every_table(repo, tmp_path):
+    main, _, live = repo
+    live.unlink()
+    n = max(v for v, _ in mg.files())
+    assert run(main, PATH=str(tmp_path))[:2] == (live, n)
+
+
 def test_merged_migration_reaches_the_live_database(repo):
     main, wt, live = repo
     n, _ = add_migration(wt)
@@ -108,6 +123,11 @@ def test_the_main_checkout_skips_an_uncommitted_migration(repo):
     n, f = add_migration(main)
     file, version, err = run(main)
     assert (file, version) == (live, n - 1) and f"{f.name} is not on main yet: not applied" in err
+    merged = f.with_name(f"{n:04d}_aaa.sql")  # main then gets the same number: that one still applies
+    merged.write_text("INSERT INTO flag_code(code, meaning) VALUES ('MERGED', 'x');\n")
+    git(main, "add", str(merged))
+    git(main, "commit", "-qm", "merged")
+    assert run(main)[:2] == (live, n)
 
 
 def test_same_migrations_share_the_live_database(repo):

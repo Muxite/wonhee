@@ -29,9 +29,10 @@ These hold everywhere; breaking one is a defect.
    shared toolbox is actually used for. Per-project scripts that call engines directly are not counted: a reel that
    needs a shared piece calls it as a node.
 6. **Store.** SQLite STRICT, foreign keys on, WAL. Migrations are numbered plain SQL and are never edited once
-   applied. A migration reaches the main checkout's `data/wonhee.db` only once it is on `main` (`db/migrate.py`
-   `held_back`): a worktree with an unmerged one is refused and works on a scratch `WONHEE_HOME`, the main checkout
-   skips the file, and tests may not open the database in any checkout's `data/`.
+   applied. A migration reaches the main checkout's `data/wonhee.db` only once it is on `main`, local or pushed
+   (`db/migrate.py` `held_back`): a worktree with an unmerged one is refused and works on a scratch `WONHEE_HOME`, the
+   main checkout skips the file, and tests may not open the database in any checkout's `data/`. A container that mounts
+   `data/` can't check this, so build it from `main` only.
    Media is content-addressed under `data/media/<sha[:2]>/<sha>`. Writes go through `wonhee/db/repo/`.
    Reads may use `db/queries.py` or SQL in `service`/`render`. Two narrow exceptions: `worker.py` owns the `job` and
    `worker` tables, and `nodes/chain.py` and `nodes/runner.py` own `node_cache` and `step_output`.
