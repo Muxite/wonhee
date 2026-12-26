@@ -1,12 +1,14 @@
 """A deformable conv split into strips of rows gives the same output. The graph is a small copy of the BiRefNet
-export (same node names and order), random weights, no download."""
+export (same node names and order), random weights, no download. `onnx` is not a dependency:
+`uv run --with onnx pytest tests/test_onnx_strips.py`."""
 import numpy as np
-import onnx
 import onnxruntime as ort
 import pytest
-from onnx import TensorProto, helper, numpy_helper
 
 from wonhee.edit import onnx_strips
+
+onnx = pytest.importorskip("onnx")
+from onnx import TensorProto, helper, numpy_helper  # noqa: E402
 
 P = "/decoder/dec_att/aspp_deforms.2/atrous_conv/"
 

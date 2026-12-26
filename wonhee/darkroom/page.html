@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Darkroom</title>
+<style>
+:root{--bg:#1c1c1c;--pan:#262626;--line:#363636;--dim:#9a9a9a;--txt:#e6e6e6;--hi:#f0b429;--bad:#e5735c;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:13px/1.35 system-ui,sans-serif;display:grid;grid-template:44px minmax(0,1fr) 104px/minmax(0,1fr) 336px;grid-template-areas:"top top" "view side" "strip side"}
+button,select,input,textarea{font:inherit;color:inherit;background:#333;border:1px solid var(--line);border-radius:5px;padding:4px 9px}
+button{cursor:pointer}button:hover{background:#3f3f3f}button.on{background:var(--hi);color:#1c1c1c;border-color:var(--hi)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--hi);outline-offset:1px}
+#top{grid-area:top;display:flex;gap:6px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+#title{font-weight:600;margin-right:4px}#meta{color:var(--dim)}.sp{flex:1}
+#view{grid-area:view;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;background:#191919}
+#pic{max-width:100%;max-height:100%;display:block;user-select:none;-webkit-user-drag:none}
+#over{position:absolute;pointer-events:none}
+#busy{position:absolute;top:8px;left:10px;color:var(--dim);background:#1c1c1ccc;padding:2px 7px;border-radius:4px;display:none}
+#tag{position:absolute;top:8px;right:10px;background:var(--hi);color:#1c1c1c;padding:2px 8px;border-radius:4px;display:none;font-weight:600}
+#strip{grid-area:strip;display:flex;gap:5px;overflow-x:auto;padding:7px 10px;border-top:1px solid var(--line)}
+#strip button{padding:0;flex:none;height:88px;position:relative;overflow:hidden;border-width:2px;background:#2a2a2a;min-width:60px}
+#strip button.cur{border-color:var(--hi)}#strip img{height:84px;display:block}
+#strip span{position:absolute;left:3px;bottom:2px;font-size:10px;background:#000a;padding:0 4px;border-radius:3px}#strip i{position:absolute;right:3px;top:2px;font:600 10px system-ui;background:var(--hi);color:#1c1c1c;padding:0 4px;border-radius:3px}
+#side{grid-area:side;overflow-y:auto;border-left:1px solid var(--line);background:var(--pan)}
+details{border-bottom:1px solid var(--line)}summary{padding:9px 12px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between}summary::-webkit-details-marker{display:none}
+summary small{color:var(--hi);font-weight:400}details>div{padding:2px 12px 12px}
+.row{display:grid;grid-template-columns:92px 1fr 46px 18px;gap:7px;align-items:center;height:26px}
+.row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cfcfcf}.row.set label{color:#fff;font-weight:600}.row.out input[type=number]{color:var(--hi)}
+.row input[type=number]{width:46px;padding:1px 3px;text-align:right;background:none;border-color:transparent;-moz-appearance:textfield}.row input[type=number]::-webkit-inner-spin-button{display:none}
+.row input[type=number]:hover,.row input[type=number]:focus{border-color:var(--line)}
+.row button{padding:0;border:0;background:none;color:var(--dim);font-size:12px;visibility:hidden}.row.lock button{visibility:visible;color:var(--hi)}
+.tr{position:relative;height:20px;display:flex;align-items:center}.tr::before,.tr u{content:"";position:absolute;height:3px;border-radius:2px;top:9px}.tr::before{left:0;right:0;background:#474747}.tr u{background:#8a8a8a}
+input[type=range]{appearance:none;background:none;border:0;padding:0;margin:0;width:100%;height:20px;position:relative}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#ddd;border:1px solid #111}input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#ddd;border:1px solid #111}
+.set input[type=range]::-webkit-slider-thumb{background:var(--hi)}.set input[type=range]::-moz-range-thumb{background:var(--hi)}
+.btns{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.hint{color:var(--dim);margin:4px 0}
+#styles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#styles button{padding:0;overflow:hidden;text-align:left}#styles img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block;background:#333}#styles span{padding:2px 6px;display:block}
+canvas{display:block;width:100%}#curve{background:#1e1e1e;border:1px solid var(--line);cursor:crosshair;touch-action:none;aspect-ratio:1}
+#hist{height:62px;background:#1e1e1e}
+.card{border:1px solid var(--line);border-radius:6px;padding:7px 9px;margin:6px 0}.card.cur{border-color:var(--hi)}.card .h{display:flex;gap:5px;align-items:center}.card .h b{flex:1;cursor:pointer}
+#say{white-space:pre-line;color:var(--dim)}#say.bad{color:var(--bad)}textarea{width:100%;resize:vertical}
+#help{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:5}#help>div{background:var(--pan);padding:20px 24px;border-radius:8px;max-width:560px;max-height:90vh;overflow:auto}#help kbd{background:#444;border-radius:3px;padding:0 5px}#help td{padding:3px 12px 3px 0;vertical-align:top}
+@media(max-width:860px){html,body{height:auto}body{display:block}#top{position:sticky;top:0;background:var(--bg);height:44px;z-index:3}#view{height:52vh;position:sticky;top:44px;z-index:2}#strip{height:104px}#side{border:0;overflow:visible}.row{height:44px}#meta{display:none}
+button,select,#side input,textarea,summary{min-height:44px}.row button{min-height:0;height:20px}.row input[type=number]{min-height:0}
+#top button,#hbtn,#ratios button,#chan button{min-width:44px}}
+</style></head><body>
+<div id="top"><span id="title">Darkroom</span><select id="names" title="Edits of this photo" aria-label="Edit"></select><button id="new" title="Another edit of this photo, starting from this one">New edit</button>
+<span id="meta"></span><span class="sp"></span>
+<button id="undo" title="Back one version (Z)">Undo</button><button id="before" title="Hold to see the photo without the edit (\)">Before</button><button id="one" title="Real pixels, or click the photo (1)">1:1</button>
+<button id="prime" title="Full frame, full size, into primes/">Export prime</button><button id="hbtn" aria-label="Help">?</button></div>
+<div id="view"><img id="pic" alt=""><canvas id="over"></canvas><span id="busy"></span><span id="tag"></span></div>
+<div id="strip"></div>
+<div id="side"><canvas id="hist" width="672" height="124"></canvas>
+<details open><summary>Starting points</summary><div><p class="hint">A whole edit to begin from. What you set by hand stays.</p><div id="styles"></div>
+<div class="row" style="margin-top:8px" title="The whole edit, weaker or stronger"><label>Strength</label><div class="tr"><input type="range" id="strength" min="0" max="150" value="100" aria-label="Strength"></div><span id="sval" style="text-align:right">100</span></div>
+<div class="btns"><button id="lr" hidden>Use my Lightroom edit</button><button id="reset">Clear edit</button></div></div></details>
+<div id="groups"></div>
+<details><summary>Curve</summary><div><div class="btns" id="chan"></div><canvas id="curve" width="560" height="560"></canvas><p class="hint">Click to add a point, drag it, double-click to remove it.</p></div></details>
+<details><summary>Colour mixer</summary><div id="mixer"></div></details>
+<details><summary>Colour grading</summary><div id="grade"></div></details>
+<details id="maskbox"><summary>Masks</summary><div><p class="hint">Change one part only. Optional: many photos need none.</p><div class="btns" id="addmask"></div><div id="things" class="btns"></div><div id="masks"></div></div></details>
+<details><summary>Crops</summary><div><p class="hint">Cut from the full frame. As many as you like; the prime stays whole.</p><div class="btns" id="ratios"></div><div id="crops"></div><div class="btns"><button id="excrops">Export crops</button></div></div></details>
+<details open><summary>Check</summary><div><div id="say"></div></div></details>
+<details><summary>Note and versions</summary><div><textarea id="why" rows="2" placeholder="Why this version? What is good or off?"></textarea><div class="btns"><button id="savewhy">Save note</button></div><div id="hist2" class="hint"></div></div></details>
+</div>
+<div id="help"><div><h3 style="margin-top:0">How this works</h3><table>
+<tr><td>Slider</td><td>Drag. Double-click its name to reset. The light part of the track is the range your own edits use.</td></tr>
+<tr><td>&#128274;</td><td>You set it, so automatic edits leave it alone. Click the lock to hand it back.</td></tr>
+<tr><td><kbd>\</kbd></td><td>Hold: before</td></tr><tr><td><kbd>1</kbd> or click</td><td>Real pixels, and back. Drag to move around.</td></tr>
+<tr><td><kbd>Z</kbd></td><td>Undo (every version is kept)</td></tr><tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Previous, next photo</td></tr>
+<tr><td>Saving</td><td>By itself. The photo is never changed. An agent works on the same edit, and its changes show up here.</td></tr></table>
+<p><button id="hclose">Close</button></p></div></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith("on")?e.addEventListener(n.slice(2),v):n==="class"?e.className=v:n in e?e[n]=v:e.setAttribute(n,v);e.append(...k);return e};
+let I,S={},D=null,mode="",mcur="",ccur="",chan="curve",tool=null,showBefore=false,zoom=null,saveT,checkT,gen=0,dragging=false;
+const api=async(n,b,blob)=>{const r=await fetch("/api/"+n,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+  if(r.status===204)return null;if(!r.ok){let e={};try{e=await r.json()}catch{}const x=new Error(e.error||r.statusText);x.conflict=e.conflict;throw x}return blob?r.blob():r.json()};
+const say=(t,bad)=>{$("#say").textContent=t;$("#say").className=bad?"bad":""};
+const q=o=>({photo:D.photo,name:D.name,recipe:D.recipe,...o});
+const def=k=>D?.defaults?.[k]??S[k].default,val=k=>D.recipe.sliders[k]??def(k);
+
+// ---- drawing: one request at a time, always the newest settings
+// A drag asks for a small copy (the server has its own warm guides for it); letting go asks for the sharp one at screen size.
+// Pages number their requests so the server can drop the ones that are already out of date, and at the end of a drag the
+// sharp request goes out beside the one still running instead of behind it.
+const TAB=Math.random().toString(36).slice(2),DRAG_LONG=+new URLSearchParams(location.search).get("drag")||512;
+let want=false,flying=0,seq=0,shown=0,lastDraw=0;
+const idle=async(ms=800)=>{while(dragging||flying||Date.now()-lastDraw<ms)await new Promise(r=>setTimeout(r,150))};
+function draw(){want=true;lastDraw=Date.now();kick()}
+function kick(){if(!want||!D||flying>=2)return;want=false;fire()}
+async function fire(){flying++;let held=true;const free=()=>{if(held){held=false;if(!--flying)$("#busy").style.display="none";kick()}};const my=gen,id=++seq,d=D;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
+  const v=$("#view").getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),small=dragging&&!zoom;
+  const slow=setTimeout(()=>{$("#busy").textContent="working";$("#busy").style.display="block"},700);
+  try{let b;if(zoom){const w=Math.round(v.width*dpr),h=Math.round(v.height*dpr);zoom.x=Math.max(0,Math.min(D.size[0]-w,zoom.x));zoom.y=Math.max(0,Math.min(D.size[1]-h,zoom.y));b=await api("render",{...q(),recipe:r,box:[zoom.x,zoom.y,w,h],tab:TAB,seq:id},1)}
+    else b=await api("render",{...q(),recipe:r,long:small?DRAG_LONG:Math.round(Math.max(v.width,v.height)*dpr),tab:TAB,seq:id},1);
+    free();  // the next request goes out while this picture is being decoded and shown
+    if(b&&my===gen&&id>shown){shown=id;const u=URL.createObjectURL(b),o=$("#pic").src;$("#pic").src=u;await $("#pic").decode().catch(()=>{});if(o.startsWith("blob:"))URL.revokeObjectURL(o);
+      const im=$("#pic");im.style.width=im.style.height="";if(!zoom){const k=Math.min(v.width/D.size[0],v.height/D.size[1]);im.style.width=D.size[0]*k+"px";im.style.height=D.size[1]*k+"px"}else im.style.width=im.naturalWidth/dpr+"px";
+      if(!zoom&&!showBefore)histo();overlay();if(d.warm!==1){d.warm=1;api("warm",q({long:Math.round(Math.max(v.width,v.height)*dpr)})).catch(()=>{})}}}
+  catch(e){if(my===gen)say(e.message,1)}finally{clearTimeout(slow);free()}}
+function histo(){const im=$("#pic"),c=el("canvas",{width:160,height:Math.max(1,Math.round(160*im.naturalHeight/im.naturalWidth))}),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data,h=[0,1,2].map(()=>new Float32Array(128));
+  for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)h[k][d[i+k]>>1]++;const g=$("#hist"),y=g.getContext("2d");y.clearRect(0,0,g.width,g.height);y.globalCompositeOperation="lighter";const m=Math.max(...h.flatMap(a=>[...a].slice(1,-1)))||1;
+  h.forEach((a,k)=>{y.fillStyle=["#a33","#3a3","#35b"][k];y.beginPath();y.moveTo(0,g.height);a.forEach((v,i)=>y.lineTo(i/127*g.width,g.height-Math.min(1,Math.sqrt(v/m))*g.height));y.lineTo(g.width,g.height);y.fill()});y.globalCompositeOperation="source-over"}
+
+// ---- changing things
+function touch(key,by=true){if(by&&key&&!D.recipe.locked.includes(key))D.recipe.locked.push(key);$("#strength").value=100;$("#sval").textContent=100;D.base=null;changed()}
+function changed(){draw();clearTimeout(saveT);saveT=setTimeout(save,600);clearTimeout(checkT);checkT=setTimeout(runCheck,1500);marks()}
+let saving=Promise.resolve();
+function save(why=""){clearTimeout(saveT);saveT=null;const d=D,b={photo:d.photo,name:d.name,recipe:structuredClone(d.recipe),crops:structuredClone(d.crops),why};
+  return saving=saving.then(async()=>{try{const r=await api("save",{...b,base:d.rev});d.rev=r.rev;if(d===D){D.stale=r.stale||[];title()}}
+    catch(e){if(e.conflict&&d===D){say("This edit was changed elsewhere, so it was loaded again.",1);await open_(d.photo,d.name)}else say(e.message,1)}})}
+async function runCheck(){const g=gen;try{await idle(1500);if(g!==gen)return;const c=await api("check",q());if(g!==gen)return;const t=[];if(c.found.length)t.push("Damage:\n"+c.found.join("\n"));if(c.beyond.length)t.push("Further than you usually go: "+c.beyond.join(", "));if(D.stale?.length)t.push("Exported files older than this edit: "+D.stale.join(", "));say(t.join("\n\n")||"No clipping, halos or noise added.",c.found.length)}catch(e){say(e.message,1)}}
+function setS(k,v,by=true){const s=S[k];v=Math.min(s.hi,Math.max(s.lo,+v||0));if(v===def(k))delete D.recipe.sliders[k];else D.recipe.sliders[k]=v;touch(k,by)}
+
+function row(name,lo,hi,step,usual,does,get,set,key){const u=el("u"),p=v=>(v-lo)/(hi-lo)*100;if(usual){u.style.left=p(usual[0])+"%";u.style.right=100-p(usual[1])+"%"}
+  const r=el("input",{type:"range",min:lo,max:hi,step,"aria-label":name}),n=el("input",{type:"number",min:lo,max:hi,step,"aria-label":name+" value"}),L=el("label",{title:does+" (double-click to reset)"},name),
+  b=el("button",{title:"Set by you. Click to let automatic edits change it",onclick:()=>{D.recipe.locked=D.recipe.locked.filter(x=>x!==key);changed()}},"\u{1F512}"),w=el("div",{class:"row",title:does},L,el("div",{class:"tr"},u,r),n,b);
+  r.addEventListener("pointerdown",()=>dragging=true);r.addEventListener("input",()=>{set(+r.value);w.sync()});const up=()=>{if(dragging){dragging=false;draw()}};r.addEventListener("change",up);r.addEventListener("pointerup",up);r.addEventListener("pointercancel",up);
+  n.addEventListener("change",()=>{set(Math.min(hi,Math.max(lo,+n.value||0)));w.sync()});L.addEventListener("dblclick",()=>{set(null);w.sync()});
+  w.sync=()=>{const[v,def]=get();if(document.activeElement!==r||+r.value!==v)r.value=v;n.value=+(+v).toFixed(2);w.classList.toggle("set",v!==def);w.classList.toggle("out",!!usual&&v!==def&&(v<usual[0]||v>usual[1]));w.classList.toggle("lock",!!key&&!!D&&D.recipe.locked.includes(key))};return w}
+const NICE={nr_luma:"Noise",nr_color:"Colour noise",sharpen_radius:"Radius",sharpen_mask:"Edges only",vignette_mid:"Vignette reach",grain_size:"Grain size",grain_rough:"Roughness",split:"Red/blue split",leak:"Light leak",lut_amount:"Filter strength",curve_shadows:"Shadows",curve_darks:"Darks",curve_lights:"Lights",curve_highlights:"Highlights",temp:"Temperature",angle:"Straighten"};
+const nice=k=>NICE[k]||k[0].toUpperCase()+k.slice(1).replace("_"," ");
+let rows=[];const sync=()=>{rows.forEach(r=>r.sync());marks()};
+function marks(){if(!D)return;document.querySelectorAll("#groups details").forEach(d=>{const n=I.sliders.filter(s=>s.group===d.dataset.g&&s.key in D.recipe.sliders).length;d.querySelector("small").textContent=n||""})}
+function build(){const T={light:"Light",presence:"Presence",curve:"Tone quarters",detail:"Noise and sharpness",effects:"Effects",geometry:"Straighten"},g=$("#groups");
+  for(const[k,t]of Object.entries(T)){const d=el("div"),x=el("details",{open:k==="light"||k==="presence"},el("summary",{},t,el("small")),d);x.dataset.g=k;for(const s of I.sliders.filter(s=>s.group===k)){const r=row(nice(s.key),s.lo,s.hi,s.step,s.usual,s.does,()=>[val(s.key),def(s.key)],v=>setS(s.key,v===null?def(s.key):v),s.key);rows.push(r);d.append(r)}
+    if(k==="effects"){const f=el("select",{"aria-label":"Filter",onchange:()=>{D.recipe.filter=f.value;touch("filter")}},el("option",{value:""},"No filter"),...I.filters.map(n=>el("option",{value:n},n)));f.id="filter";d.append(el("div",{class:"btns"},f,el("button",{id:"mono",onclick:()=>{D.recipe.mono=!D.recipe.mono;$("#mono").classList.toggle("on",D.recipe.mono);touch("mono")}},"Black and white")))}
+    if(k==="geometry")d.append(el("div",{class:"btns"},el("button",{id:"lens",onclick:()=>{D.recipe.lens=!D.recipe.lens;$("#lens").classList.toggle("on",D.recipe.lens);touch("lens")}},"Lens correction")));g.append(x)}
+  const mix=$("#mixer");for(const c of I.colours){mix.append(el("p",{class:"hint"},nice(c)));for(const[f,t]of[["hue","Hue"],["sat","Saturation"],["lum","Brightness"]]){const r=row(t,-100,100,1,[-30,30],`${c}: ${t.toLowerCase()}`,()=>[D?.recipe.mixer[c]?.[f]??0,0],v=>{(D.recipe.mixer[c]??={hue:0,sat:0,lum:0})[f]=v??0;touch(`mixer.${c}.${f}`)},`mixer.${c}.${f}`);rows.push(r);mix.append(r)}}
+  const gr=$("#grade");for(const z of["shadows","midtones","highlights","global"]){gr.append(el("p",{class:"hint"},nice(z)));for(const[f,t,lo,hi,u]of[["hue","Hue",0,360,[0,360]],["sat","Amount",0,100,[0,25]],["lum","Brightness",-100,100,[-20,20]]]){const r=row(t,lo,hi,1,u,f==="hue"?"0 red, 45 orange, 60 yellow, 120 green, 210 blue, 300 magenta":t,()=>[D?.recipe.grade[z]?.[f]??0,0],v=>{(D.recipe.grade[z]??={hue:0,sat:0,lum:0})[f]=v??0;touch(`grade.${z}.${f}`)},`grade.${z}.${f}`);rows.push(r);gr.append(r)}}
+  const ch=$("#chan");for(const[k,t]of[["curve","All"],["curve_r","Red"],["curve_g","Green"],["curve_b","Blue"]])ch.append(el("button",{id:"ch_"+k,class:k===chan?"on":"",onclick:()=>{chan=k;ch.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.id==="ch_"+k));curve()}},t));
+  for(const[k,t]of[["sky","Sky"],["linear","Gradient"],["radial","Oval"],["brush","Brush"],["luma","Brightness"],["colour","Colour"],["depth","Distance"],["subject","Subject"]])$("#addmask").append(el("button",{onclick:()=>addMask(k,"",t)},"+ "+t));
+  $("#addmask").append(el("button",{onclick:async e=>{e.target.disabled=true;$("#things").textContent="Looking (about 15 s the first time)";try{const t=(await api("things",q())).things;$("#things").replaceChildren(...t.map(w=>el("button",{onclick:()=>addMask("thing",w,w)},"+ "+w)));if(!t.length)$("#things").textContent="Nothing it can name here."}catch(x){$("#things").textContent=x.message}e.target.disabled=false}},"Find things"));
+  for(const r of I.ratios)$("#ratios").append(el("button",{onclick:async()=>{let n=r,i=2;while(D.crops[n])n=r+"-"+i++;const at=[[.5,.5],[0,.5],[1,.5],[.5,0],[.5,1]][Math.min(4,i-2)];D.crops[n]=await api("crop",{...q(),ratio:r,at});ccur=n;mcur="";tool=null;crops();changed();overlay()}},r))}
+
+// ---- curve
+const pts=()=>D.recipe[chan].length?D.recipe[chan]:[[0,0],[1,1]];
+function curve(){const c=$("#curve"),x=c.getContext("2d"),w=c.width;x.clearRect(0,0,w,w);x.strokeStyle="#3a3a3a";for(let i=1;i<4;i++){x.beginPath();x.moveTo(i*w/4,0);x.lineTo(i*w/4,w);x.moveTo(0,i*w/4);x.lineTo(w,i*w/4);x.stroke()}
+  const p=pts();x.strokeStyle={curve:"#ddd",curve_r:"#e66",curve_g:"#6c6",curve_b:"#69e"}[chan];x.lineWidth=3;x.beginPath();const f=mono(p);for(let i=0;i<=140;i++){const t=i/140;x.lineTo(t*w,(1-f(t))*w)}x.stroke();x.lineWidth=1;x.fillStyle="#f0b429";for(const[a,b]of p){x.beginPath();x.arc(a*w,(1-b)*w,8,0,7);x.fill()}}
+function mono(p){const n=p.length;if(n===2)return t=>t<=p[0][0]?p[0][1]:t>=p[1][0]?p[1][1]:p[0][1]+(p[1][1]-p[0][1])*(t-p[0][0])/(p[1][0]-p[0][0]);const h=[],d=[],m=[];for(let i=0;i<n-1;i++){h[i]=p[i+1][0]-p[i][0];d[i]=(p[i+1][1]-p[i][1])/h[i]}m[0]=d[0];m[n-1]=d[n-2];for(let i=1;i<n-1;i++)m[i]=d[i-1]*d[i]<=0?0:(3*(h[i-1]+h[i]))/((2*h[i]+h[i-1])/d[i-1]+(h[i]+2*h[i-1])/d[i]);
+  return t=>{if(t<=p[0][0])return p[0][1];if(t>=p[n-1][0])return p[n-1][1];let i=0;while(t>p[i+1][0])i++;const s=(t-p[i][0])/h[i],a=s*s*(3-2*s);return p[i][1]*(1-a)+p[i+1][1]*a+h[i]*(m[i]*s*(1-s)*(1-s)-m[i+1]*s*s*(1-s))}}
+{let hold=-1;const c=$("#curve"),at=e=>{const r=c.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,1-(e.clientY-r.top)/r.height))]},near=a=>pts().findIndex(p=>Math.hypot(p[0]-a[0],p[1]-a[1])<.05);
+  const put=p=>{D.recipe[chan]=p.length===2&&p[0][0]===0&&p[0][1]===0&&p[1][0]===1&&p[1][1]===1?[]:p;curve();touch(chan)};
+  c.onpointerdown=e=>{if(!D)return;c.setPointerCapture(e.pointerId);const a=at(e);hold=near(a);dragging=true;if(hold<0){const p=pts().map(x=>[...x]);if(p.some(x=>Math.abs(x[0]-a[0])<.01))return;p.push(a);p.sort((x,y)=>x[0]-y[0]);hold=p.indexOf(a);put(p)}};
+  c.onpointermove=e=>{if(hold<0)return;const a=at(e),p=pts().map(x=>[...x]);const lo=hold?p[hold-1][0]+.01:0,hi=hold<p.length-1?p[hold+1][0]-.01:1;p[hold]=[Math.min(hi,Math.max(lo,a[0])),a[1]];put(p)};
+  c.onpointerup=c.onpointercancel=()=>{hold=-1;dragging=false;if(D)draw()};c.ondblclick=e=>{const i=near(at(e)),p=pts().map(x=>[...x]);if(i>0&&i<p.length-1){p.splice(i,1);put(p)}}}
+
+// ---- masks
+function addMask(kind,what,label){let n=label.replace(/[^A-Za-z0-9 _-]/g,""),b=n,i=2;while(D.recipe.masks.some(m=>m.name===n))n=b+" "+i++;const m={name:n,kind,what,adj:{},feather:30,amount:100,invert:false,on:true,within:"",a:[.5,0],b:[.5,.5],range:[0,1],strokes:[]};
+  if(kind==="radial"){m.a=[.5,.5];m.b=[.25,.25];m.feather=60}if(kind==="luma")m.range=[.7,1];if(kind==="colour")m.range=[200,290];if(kind==="depth")m.range=[.6,1];D.recipe.masks.push(m);mcur=n;ccur="";tool=["linear","radial","brush"].includes(kind)?kind:null;maskUI();crops();touch("masks");overlay()}
+function maskUI(){const b=$("#masks");rows=rows.filter(r=>!r.mask);b.replaceChildren();for(const m of D.recipe.masks){const c=el("div",{class:"card"+(m.name===mcur?" cur":"")});c.append(el("div",{class:"h"},el("b",{onclick:()=>{mcur=mcur===m.name?"":m.name;ccur="";tool=mcur&&["linear","radial","brush"].includes(m.kind)?m.kind:null;maskUI();crops();overlay()}},m.name),
+    el("button",{title:"On or off",class:m.on?"on":"",onclick:()=>{m.on=!m.on;maskUI();touch("masks");overlay()}},m.on?"On":"Off"),el("button",{title:"The other way round",class:m.invert?"on":"",onclick:()=>{m.invert=!m.invert;maskUI();touch("masks");overlay()}},"Invert"),el("button",{title:"Remove","aria-label":"Remove "+m.name,onclick:()=>{D.recipe.masks=D.recipe.masks.filter(x=>x!==m);for(const x of D.recipe.masks)if(x.within===m.name)x.within="";mcur="";tool=null;maskUI();touch("masks");overlay()}},"\u00d7")));
+    if(m.name===mcur){const add=r=>{r.mask=1;rows.push(r);c.append(r);r.sync()};
+      if(m.kind==="brush"){const e=el("button",{class:m._er?"on":"",onclick:()=>{m._er=!m._er;maskUI()}},"Erase");Object.defineProperty(m,"_er",{enumerable:false,writable:true,configurable:true,value:m._er});c.append(el("div",{class:"btns"},e,el("button",{onclick:()=>{m.strokes.pop();touch("masks");overlay()}},"Undo stroke")));add(row("Brush size",1,30,.5,null,"Share of the frame",()=>[brush,6],v=>{brush=v??6}))}
+      if(tool==="linear")c.append(el("p",{class:"hint"},"Drag on the photo: full effect where you start, none where you stop."));if(tool==="radial")c.append(el("p",{class:"hint"},"Drag on the photo from the middle outward."));if(tool==="brush")c.append(el("p",{class:"hint"},"Paint on the photo."));
+      if(["luma","depth","colour"].includes(m.kind)){const h=m.kind==="colour"?360:1;for(const i of[0,1])add(row(i?"To":"From",0,h,h/100,null,{luma:"0 black, 1 white",depth:"0 far, 1 near",colour:"Hue: 25 red, 55 orange, 105 yellow, 142 green, 195 aqua, 255 blue, 300 purple"}[m.kind],()=>[m.range[i],i?h:0],v=>{m.range=m.range.map((x,j)=>j===i?(v??(i?h:0)):x);touch("masks");overlay()}))}
+      add(row("Feather",0,100,1,null,"Softness of the edge",()=>[m.feather,30],v=>{m.feather=v??30;touch("masks");overlay()}));add(row("Amount",0,200,1,[50,120],"All of this mask's sliders, weaker or stronger",()=>[m.amount,100],v=>{m.amount=v??100;touch("masks")}));
+      const others=D.recipe.masks.filter(x=>x!==m);if(others.length)c.append(el("select",{"aria-label":"Only inside",value:m.within,onchange:e=>{m.within=e.target.value;touch("masks");overlay()}},el("option",{value:""},"Anywhere"),...others.map(o=>el("option",{value:o.name,selected:m.within===o.name},"Only inside "+o.name))));
+      for(const k of I.local){const s=S[k];add(row(nice(k),k==="exposure"?-3:s.lo,k==="exposure"?3:s.hi,s.step,s.usual,s.does,()=>[m.adj[k]??0,0],v=>{if(v)m.adj[k]=v;else delete m.adj[k];touch("masks")}))}}b.append(c)}}
+let brush=6;
+
+// ---- crops
+function crops(){const b=$("#crops");b.replaceChildren();for(const[n,c]of Object.entries(D.crops)){const w=Math.round((c.box[2]-c.box[0])*D.size[0]),h=Math.round((c.box[3]-c.box[1])*D.size[1]);b.append(el("div",{class:"card"+(n===ccur?" cur":"")},el("div",{class:"h"},el("b",{onclick:()=>{ccur=ccur===n?"":n;mcur="";tool=null;crops();maskUI();overlay()}},n),el("span",{class:"hint"},`${w} x ${h}`),el("button",{"aria-label":"Remove "+n,onclick:()=>{delete D.crops[n];ccur="";crops();changed();overlay()}},"\u00d7"))))}
+  if(ccur)b.append(el("p",{class:"hint"},"Drag the box to move it, its corner to size it."))}
+
+// ---- the layer over the photo
+let ov=0;async function overlay(){const c=$("#over"),im=$("#pic"),v=$("#view").getBoundingClientRect(),r=im.getBoundingClientRect(),my=++ov;Object.assign(c.style,{left:r.left-v.left+"px",top:r.top-v.top+"px",width:r.width+"px",height:r.height+"px"});c.width=r.width;c.height=r.height;const x=c.getContext("2d");
+  $("#view").style.cursor=tool?"crosshair":ccur?"move":zoom?"grab":"zoom-in";$("#tag").style.display=showBefore?"block":"none";$("#tag").textContent="Before";if(!D||zoom||showBefore)return;
+  if(ccur&&D.crops[ccur]){const b=D.crops[ccur].box,W=c.width,H=c.height;x.fillStyle="#000a";x.fillRect(0,0,W,H);x.clearRect(b[0]*W,b[1]*H,(b[2]-b[0])*W,(b[3]-b[1])*H);x.strokeStyle="#fff";x.lineWidth=1.5;x.strokeRect(b[0]*W,b[1]*H,(b[2]-b[0])*W,(b[3]-b[1])*H);x.fillStyle="#f0b429";x.fillRect(b[2]*W-12,b[3]*H-12,12,12);return}
+  const m=D.recipe.masks.find(m=>m.name===mcur);if(!m||!m.on||Object.keys(m.adj).length&&dragging)return;
+  if(m.kind==="brush"&&!m.strokes.length)return;try{const b=await createImageBitmap(await api("mask",q({mask:m.name}),1));if(my!==ov)return;const t=el("canvas",{width:b.width,height:b.height}),y=t.getContext("2d");y.drawImage(b,0,0);const d=y.getImageData(0,0,b.width,b.height);for(let i=0;i<d.data.length;i+=4){d.data[i+3]=d.data[i]*(Object.keys(m.adj).length?.22:.5);d.data[i]=235;d.data[i+1]=60;d.data[i+2]=50}y.putImageData(d,0,0);x.drawImage(t,0,0,c.width,c.height)}catch(e){if(my===ov)say(e.message,1)}}
+{const v=$("#view");let p=null,moved=false;const at=e=>{const r=$("#pic").getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]},cl=t=>Math.min(1,Math.max(0,t));
+  v.onpointerdown=e=>{if(!D||e.button)return;v.setPointerCapture(e.pointerId);moved=false;const a=at(e);p={a,x:e.clientX,y:e.clientY,z:zoom&&{...zoom}};const m=D.recipe.masks.find(m=>m.name===mcur);
+    if(zoom)return;if(tool==="brush"&&m){p.s={pts:[a.map(cl)],r:brush/200,erase:!!m._er};m.strokes.push(p.s);dragging=true}else if(tool&&m)dragging=true;else if(ccur){const b=D.crops[ccur].box;p.b=[...b];const r=$("#pic").getBoundingClientRect();p.size=Math.hypot((a[0]-b[2])*r.width,(a[1]-b[3])*r.height)<26}};
+  v.onpointermove=e=>{if(!p)return;const a=at(e);if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>4)moved=true;if(!moved)return;const m=D.recipe.masks.find(m=>m.name===mcur),dpr=Math.min(devicePixelRatio||1,2);
+    if(zoom){zoom.x=Math.round(p.z.x-(e.clientX-p.x)*dpr);zoom.y=Math.round(p.z.y-(e.clientY-p.y)*dpr);draw()}
+    else if(tool==="linear"&&m){m.a=p.a;m.b=a;touch("masks");overlay()}else if(tool==="radial"&&m){m.a=p.a;m.b=[Math.max(.01,Math.abs(a[0]-p.a[0])),Math.max(.01,Math.abs(a[1]-p.a[1]))];touch("masks");overlay()}
+    else if(p.s){const l=p.s.pts.at(-1);if(Math.hypot(a[0]-l[0],a[1]-l[1])>.004){p.s.pts.push(a.map(cl));const c=$("#over"),x=c.getContext("2d"),L=Math.max(c.width,c.height);x.strokeStyle=p.s.erase?"#0006":"#eb3c3266";x.lineWidth=p.s.r*2*L;x.lineCap="round";x.beginPath();x.moveTo(l[0]*c.width,l[1]*c.height);x.lineTo(a[0]*c.width,a[1]*c.height);x.stroke()}}
+    else if(p.b){let[l,t,r,b]=p.b,dx=a[0]-p.a[0],dy=a[1]-p.a[1];if(p.size){const k=Math.max(.08,Math.min((r-l+Math.max(dx,dy*(r-l)/(b-t)))/(r-l),(1-l)/(r-l),(1-t)/(b-t)));D.crops[ccur].box=[l,t,Math.min(1,l+(r-l)*k),Math.min(1,t+(b-t)*k)]}else{dx=Math.min(1-r,Math.max(-l,dx));dy=Math.min(1-b,Math.max(-t,dy));D.crops[ccur].box=[l+dx,t+dy,r+dx,b+dy].map(cl)}overlay();crops()}};
+  v.onpointerup=v.onpointercancel=e=>{if(!p)return;const o=p;p=null;dragging=false;if(o.s){touch("masks");overlay();return}if(o.b&&moved){changed();return}if(tool&&moved){draw();return}if(!moved&&!tool&&!ccur&&e.type==="pointerup"){zoom?unzoom():zoomAt(o.a)}}}
+function zoomAt(a){const v=$("#view").getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);zoom={x:Math.round(a[0]*D.size[0]-v.width*d/2),y:Math.round(a[1]*D.size[1]-v.height*d/2)};$("#one").classList.add("on");draw();overlay()}
+function unzoom(){zoom=null;$("#one").classList.remove("on");draw()}
+
+// ---- opening
+function title(){$("#title").textContent=D.photo.split("/").pop();const m=D.meta;$("#meta").textContent=[m.camera,m.focal&&m.focal+" mm",m.aperture&&"f/"+m.aperture,m.shutter&&(m.shutter<.5?"1/"+Math.round(1/m.shutter):m.shutter+" s"),m.iso&&"ISO "+m.iso,D.size.join(" x "),D.rev?"version "+D.rev:"no edit yet"].filter(Boolean).join("  \u00b7  ");$("#undo").disabled=D.rev<2}
+async function open_(photo,name="main"){if(D&&saveT)await save();await saving;const my=++gen;zoom=null;showBefore=false;tool=null;mcur=ccur="";$("#one").classList.remove("on");clearTimeout(checkT);document.querySelectorAll("#strip button").forEach(b=>b.classList.toggle("cur",b.dataset.f===photo));
+  $("#busy").textContent="Opening. A raw takes about 20 s the first time.";$("#busy").style.display="block";$("#pic").src="/thumb?photo="+encodeURIComponent(photo);$("#pic").style.width="";
+  let o;try{o=await api("open",{photo,name})}catch(e){if(my===gen){say(e.message,1);$("#busy").style.display="none"}return}if(my!==gen)return;const e=o.edit||{};const full={version:1,source:"",sliders:{},curve:[],curve_r:[],curve_g:[],curve_b:[],mixer:{},grade:{},mono:false,filter:"",lens:true,masks:[],locked:[],note:""};
+  D={photo,name,recipe:{...full,...e.recipe},crops:e.crops||{},rev:e.rev||0,size:o.size,defaults:o.defaults,meta:o.meta,stale:o.stale,seen:Date.now()};$("#names").replaceChildren(...[...new Set(["main",...o.names,name])].map(n=>el("option",{value:n,selected:n===name},n)));$("#lr").hidden=!o.lightroom;$("#mono").classList.toggle("on",D.recipe.mono);$("#lens").classList.toggle("on",D.recipe.lens);$("#filter").value=D.recipe.filter;$("#things").replaceChildren();
+  $("#hist2").replaceChildren(...o.history.slice(-12).reverse().map(h=>el("div",{},el("button",{onclick:async()=>{await api("undo",{photo,name,to:h.rev});open_(photo,name)}},"v"+h.rev),` ${h.by}, ${new Date(h.at).toLocaleString()} ${h.why||""}`)));
+  title();sync();curve();maskUI();crops();draw();say(o.has_raw?`There is a raw of this photo, ${o.has_raw}. It is the better one to edit.`:"");clearTimeout(checkT);checkT=setTimeout(async()=>{await styles();if(!o.has_raw)runCheck()},400);history.replaceState(0,"","#"+encodeURIComponent(photo)+(name==="main"?"":"@"+encodeURIComponent(name)))}
+async function styles(){const my=gen,b=$("#styles");b.replaceChildren();const list=(await api("styles")).styles;for(const[k,does]of Object.entries(list)){const im=el("img",{alt:""}),x=el("button",{title:does,onclick:async()=>{say("Making "+k);try{const r=await api("auto",q({style:k}));if(my!==gen)return;D.recipe=r.recipe;afterSet();say(r.said.length?"Held back: "+r.said.join("; "):"")}catch(e){say(e.message,1)}}},im,el("span",{},k));b.append(x);im.dataset.k=k}
+  for(const im of b.querySelectorAll("img")){await idle();if(my!==gen)return;try{im.src=URL.createObjectURL(await api("style_thumb",q({style:im.dataset.k}),1))}catch{}}}
+function afterSet(){$("#mono").classList.toggle("on",D.recipe.mono);$("#lens").classList.toggle("on",D.recipe.lens);$("#filter").value=D.recipe.filter;D.base=null;$("#strength").value=100;$("#sval").textContent=100;sync();curve();maskUI();changed()}
+$("#strength").oninput=async e=>{const k=+e.target.value;$("#sval").textContent=k;D.base??=structuredClone(D.recipe);const b=D.base;const r=await api("scaled",{recipe:b,k:k/100});if(D.base!==b||+e.target.value!==k)return;D.recipe=r.recipe;sync();curve();changed()};
+$("#lr").onclick=async()=>{try{const r=await api("lightroom",q());D.recipe=r.recipe;if(r.crop)D.crops.lightroom={box:r.crop};crops();afterSet();say(r.missed.length?"Did not carry over: "+r.missed.join("; "):"")}catch(e){say(e.message,1)}};
+$("#reset").onclick=()=>{D.recipe={...D.recipe,sliders:{},curve:[],curve_r:[],curve_g:[],curve_b:[],mixer:{},grade:{},mono:false,filter:"",masks:[],locked:[]};mcur="";tool=null;afterSet();overlay();D.warm=0};
+$("#undo").onclick=async()=>{if(!D||D.rev<2)return;if(saveT)await save();await saving;try{await api("undo",{photo:D.photo,name:D.name});open_(D.photo,D.name)}catch(e){say(e.message,1)}};
+$("#names").onchange=e=>open_(D.photo,e.target.value);
+$("#new").onclick=async()=>{const n=prompt("Name for the new edit (letters, digits, dashes)");if(!n)return;if(saveT)await save();await saving;try{const r=await api("branch",{photo:D.photo,name:D.name,new:n});open_(D.photo,r.name)}catch(e){say(e.message,1)}};
+const exp=what=>async e=>{if(!D)return;if(saveT)await save();await saving;const b=e.target;b.disabled=true;say("Exporting at full size");try{const r=await api("export",{photo:D.photo,name:D.name,what});say("Saved "+r.files.join(", ")+" in "+r.folder);D.rev=(await api("rev",{photo:D.photo,name:D.name})).rev;D.stale=[];title()}catch(x){say(x.message,1)}b.disabled=false};
+$("#prime").onclick=exp("prime");$("#excrops").onclick=exp("crops");$("#savewhy").onclick=async()=>{const w=$("#why").value.trim();if(!w)return;D.recipe.note=w;await save(w);$("#why").value="";say("Noted.")};
+const bef=on=>{if(D&&showBefore!==on){showBefore=on;draw();overlay()}};$("#before").onpointerdown=()=>bef(true);addEventListener("pointerup",()=>bef(false));$("#one").onclick=()=>D&&(zoom?unzoom():zoomAt([.5,.5]));
+$("#hbtn").onclick=()=>$("#help").style.display="grid";$("#hclose").onclick=()=>$("#help").style.display="none";
+addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.type!=="range"||e.ctrlKey||e.metaKey)return;if(e.key==="\\")bef(true);else if(e.key==="1")$("#one").click();else if(e.key==="z")$("#undo").click();else if(e.key==="Escape"){$("#help").style.display="none";if(zoom)unzoom()}else if(/^Arrow(Left|Right)$/.test(e.key)&&e.target.type!=="range"){const b=[...document.querySelectorAll("#strip button")],i=b.findIndex(x=>x.classList.contains("cur"));b[i+(e.key==="ArrowRight"?1:-1)]?.click()}});
+addEventListener("keyup",e=>{if(e.key==="\\")bef(false)});let rs;addEventListener("resize",()=>{clearTimeout(rs);rs=setTimeout(()=>D&&draw(),200)});
+addEventListener("beforeunload",e=>{if(saveT)e.preventDefault()});
+setInterval(async()=>{if(!D||saveT||dragging||document.hidden)return;const d=D;await saving;try{const r=await api("rev",{photo:d.photo,name:d.name});if(d===D&&!saveT&&r.rev>d.rev){await open_(d.photo,d.name);say("Updated by somebody else working on this edit.")}}catch{}},4000);
+(async()=>{try{I=await api("info")}catch(e){say(e.message,1);return}for(const s of I.sliders)S[s.key]=s;document.title=I.folder+" - Darkroom";
+  D={recipe:{sliders:{},mixer:{},grade:{},locked:[],masks:[],curve:[],curve_r:[],curve_g:[],curve_b:[]},crops:{}};build();D=null;
+  $("#strip").replaceChildren(...I.photos.filter(p=>!p.twin).map(p=>{const b=el("button",{title:p.file+(p.raw?"":" (no raw)"),onclick:()=>open_(p.file)},el("img",{loading:"lazy",alt:p.file,src:"/thumb?photo="+encodeURIComponent(p.file)}),el("span",{},p.file.split("/").pop()));b.dataset.f=p.file;if(p.edits.length)b.append(el("i",{},p.edits.length));return b}));
+  const h=decodeURIComponent(location.hash.slice(1)).split("@"),f=I.photos.find(p=>p.file===h[0])||I.photos.find(p=>!p.twin);if(f)open_(f.file,h[1]||"main");else say("No photos in this folder.",1)})();
+</script></body></html>

@@ -611,6 +611,46 @@ def _cmd_recolor(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _darkroom_changes(pairs: list[str] | None) -> dict:
+    out = {}
+    for kv in pairs or []:
+        k, _, v = kv.partition("=")
+        if not _:
+            raise ValueError(f"--set wants KEY=VALUE, got {kv!r}")
+        out[k] = v
+    return out
+
+
+def _cmd_darkroom(a, settings) -> int:
+    from wonhee.darkroom import raw
+
+    if a.action == "setup":
+        print(raw.setup())
+        return 0
+    if a.action == "serve":
+        from wonhee.darkroom import server
+        if not a.photo:
+            print("darkroom serve: give a folder")
+            return 1
+        srv = server.serve(Path(a.photo).expanduser(), a.host, a.port)
+        print(f"darkroom on http://{a.host}:{a.port}/  (Ctrl-C to stop)")
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return 0
+    try:
+        changes = _darkroom_changes(a.changes)
+    except ValueError as e:
+        print(e)
+        return 1
+    ok, text = service.darkroom(a.action, a.photo, name=a.name, folder=a.folder, changes=changes, force=a.force,
+                               by=a.by, why=a.why, ratio=a.ratio, at=[float(x) for x in a.at.split(",")] if a.at else None,
+                               zoom=a.zoom, crop_name=a.crop_name, long=a.long, out=a.out, path=a.path, to=a.to)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_wrapped(a, settings) -> int:
     ok, text = service.wrapped(settings, a.spec, example=a.example, video=a.video, seconds=a.seconds, out=a.out,
                                post=a.post)
@@ -882,6 +922,28 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--cube", help="video: also keep the 33^3 .cube LUT here")
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(fn=_cmd_recolor)
+    s = sub.add_parser("darkroom", help="raw photos into primes and crops, by hand or by agent: open, edits, new, "
+                       "set, preview, check, prime, crop, origin, undo (docs/production/darkroom.md)")
+    s.add_argument("action", choices=list(service.DARKROOM_ACTIONS) + ["serve", "setup"])
+    s.add_argument("photo", nargs="?", help="the original (raw or JPEG), or a folder for `serve`")
+    s.add_argument("--name", default="main", help="which edit of the photo")
+    s.add_argument("--folder", help="the shoot: default is the photo's own folder (or its parent, out of gem/top/...)")
+    s.add_argument("--set", dest="changes", action="append", metavar="KEY=VALUE",
+                   help="`set`: a slider or path, e.g. exposure=0.4 or mask.sky.exposure=+=0.3 (repeat)")
+    s.add_argument("--force", action="store_true", help="`set`: change a slider a person locked")
+    s.add_argument("--by", choices=["agent", "person", "auto", "import"], default="agent")
+    s.add_argument("--why", default="", help="what this version is for")
+    s.add_argument("--ratio", help="`crop`: 4x5, 1x1, 9x16, ... or WxH")
+    s.add_argument("--at", metavar="X,Y", help="`crop`: where to place it, 0..1 (default centred)")
+    s.add_argument("--zoom", type=float, default=1.0, help="`crop`: go in tighter than the largest box")
+    s.add_argument("--crop-name", dest="crop_name", help="`crop`: name to save it under (default the ratio)")
+    s.add_argument("--long", type=int, help="`preview`/`crop`: longest side in pixels")
+    s.add_argument("--out", help="`preview`: where to write the JPEG")
+    s.add_argument("--path", help="`origin`: the prime or crop file to read")
+    s.add_argument("--to", type=int, help="`undo`: which version (default: the one before)")
+    s.add_argument("--host", default="127.0.0.1", help="`serve`")
+    s.add_argument("--port", type=int, default=8791, help="`serve`")
+    s.set_defaults(fn=_cmd_darkroom)
     s = sub.add_parser("wrapped", help="Wrapped-style story cards (any picture, any text) as PNG or a looping video")
     s.add_argument("spec", nargs="?", metavar="SPEC.json", help="one card or a list; see --example")
     s.add_argument("--example", metavar="profile|stats|songs|artist", help="print a starter spec and exit")

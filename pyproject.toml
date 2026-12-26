@@ -23,7 +23,6 @@ dependencies = [
   # tag awr-compat-a4970c6, the same snapshot awork-resume pins
   "moeka @ git+https://github.com/Muxite/moeka.git@a4970c6169b2dff452a33773747c7376fa3033b0",
   "pathspec>=1.0",
-  "onnx>=1.17",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +31,8 @@ dev = ["pytest>=8.0"]
 viz = [
     "playwright>=1.40",
 ]
+# Raw photo editing: Expert RAW is JPEG XL inside a DNG (imagecodecs), 16-bit primes (tifffile), as-shot white balance (rawpy).
+darkroom = ["tifffile>=2026.1", "imagecodecs>=2026.1", "rawpy>=0.25"]
 # Creative-memory hybrid search reuses moeka's DocStore with CPU embeddings; FTS remains usable without this extra.
 memory = [
     "sentence-transformers>=5.0,<6.0",

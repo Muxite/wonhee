@@ -6,10 +6,14 @@ peaked at 7 to 10 GB whatever the photo size. The conv that ends the block steps
 row reads another row's samples. `strip_model` copies the block once per strip of rows and joins the results: same
 weights, same maths (masks differ by under 1e-5, float rounding), and less memory traffic, so it is faster too.
 
-`strip_file` keeps the rewritten model beside the original; it is built once per machine.
+`strip_file` keeps the rewritten model beside the original. It is built once per machine, which needs the `onnx` package
+(not a dependency; running the result does not need it). Without it cut-outs still work, with the old memory use:
+
+    uv run --with onnx python -m wonhee.edit.onnx_strips      # both models, if they are downloaded
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -128,7 +132,16 @@ def strip_file(path: Path) -> Path:
         onnx.save(model, str(tmp))
         shutil.copymode(path, tmp)
         tmp.replace(out)
-    except (ImportError, OSError, KeyError, StopIteration, ValueError):  # another export, read-only or full disk
+    except (ImportError, OSError, KeyError, StopIteration, ValueError) as e:  # another export, read-only or full disk
         tmp.unlink(missing_ok=True)
+        logging.getLogger(__name__).warning("cut-out model runs without strips (7 GB or more, not 3): %s; see %s", e, __name__)
         return path
     return out
+
+
+if __name__ == "__main__":
+    from wonhee.config import get_settings
+    from wonhee.edit.mask import MODELS
+    for kind in ("birefnet-lite", "birefnet"):
+        if (model_file := get_settings().home / "models" / MODELS[kind].file).exists():
+            print(strip_file(model_file))

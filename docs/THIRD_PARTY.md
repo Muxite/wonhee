@@ -18,6 +18,8 @@ listed too, so the source is findable. Study clones live outside the repo in `~/
 | `wonhee/fx/ease.py` (equations only, code written fresh) | Robert Penner's easing equations | ease-in/out, back, expo, sine curves | BSD-3-Clause (the equations) |
 | `wonhee/edit/vt.py` | Muk's own automax `services/studio/vt.py` (d801d6c) | the small VT100 emulator that replays a cast to screen text + colours, copied unchanged | same owner |
 | bench photos `wonhee/edit/composite/benchset.json` (URLs + sha256 only; downloaded, not in git) | StockSnap via the Openverse API | 60 photos for the photobash benchmark | CC0 |
+| `wonhee/darkroom/raw.py` (`setup`, `Darktable`) | [darktable-org/darktable](https://github.com/darktable-org/darktable) 5.8.0 (downloaded AppImage, hash-checked, not in git) | runs as its own process, spoken to over its MCP-style stdin/stdout interface (`darktable-mcp`); demosaic, highlight rebuild, lens correction and profiled denoise only — no wonhee code is linked into it or copied from it | GPL-3 (separate process; not linked, no code taken) |
+| `wonhee/darkroom/masks.py` (`SEG_ID`) | [shi-labs/oneformer_coco_swin_large](https://huggingface.co/shi-labs/oneformer_coco_swin_large) (downloaded weights on first use, not in git) | panoptic segmentation for named masks (sky, tram, building, road, person, ...) | MIT |
 
 ## MIT licence text (applies to the rows marked MIT)
 

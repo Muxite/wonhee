@@ -383,6 +383,25 @@ nodes `take_pick` and `text_style` pick takes and read a reference's text style.
 (`text_place`, `photo_fit`) never ran and were archived 2026-12-18 (`archive/README.md`). The numbers behind them are starting values that have not been tuned
 on the owner's takes or reference slides: see [Post assistant](production/post-assistant.md).
 
+## Darkroom (raw photos into primes)
+
+```bash
+uv run wonhee darkroom serve ~/drive/content/photo-taste/pairs   # the slider page, localhost/tailnet only
+uv run wonhee darkroom open DSC04693.ARW                         # size, meta, current sliders, edit names, history
+uv run wonhee darkroom set DSC04693.ARW --set exposure=0.3 --set contrast=+=8
+uv run wonhee darkroom check DSC04693.ARW                         # damage against the unedited frame
+uv run wonhee darkroom prime DSC04693.ARW                         # full frame, full size, into primes/
+uv run wonhee darkroom crop DSC04693.ARW --ratio 4x5               # a crop box, saved and exported into crops/
+uv run wonhee darkroom origin --path primes/DSC04693--main.jpg     # where a prime or crop came from
+```
+
+One original (raw or JPEG) can have several named edits; each edit can have several named crops. Every prime and crop
+carries its origin (source hash, edit id and version, crop box) in its own XMP, so a moved or renamed file is still
+traced back. `--set key=value` takes Lightroom-named sliders (`exposure`, `mixer.orange.sat`, `grade.shadows.hue`,
+`curve`, `mask.sky.exposure`, ...); `+=`/`-=` moves from where it is; a slider a person set by hand is locked against
+agents unless `--force`. MCP tool: `darkroom`. How Muk uses the page, and when to stop: [production/darkroom.md](production/darkroom.md); the
+contract: [darkroom design](specs/2026-12-26-darkroom-design.md).
+
 ## Chroma key (no real green screen needed)
 
 ```bash

@@ -19,7 +19,7 @@ def test_effect_deterministic_shape_nonconstant(name):
     assert a.shape == (200, 300, 3) and a.dtype == np.float32
     assert np.array_equal(a, b)
     assert a.std() > 0.02
-    if name not in ("dots-word", "dots-title"):  # set text: the letters are seed independent
+    if name not in ("dots-word", "dots-title"):  # text mosaics: the letters are seed independent
         assert not np.array_equal(a, c)
     assert 0 <= a.min() and a.max() <= 1
 
