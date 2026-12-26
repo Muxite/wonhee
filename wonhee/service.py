@@ -1134,6 +1134,36 @@ def shots_search(conn, settings, query: str, k: int = 8) -> str:
     return "\n".join(out)
 
 
+def shots_moments(settings, folder: Path, top: int = 40, labels: str | None = None, out: Path | None = None,
+                  progress=None) -> str:
+    """Rank the good moments in a folder of raw clips (engine wonhee/analyze/moments.py): moments.json, shots.json (the
+    list as `cut` shots), moments.md and a contact sheet per 20 moments, in a NEW folder (`out`, or the next
+    <home>/moments/<folder>-vN). CPU only; the clips are only read. Features are cached in <home>/moments/cache."""
+    from wonhee.analyze import moments as mm
+
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise ValueError(f"no such folder: {folder}")
+    if top < 1:
+        raise ValueError("--top must be at least 1")
+    root = Path(settings.home) / "moments"
+    if out is None:
+        n = 1
+        while (root / f"{folder.name}-v{n}").exists():
+            n += 1
+        out = root / f"{folder.name}-v{n}"
+    res = mm.find(folder, Path(out), Path(settings.home) / "models", top=top, labels_file=labels,
+                  progress=progress or (lambda m: None), cache=root / "cache")
+    got = res["moments"]
+    lines = [f"{len(got)} moments from {folder} -> {res['out']}", f"  moments.json, shots.json, moments.md, "
+             f"{len(res['sheets'])} contact sheet(s)"]
+    for k, m in enumerate(got[:10], 1):
+        lines.append(f"  {k:>2}. {Path(m['src']).name} {m['in']:.1f}-{m['out']:.1f}s e{m['energy']}  {m['why']}")
+    if len(got) > 10:
+        lines.append(f"  ... {len(got) - 10} more in moments.md")
+    return "\n".join(lines)
+
+
 def broll(settings, action: str, what: str = "", k: int = 10, clear: bool = False, out: str | None = None,
           progress=None) -> tuple[bool, str]:
     """The b-roll index over Drive content/ (engine wonhee/analyze/footage.py; docs/production/footage.md › The b-roll

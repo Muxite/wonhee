@@ -246,6 +246,37 @@ letterboxed male-model insert on the drop; write-up in `data/projects/2026-12-13
 (compare their audio with ours) show where the clip sits against the music, and the clip itself can be lifted from
 the cleanest ref (no caption, no handle over it) with `crop`. Place it at the same point in the song as the refs do.
 
+## Good moments
+
+```bash
+wonhee shots moments FOLDER --top 120                 # ranked list, into data/moments/<folder>-vN (new each run)
+wonhee shots moments FOLDER --top 40 --labels mine.txt # a day with its own CLIP labels, no code change
+```
+
+Finds good moments in a folder of raw clips (nested folders OK), so a person reviews a ranked list of 20-moment
+contact sheets instead of the footage. Extends `analyze/footage.py` (`walk`, `probe`), not a second index. Two
+stages (`wonhee/analyze/moments.py`): `extract` decodes each clip once (full at 4 fps up to 12 s, else its own
+keyframes, or 1 fps if those run thin) and measures motion, a YuNet face box and 4-point pose (roll, yaw, mouth
+width/height), 0.25 s sound-energy jumps and CLIP vectors at 1 fps, cached per clip under `data/moments/cache`;
+`rank` turns those into a score per clip (each signal ranked within its own clip, summed by a fitted `COEF`), takes
+one peak every `GAP` (4 s) per clip, and keeps the global top N after discounting a clip's j-th pick by
+`DIMINISH * ln(j)` so one long clip cannot fill the list. A `--labels FILE` (one `label` or `label | weight` per
+line, or a `.json` list) replaces the default CLIP labels, weighted by how rare that label is in the clip, so a new
+folder on a new topic needs no code change.
+
+Fit and measured against the 87 moments picked by a person in `data/projects/pm-dayinthelife/moments.py` (29 of its
+35 clips had a pick): `scripts/moments_eval.py FOLDER GT.json --cache DIR --models DIR --fit` splits clips by sorted
+name (even positions tune, odd hold out), fits `COEF` by logistic regression on the tune half only, and reports
+both halves plus an evenly-spaced baseline of the same count. Top 120: tune 32/48, hold-out 26/39, both halves
+together 61/87 (even-spaced baseline 11). 70 minutes of footage: under 6 minutes, 2.4 GB peak, CPU only, originals
+only read (`~/projects/automax/scripts/capped 4`). Re-run unchanged, with a `--labels` file of office/workday
+labels instead of the defaults, on `data/projects/2026-12-03-dayinlife/broll/` (26 minutes, a different day): ran
+in 2 minutes, no code change.
+
+Known gap: a clip that is mostly a static video call (the PM meeting clip, `152456`) gives up only 2 of its 12
+hand-gesture moments even with a wide quota — gestures that small and that slow barely move YuNet or the motion
+signal. Good enough for cutting a reel's other footage; not a replacement for watching a long meeting clip by eye.
+
 ## The b-roll index
 
 Every raw clip on Drive `content/` is described once. Look there before you open a video:
