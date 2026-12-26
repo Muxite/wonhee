@@ -6,7 +6,7 @@ from wonhee.db.migrate import migrate
 
 def test_migrate_fresh_and_idempotent(tmp_path):
     c = connect(tmp_path / "a.db")
-    assert migrate(c) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+    assert migrate(c) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
     assert migrate(c) == []
 
 
@@ -86,7 +86,7 @@ def test_project_rebuild_keeps_rows_and_references(tmp_path):
       INSERT INTO project(id, title, kind, status, intent_id, created_at) VALUES (7,'p','scout','open',1,'now');
       INSERT INTO run(id, project_id, orchestrator, status, cost_cap_usd, started_at) VALUES (1,7,'fixed','done',1,'now');
     """)
-    assert migrate(c) == [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+    assert migrate(c) == [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
     assert c.execute("SELECT title FROM project WHERE id=7").fetchone()[0] == "p"
     assert c.execute("SELECT count(*) FROM pragma_foreign_key_check").fetchone()[0] == 0
     assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -110,7 +110,7 @@ def test_0006_rebuild_keeps_projects_and_accepts_chain(tmp_path):
       INSERT INTO project(id, title, kind, created_at) VALUES (1,'s','scout','now');
       INSERT INTO project(id, title, kind, created_at) VALUES (2,'l','library','now');
     """)
-    assert migrate(c) == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+    assert migrate(c) == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
     assert [r[0] for r in c.execute("SELECT title FROM project ORDER BY id")] == ["s", "l"]
     assert c.execute("SELECT count(*) FROM pragma_foreign_key_check").fetchone()[0] == 0
     assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -139,3 +139,15 @@ def test_literal_node_flags_seeded(conn):
         emitted |= set(re.findall(r'flag\(\s*"([A-Z][A-Z0-9_]+)"', p.read_text()))
     codes = {r[0] for r in conn.execute("SELECT code FROM flag_code")}
     assert emitted <= codes
+
+
+def test_pop_flags_repair_adds_only_the_two_missing_codes(tmp_path):
+    """Drift D32: a database whose migration 30 was another one gets both codes; one that has them is unchanged."""
+    c = connect(tmp_path / "a.db")
+    migrate(c, hold={"0036_pop_flags_repair.sql"})
+    rows = lambda: {tuple(r) for r in c.execute("SELECT * FROM flag_code")}  # noqa: E731
+    full = rows()
+    c.execute("DELETE FROM flag_code WHERE code IN ('POPS_SNAPPED', 'POP_WORD_MISSING')")
+    assert len(full - rows()) == 2 and migrate(c) == [36] and rows() == full
+    c.execute("DELETE FROM schema_migration WHERE version=36")
+    assert migrate(c) == [36] and rows() == full
