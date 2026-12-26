@@ -41,9 +41,9 @@ Lossless rule: the feature matches the script on its own job, in every way you c
 
 ## Memory
 
-- The birefnet-lite cutout peaks at about 7.7 GB on CPU whatever the photo size. Run it once per photo, alone, under
-  `capped 9` (automax `scripts/capped`, full path), with at least 15 GB free. `compose` caches it (`cached_mask_fn`);
-  a hit costs about 0.2 GB.
+- The birefnet-lite cutout peaks at about 2.7 GB on CPU whatever the photo size (4.5 GB for full `birefnet`): the model
+  runs in strips of rows (`edit/onnx_strips.py`; 7 to 11 GB before, same pixels). `capped 4` is enough, and one process can
+  do a whole set, one photo after another. `compose` caches it (`cached_mask_fn`); a hit costs about 0.2 GB.
 - A cap kill means fix the memory use. Never raise the cap: `capped` also reserves N GB with the RAM governor, which
   stopped a shared model service for 3 min on a 14 GB reservation.
 

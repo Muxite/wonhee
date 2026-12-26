@@ -23,6 +23,7 @@ dependencies = [
   # tag awr-compat-a4970c6, the same snapshot awork-resume pins
   "moeka @ git+https://github.com/Muxite/moeka.git@a4970c6169b2dff452a33773747c7376fa3033b0",
   "pathspec>=1.0",
+  "onnx>=1.17",
 ]
 
 [project.optional-dependencies]

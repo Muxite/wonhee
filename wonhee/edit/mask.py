@@ -5,9 +5,11 @@ checked by size, never committed. `person` (U²-Net, Apache-2.0) is trained on p
 cuts out any salient thing (a plush on a desk, a laptop, a drink). `birefnet-lite` / `birefnet` (BiRefNet, MIT) are
 the high-resolution dichotomous models the photobash cut-out uses: much cleaner edges and thin parts (straps, hair
 strands) at 1024 px, but slower on the CPU (lite ~8 s a photo, full ~3x that; measured 2026-12-17 on jifan).
+They run in strips (`onnx_strips`): a cut-out with lite peaks at about 3 GB instead of 7 to 10.
 """
 from __future__ import annotations
 
+import contextlib
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +41,7 @@ MODELS: dict[str, Spec] = {
 }
 _sessions: dict[str, object] = {}
 _sess_lock = threading.Lock()
+_run_lock = threading.Lock()
 
 
 def model_path(models_dir: Path, kind: str) -> Path:
@@ -61,13 +64,18 @@ def _session(models_dir: Path, kind: str):
     with _sess_lock:  # two threads must not both download / build the same session
         if kind not in _sessions:
             import onnxruntime as ort
-            _sessions[kind] = ort.InferenceSession(str(model_path(models_dir, kind)),
-                                                   providers=["CPUExecutionProvider"])
+            path, opts = model_path(models_dir, kind), ort.SessionOptions()
+            if kind.startswith("birefnet"):
+                from wonhee.edit.onnx_strips import strip_file
+                path = strip_file(path)
+                opts.enable_cpu_mem_arena = False  # the arena keeps the peak for the life of the process
+            opts.log_severity_level = 3
+            _sessions[kind] = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
         return _sessions[kind]
 
 
 def _release_sessions() -> None:
-    """Drop the ONNX sessions (BiRefNet's CPU arena holds several GB); the next call rebuilds them."""
+    """Drop the ONNX sessions; the next call rebuilds them."""
     with _sess_lock:
         _sessions.clear()
 
@@ -80,7 +88,9 @@ def subject(im: np.ndarray, models_dir: Path, kind: Kind = "person", feather: fl
     x = x.astype(np.float32) / max(float(x.max()), 1.0)
     x = (x - np.array(spec.mean, np.float32)) / np.array(spec.std, np.float32)
     sess = _session(models_dir, kind)
-    out = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0, 0]
+    # one photo in BiRefNet at a time: callers on several threads would each add a full peak
+    with _run_lock if kind.startswith("birefnet") else contextlib.nullcontext():
+        out = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0, 0]
     if spec.sigmoid:  # logits: an empty photo stays empty instead of being stretched to 0..1
         out = 1.0 / (1.0 + np.exp(-np.clip(out, -30, 30)))
     else:
