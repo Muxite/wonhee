@@ -1057,17 +1057,19 @@ def beats(file: str, out: str | None = None, window_start: float | None = None, 
 @mcp.tool()
 @_guard
 def audio(file: str, preset: str = "voice", check: bool = False, isolate: bool = False,
-          music_db: float | None = None, out: str | None = None) -> str:
+          music_db: float | None = None, out: str | None = None, sync_with: str | None = None) -> str:
     """Measure a clip's audio (LUFS, true peak, range, speech-to-noise) and, unless check, clean it on the box:
     rumble cut, RNNoise denoise, compression, two-pass loudness to -14 LUFS / -1.5 dBTP. Writes <file>.clean.mp4,
     or out (a file path under the wonhee data home). preset: voice | mixed | music. isolate: GPU, split the voice
-    from music / street noise first; music_db (with isolate): keep the music this many dB down, e.g. -15."""
+    from music / street noise first; music_db (with isolate): keep the music this many dB down, e.g. -15.
+    sync_with: a second clip; only measure how many ms this file's audio trails that one's (limit 5), no cleaning."""
     src = _in_path(file)
     dest = _out_path(out) if out else None
     conn, settings = _open()
     try:
         return service.audio(conn, settings, _deps(settings), src, preset=preset, check_only=check, isolate=isolate,
-                             music_db=music_db, dest=dest)
+                             music_db=music_db, dest=dest,
+                             sync_with=_in_path(sync_with) if sync_with else None)
     finally:
         conn.close()
 

@@ -997,9 +997,17 @@ def beats(src: Path, *, out_dir: Path | None = None, window: tuple[float, float]
 
 
 def audio(conn, settings, deps, src: Path, *, preset: str = "voice", check_only: bool = False,
-          dest: Path | None = None, isolate: bool = False, music_db: float | None = None, progress=None) -> str:
-    """Measure a clip's audio (loudness, peaks, noise) and, unless check_only, clean it with audio_clean."""
+          dest: Path | None = None, isolate: bool = False, music_db: float | None = None, sync_with: Path | None = None,
+          progress=None) -> str:
+    """Measure a clip's audio (loudness, peaks, noise) and, unless check_only, clean it with audio_clean.
+    With sync_with: only say how many ms this clip's audio trails that clip's (negative: leads); no cleaning."""
     import json
+
+    if sync_with is not None:
+        from wonhee.edit import avsync
+        ms = avsync.offset_ms(Path(sync_with).expanduser(), Path(src).expanduser())
+        verdict = "in sync" if abs(ms) <= avsync.TOLERANCE_MS else ("late" if ms > 0 else "early")
+        return f"{Path(src).name} vs {Path(sync_with).name}: audio {ms:+.1f} ms ({verdict}; limit {avsync.TOLERANCE_MS:g} ms)"
 
     from wonhee.media import path_for
 
@@ -1025,7 +1033,8 @@ def audio(conn, settings, deps, src: Path, *, preset: str = "voice", check_only:
     dest = dest or Path(src).with_name(Path(src).stem + ".clean.mp4")
     write_atomic_bytes(dest, path_for(settings.media_dir, o["video"]).read_bytes())
     lines.append(f"cleaned ({rep['denoiser']}): {a['lufs']:.1f} LUFS, true peak {a['true_peak']:.1f} dBTP, "
-                 f"range {a['lra']:.1f} LU, speech/noise {_db(a['snr'])} dB -> {dest}")
+                 f"range {a['lra']:.1f} LU, speech/noise {_db(a['snr'])} dB, in sync {rep['sync_ms']:+.1f} ms "
+                 f"(filters held {rep['delay_ms']:.1f} ms back, paid back) -> {dest}")
     return "\n".join(lines)
 
 

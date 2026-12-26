@@ -125,10 +125,15 @@ def pre_chain(preset: str, denoise: float, rnn: Path | None, de_ess: bool, gate:
     return ",".join(parts)
 
 
-def clean_chain(first_pass: dict, pre: str, target: tuple[float, float, float]) -> str:
+def clean_chain(first_pass: dict, pre: str, target: tuple[float, float, float], delay: int = 0) -> str:
+    """The pass-2 filter chain. `delay` (samples at 48 kHz, from `avsync.effective_delay`) is cut from the front at
+    the very end, so the output stays on the picture (DESIGN D23)."""
+    from wonhee.edit import avsync
     i, tp, lra = target
     ln = (f"loudnorm=I={i}:TP={tp}:LRA={lra}:measured_I={first_pass['input_i']}:"
           f"measured_TP={first_pass['input_tp']}:measured_LRA={first_pass['input_lra']}:"
           f"measured_thresh={first_pass['input_thresh']}:offset={first_pass['target_offset']}:linear=true")
-    # loudnorm resamples to 192 kHz internally; bring it back, and a limiter catches inter-sample overs
-    return ",".join(x for x in [pre, ln, "aresample=48000", f"alimiter=limit={10 ** (tp / 20):.3f}:level=false"] if x)
+    # loudnorm resamples to 192 kHz internally; bring it back, and a limiter catches inter-sample overs.
+    # The trim goes after everything: ahead of loudnorm its look-ahead buffer re-times the trimmed first frame (+18 ms).
+    tail = f"alimiter=limit={10 ** (tp / 20):.3f}:level=false"
+    return ",".join(x for x in [pre, ln, "aresample=48000", tail, avsync.trim_filters(delay) if delay else ""] if x)

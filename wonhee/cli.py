@@ -408,7 +408,7 @@ def _cmd_depth(a, settings) -> int:
 def _cmd_audio(a, settings) -> int:
     conn, deps = _open(settings), build_deps(settings)
     text = service.audio(conn, settings, deps, Path(a.file), preset=a.preset, check_only=a.check, isolate=a.isolate,
-                         music_db=a.music_db,
+                         music_db=a.music_db, sync_with=Path(a.sync) if a.sync else None,
                          dest=Path(a.out) if a.out else None, progress=_progress)
     print(text)
     return 0
@@ -1172,6 +1172,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--check", action="store_true", help="measure only"); s.add_argument("--out", help="write here")
     s.add_argument("--isolate", action="store_true", help="GPU: split the voice from music / street noise first")
     s.add_argument("--music-db", type=float, metavar="DB", help="with --isolate: keep the music this many dB down, e.g. -15")
+    s.add_argument("--sync", metavar="RAW", help="measure only: how many ms this clip's audio trails RAW's (limit 5)")
     s.set_defaults(fn=_cmd_audio)
     s = sub.add_parser("make", help="build a reel of one kind from a short JSON spec (wonhee make list; "
                                     "wonhee make <kind> shows its keys); drafts at 540 px unless --final")
