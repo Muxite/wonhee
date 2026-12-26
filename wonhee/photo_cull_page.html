@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
+<meta name="claude:search" content="A photo culling page. Similar photos of one day sit side by side in groups; for each one the owner picks cut, keep, gem or top, can lay two frames over each other to compare them, and can write why. Dark viewer with large photos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#161616;--panel:#232323;--ink:#f2f0ec;--dim:#aaa69e;--cut:#e5705f;--keep:#c9c5bc;--gem:#58c4b4;--top:#f3c74f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:var(--panel);border:0;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+button:focus-visible,textarea:focus-visible,.shot:focus-visible{outline:3px solid #7db7ff;outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid #333}
+h1{font-size:20px;margin:0}#count{color:var(--dim)}.push{margin-left:auto}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px 16px}
+nav button{min-width:44px;padding:0 8px;flex:none;color:var(--dim)}nav button.done{color:var(--gem)}nav button.on{background:var(--ink);color:#111}
+main{padding:8px 16px 96px}h2{font-size:18px;margin:8px 0 2px}.hint{color:var(--dim);margin:0 0 12px}
+.set{margin:0 0 28px}.set h3{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--dim)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--w,340px)),1fr));align-items:start}
+.card{background:var(--panel);border-radius:8px;overflow:hidden}
+.shot{display:block;width:100%;padding:0;border-radius:0;background:#0d0d0d;cursor:zoom-in}
+.shot img{display:block;width:100%;height:auto;max-height:74vh;object-fit:contain}
+.card.cut .shot img{opacity:.34}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:2px}
+.row button{border-radius:4px;padding:0;color:var(--dim)}
+.row button[aria-pressed=true]{color:#111;font-weight:700}
+.cut [data-t=cut],.keep [data-t=keep],.gem [data-t=gem],.top [data-t=top]{background:var(--c)}
+.cut{--c:var(--cut)}.keep{--c:var(--keep)}.gem{--c:var(--gem)}.top{--c:var(--top)}
+.info{padding:6px 10px 10px;font-size:14px}.info b{font-weight:600}.info p{margin:2px 0 0;color:var(--dim)}.mine{color:var(--ink)!important}
+textarea{width:100%;margin-top:6px;background:#161616;color:var(--ink);border:1px solid #444;border-radius:5px;font:inherit;line-height:1.35;padding:8px;resize:vertical;min-height:44px}
+footer{position:fixed;inset:auto 0 0;background:#161616ee;border-top:1px solid #333;display:flex;gap:8px;padding:10px 16px;justify-content:center;z-index:5}
+#ok{background:var(--ink);color:#111;font-weight:700;min-width:min(260px,46vw)}
+#cmp{position:fixed;inset:0;background:#0a0a0a;z-index:10;display:none;grid-template-rows:1fr auto}
+#cmp.on{display:grid}.view{display:grid;grid-template-columns:1fr 1fr;gap:4px;overflow:hidden}.view.one{grid-template-columns:1fr}
+.pane{position:relative;overflow:hidden;touch-action:none;cursor:crosshair}.pane img{position:absolute;transform-origin:0 0;max-width:none;user-select:none}
+.pane span{position:absolute;left:8px;top:8px;background:#000b;padding:3px 8px;border-radius:4px;font-size:14px;z-index:2}
+.bar{display:flex;gap:6px;padding:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.msg{color:var(--dim);font-size:14px}
+@media(max-width:600px){.view{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.view.one{grid-template-rows:1fr}main{padding-inline:10px}.push{margin-left:0}header{gap:6px 10px}}
+</style></head><body>
+<header><h1>__TITLE__</h1><span id="count"></span><span id="saved" class="msg" role="status"></span><button id="copy" class="push">Copy my picks</button></header>
+<nav id="nav" aria-label="Scenes"></nav>
+<main id="main"></main>
+<footer><button id="prev">Back</button><button id="ok">Looks right, next</button></footer>
+<div id="cmp" role="dialog" aria-label="Compare two photos"><div class="view" id="view"></div>
+<div class="bar"><button id="a-"></button><button id="flip">Flip in place</button><button id="b+"></button><button id="cutA">Cut left</button><button id="cutB">Cut right</button><button id="z">Zoom 3x</button><button id="x">Close</button></div></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>{
+const D=JSON.parse(document.getElementById('data').textContent),F=D.frames,S=D.scenes,$=i=>document.getElementById(i),T=['cut','keep','gem','top'];
+const KEY='cull:'+D.day;let P={},R={},db=null,cur=0;
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');P=o.P||{};R=o.R||{}}catch{}
+const tier=s=>P[s]?.tier||F[s].tier,esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=s=>s.replace(/^DSC0?/,'').replace(/^\d{8}_(\d\d)(\d\d)(\d\d)$/,'phone $1:$2:$3');
+const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({P,R}))}catch{}};
+// the store takes only letters, digits and _-.~:@+ in a name, so "IMG(1)" goes in as "IMG~28~1~29~"
+const enc=s=>s.replace(/[^\w.:@+-]/gu,c=>'~'+c.codePointAt(0).toString(16)+'~'),dec=s=>s.replace(/~([0-9a-f]+)~/g,(_,h)=>String.fromCodePoint(parseInt(h,16)));
+const busy={},again={};
+async function push(path,val){ // one write at a time per document
+  if(!db)return;if(busy[path]){again[path]=val;return}busy[path]=1;$('saved').textContent='Saving';
+  try{await db.doc(path.replace(/\/(.*)/,(_,i)=>'/'+enc(i))).set(val);$('saved').textContent='Saved'}catch{$('saved').textContent='Not saved online. Use Copy my picks.'}
+  busy[path]=0;if(again[path]){const v=again[path];delete again[path];push(path,v)}}
+function pick(s,t,note){const o=P[s]||{};P[s]={tier:t??tier(s),note:note??o.note??'',at:new Date().toISOString()};local();push('picks/'+s,P[s]);paint(s);count()}
+function paint(s){const c=document.querySelector(`[data-s="${s}"]`);if(!c)return;c.className='card '+tier(s);c.querySelectorAll('.row button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t==tier(s)));
+  c.querySelector('.st').textContent=P[s]?'Your pick':'Suggested: '+F[s].why;c.querySelector('.st').classList.toggle('mine',!!P[s])}
+function count(){const n={cut:0,keep:0,gem:0,top:0};for(const s in F)n[tier(s)]++;$('count').textContent=`${n.top} top, ${n.gem} gem, ${n.keep} keep, ${n.cut} cut. ${S.filter(x=>R[x.id]).length} of ${S.length} groups checked`;
+  [...$('nav').children].forEach((b,i)=>{b.className=(R[S[i].id]?'done ':'')+(i==cur?'on':'')})}
+const LABEL={junk:'Looks like a note or receipt',one_person:'One person',look:'Models disagree, have a look'};
+function show(i){cur=Math.max(0,Math.min(S.length-1,i));const sc=S[cur],n=sc.sets.reduce((a,x)=>a+x.frames.length,0);
+  $('main').innerHTML=`<h2>${sc.single?'On their own':'Scene '+(cur+1)}: ${n} photo${n>1?'s':''}</h2><p class="hint">Click a photo to ${sc.single?'see it large':'compare it'}. Faded means cut. Change what is wrong, then go on. A group can end with no winner.</p>`+(sc.single?'<div class="grid">':'')+
+  sc.sets.map(st=>`${sc.single?'':'<section class="set">'}${!sc.single&&(sc.sets.length>1||st.frames.length>1)?`<h3>${st.frames.length>1?st.frames.length+' with the same framing. Usually one of these wins at most':'On its own framing'}</h3>`:''}
+  ${sc.single?'':`<div class="grid" style="--w:${st.frames.length>6?270:360}px">`}${st.frames.map(s=>{const f=F[s],best=Math.max(...st.frames.map(x=>F[x].sharp||0));return `<article class="card" data-s="${s}"><button class="shot" data-z="${s}" aria-label="Compare ${name(s)}"><img src="img/${encodeURIComponent(s)}.jpg" loading="lazy" decoding="async" width="${f.w}" height="${f.h}" alt="Photo ${name(s)}"></button>
+  <div class="row">${T.map(t=>`<button data-t="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>
+  <div class="info"><b>${name(s)}</b>${f.raw?'':' (no raw)'}${st.frames.length>1&&f.sharp?`, ${f.sharp>=best*.97?'as sharp as any here':f.sharp<best*.85?'softer than the best':'nearly as sharp'}`:''}${f.flag?'. '+LABEL[f.flag]:''}<p class="st"></p><textarea rows="1" aria-label="Why, for ${name(s)}" placeholder="Why? (optional)">${esc(P[s]?.note||'')}</textarea></div></article>`}).join('')}${sc.single?'':'</div></section>'}`).join('')+(sc.single?'</div>':'');
+  for(const st of sc.sets)st.frames.forEach(paint);count();scrollTo(0,0);$('nav').children[cur].scrollIntoView({block:'nearest',inline:'center'});
+  const nx=S[cur+1];if(nx)setTimeout(()=>nx.sets[0].frames.slice(0,3).forEach(s=>{new Image().src=`img/${encodeURIComponent(s)}.jpg`}),600)}
+$('nav').innerHTML=S.map((s,i)=>`<button data-i="${i}" aria-label="Scene ${i+1}">${i+1}</button>`).join('');
+$('nav').onclick=e=>{if(e.target.dataset.i)show(+e.target.dataset.i)};
+$('main').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=b.closest('.card').dataset.s;b.dataset.t?pick(s,b.dataset.t):compare(s)};
+$('main').addEventListener('change',e=>{if(e.target.matches('textarea'))pick(e.target.closest('.card').dataset.s,null,e.target.value.trim())});
+// "Looks right" confirms every photo in the scene: agreeing with a suggestion is a label too
+$('ok').onclick=()=>{const sc=S[cur],r={at:new Date().toISOString(),tiers:Object.fromEntries(sc.sets.flatMap(x=>x.frames).map(s=>[s,tier(s)]))};R[sc.id]=r;local();push('checked/'+sc.id,r);if(cur<S.length-1)show(cur+1);else count()};
+$('prev').onclick=()=>show(cur-1);
+$('copy').onclick=async()=>{const t=JSON.stringify({picks:P,checked:R});try{await navigator.clipboard.writeText(t);$('saved').textContent='Copied'}catch{$('main').innerHTML='<p class="hint">Select all and copy:</p><textarea rows="12"></textarea>';$('main').querySelector('textarea').value=t}};
+// compare: left and right share one zoom; Flip lays the right frame over the left, lined up by the fixed buildings
+let A,B,L,st0,zoom=1,cx=.5,cy=.5,flip=0,side=0;
+function compare(s){st0=S[cur].sets.find(x=>x.frames.includes(s));L=st0.frames.length>1?st0.frames:S[cur].single?[s]:S[cur].sets.flatMap(x=>x.frames);const best=L.find(x=>x!=s&&tier(x)!='cut')||L.find(x=>x!=s);A=best||s;B=s;zoom=1;cx=cy=.5;flip=best?0:1;side=best?0:1;$('cmp').classList.add('on');draw();$('x').focus()}
+const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[1]*b[0]+a[0]*b[1],a[0]*b[2]-a[1]*b[3]+a[2],a[1]*b[2]+a[0]*b[3]+a[3]],inv=m=>{const d=m[0]**2+m[1]**2,c=m[0]/d,s=-m[1]/d;return[c,s,-(c*m[2]-s*m[3]),-(s*m[2]+c*m[3])]};
+function over(){const mv=x=>x==st0.ref?[1,0,0,0]:st0.move[x];const a=mv(A),b=mv(B);return a&&b?mul(inv(a),b):null} // B in A's frame
+function pane(s,box,m){const f=F[s],W=box.clientWidth,H=box.clientHeight,ref=F[m?A:s],k=Math.min(W/ref.w,H/ref.h)*zoom,w=ref.w*k,h=ref.h*k,x=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,W/2-cx*w)),y=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,H/2-cy*h)),i=box.querySelector('img');
+  i.style.width=w+'px';i.style.height=(w*f.h/f.w)+'px';const t=m||[1,0,0,0];i.style.transform=`matrix(${t[0]},${t[1]},${-t[1]},${t[0]},${x+t[2]*w},${y+t[3]*w})`}
+function draw(){const v=$('view');v.className='view'+(flip?' one':'');const l=flip?[side?B:A]:[A,B];v.innerHTML=l.map(s=>`<div class="pane"><span>${name(s)}, ${tier(s)}</span><img draggable="false" alt="" src="img/${encodeURIComponent(s)}.jpg"></div>`).join('');place();
+  $('a-').textContent='Change left';$('b+').textContent='Change right';$('flip').textContent=flip?'Side by side':'Flip in place';$('z').textContent=zoom>1?'Whole photo':'Zoom 3x';$('cutA').textContent=(tier(A)=='cut'?'Keep ':'Cut ')+name(A);$('cutB').textContent=(tier(B)=='cut'?'Keep ':'Cut ')+name(B);['a-','b+','flip','cutA'].forEach(i=>$(i).hidden=L.length<2)}
+function place(){const p=[...$('view').children];if(flip)pane(side?B:A,p[0],side&&A!=B?over():null);else{pane(A,p[0]);pane(B,p[1])}}
+const step=(x,o)=>{let i=L.indexOf(x);do i=(i+1)%L.length;while(L[i]==o&&L.length>2);return L[i]};
+$('a-').onclick=()=>{A=step(A,B);draw()};$('b+').onclick=()=>{B=step(B,A);draw()};$('flip').onclick=()=>{flip=1-flip;side=0;draw()};
+$('z').onclick=()=>{zoom=zoom>1?1:3;draw()};$('x').onclick=()=>$('cmp').classList.remove('on');
+$('cutA').onclick=()=>{pick(A,tier(A)=='cut'?'keep':'cut');draw()};$('cutB').onclick=()=>{pick(B,tier(B)=='cut'?'keep':'cut');draw()};
+let dn=null;$('view').onpointerdown=e=>{dn=[e.clientX,e.clientY,cx,cy,0]};
+$('view').onpointermove=e=>{if(!dn)return;const dx=e.clientX-dn[0],dy=e.clientY-dn[1];if(Math.abs(dx)+Math.abs(dy)>5)dn[4]=1;if(zoom>1){const p=$('view').firstChild,f=F[A],k=Math.min(p.clientWidth/f.w,p.clientHeight/f.h)*zoom;cx=Math.min(1,Math.max(0,dn[2]-dx/(f.w*k)));cy=Math.min(1,Math.max(0,dn[3]-dy/(f.h*k)));place()}};
+$('view').onpointerup=e=>{if(dn&&!dn[4]){if(flip&&L.length>1){side=1-side;draw()}else{const p=e.target.closest('.pane'),i=p?.querySelector('img').getBoundingClientRect();if(i&&zoom==1){cx=(e.clientX-i.left)/i.width;cy=(e.clientY-i.top)/i.height}zoom=zoom>1?1:3;draw()}}dn=null};
+addEventListener('resize',()=>$('cmp').classList.contains('on')&&place());
+addEventListener('keydown',e=>{if(e.target.matches('textarea'))return;const c=$('cmp').classList.contains('on');if(e.key=='Escape')$('x').click();else if(c&&e.key==' '){e.preventDefault();if(L.length<2)return;if(!flip)flip=1,side=0;else side=1-side;draw()}else if(c&&e.key=='ArrowRight')L.length>1&&$('b+').click();else if(c&&e.key=='z')$('z').click();else if(!c&&e.key=='ArrowRight')$('ok').click();else if(!c&&e.key=='ArrowLeft')$('prev').click()});
+const start=Math.max(0,S.findIndex(s=>!R[s.id]));show(start);
+(async()=>{let d=null;try{d=await window.claude?.use?.('db')}catch{}if(!d)return;
+  try{const [p,r]=await Promise.all([d.collection('picks').limit(1000).get(),d.collection('checked').limit(1000).get()]);
+    // newest wins, photo by photo; what was picked before the store answered is sent now
+    const seen={},sync=(snap,mine,kind,ok)=>{snap.docs.forEach(x=>{const v=x.data(),i=dec(x.id);if(!ok(i))return;seen[kind+i]=v.at;if(!mine[i]||mine[i].at<v.at)mine[i]={...v}})};
+    sync(p,P,'picks/',i=>F[i]);sync(r,R,'checked/',()=>true);db=d;local();$('saved').textContent='Your picks save as you go';
+    for(const [mine,kind] of [[P,'picks/'],[R,'checked/']])for(const i in mine)if(!(seen[kind+i]>=mine[i].at))push(kind+i,mine[i]);
+    const typing=document.activeElement?.matches('textarea');if(!typing)show(cur==start?Math.max(0,S.findIndex(s=>!R[s.id])):cur)}catch{$('saved').textContent='Picks stay in this browser. Use Copy my picks.'}})();
+}</script></body></html>

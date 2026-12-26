@@ -8,6 +8,26 @@ os.environ.setdefault("WONHEE_MEM_CAP", "off")
 os.environ["WONHEE_TRIALS"] = "0"  # never write test runs into the automax ledger (the trial_log fixture opts in)
 
 
+def pytest_configure(config):
+    """Stop in seconds, not after a long run, when the environment lacks packages from uv.lock (all extras).
+
+    Read-only: `uv sync --dry-run` installs nothing. `--inexact` ignores extra packages (the gpu group).
+    The `wonhee` line is the project's own reinstall and does not count. WONHEE_SKIP_ENV_CHECK=1 skips it.
+    """
+    if os.environ.get("WONHEE_SKIP_ENV_CHECK") or hasattr(config, "workerinput"):
+        return
+    import shutil
+    import subprocess
+    if not shutil.which("uv"):
+        return
+    r = subprocess.run(["uv", "sync", "--all-extras", "--inexact", "--dry-run"], capture_output=True, text=True,
+                       cwd=str(config.rootpath), timeout=60)
+    missing = [ln.split()[1] for ln in (r.stdout + r.stderr).splitlines()
+               if ln.startswith(" + ") and not ln.split()[1].startswith("wonhee")]
+    if missing:
+        pytest.exit("environment is missing " + ", ".join(missing) + "; run: uv sync --all-extras --inexact", returncode=3)
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("WONHEE_HOME", str(tmp_path / "home"))
