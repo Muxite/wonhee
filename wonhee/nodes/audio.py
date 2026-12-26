@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from wonhee.db import repo
 from wonhee.edit import audio as au
+from wonhee.edit import avsync
 from wonhee.media import path_for
 from wonhee.nodes import registry
 from wonhee.nodes.base import Node
@@ -63,6 +64,9 @@ def _isolated(src: Path, tmp: Path, pre: str, music_db: float | None) -> Path:
     from wonhee.edit import separate
     voice, bed, mix = tmp / "voice.wav", tmp / "bed.wav", tmp / "mix.wav"
     separate.split_voice(src, voice, bed)
+    d = avsync.effective_delay(pre, voice, separate.SAMPLE_RATE) if pre else 0
+    if d:  # pay back what the filters hold on the voice alone: the bed has no filters, so it must not move
+        pre = f"{pre},{avsync.trim_filters(d)}"
     if music_db is None:
         args = ["-i", str(voice), "-af", pre or "anull"]
     else:
@@ -96,22 +100,34 @@ def audio_clean_fn(ctx, inputs, p: CleanParams) -> dict[str, str]:
             audio_in, chain_pre = src, pre
         _, first = au.measure(audio_in, chain_pre, target)  # pass 1 measures what pass 2 will feed loudnorm
         out = tmpd / "out.mp4"
-        proc = au._run(["-i", str(src), "-i", str(audio_in), "-map", "0:v?", "-map", "1:a:0", "-c:v", "copy", "-af",
-                        au.clean_chain(first, chain_pre, target), "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-                        "-shortest", "-movflags", "+faststart", str(out)])
-        if proc.returncode != 0 or not out.exists():
-            raise RuntimeError(f"ffmpeg audio clean failed: {proc.stderr.strip()[-400:]}")
+        delay = avsync.effective_delay(au.clean_chain(first, chain_pre, target), audio_in, 48000)
+
+        def render(delay: int) -> None:
+            proc = au._run(["-i", str(src), "-i", str(audio_in), "-map", "0:v?", "-map", "1:a:0", "-c:v", "copy", "-af",
+                            au.clean_chain(first, chain_pre, target, delay), "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                            "-shortest", "-movflags", "+faststart", str(out)])
+            if proc.returncode != 0 or not out.exists():
+                raise RuntimeError(f"ffmpeg audio clean failed: {proc.stderr.strip()[-400:]}")
+
+        render(delay)
+        sync_ms = avsync.offset_ms(src, out)
+        if abs(sync_ms) > avsync.RETRIM_MS:  # two separately measured stages (isolate) can leave a few ms: close the loop once
+            delay = max(0, delay + round(sync_ms * 48))
+            render(delay)
+            sync_ms = avsync.offset_ms(src, out)
         after, _ = au.measure(out)
+        if abs(sync_ms) > avsync.TOLERANCE_MS:
+            ctx.flag("AUDIO_SYNC", f"cleaned audio is {sync_ms:+.1f} ms from the raw audio (limit {avsync.TOLERANCE_MS} ms)")
         sha = repo.save_file(ctx.conn, d, out, "video", "video/mp4")
     report = {"before": before.model_dump(), "after": after.model_dump(), "chain": pre,
               "denoiser": ("demucs+" if p.isolate else "") + ("rnnoise" if rnn else ("afftdn" if "afftdn" in pre else "none")),
-              "music_db": p.music_db if p.isolate else None}
+              "music_db": p.music_db if p.isolate else None, "delay_ms": round(delay * 1000 / 48000, 1), "sync_ms": sync_ms}
     return {"video": sha, "report": save_text(ctx.conn, d, json.dumps(report, indent=1))}
 
 
 registry.register(Node("audio_check", 2, {"video": "video"}, {"report": "text"}, CheckParams, audio_check_fn,
                        "Measure a clip's loudness (LUFS), true peak, range and noise floor, with what to fix."))
-registry.register(Node("audio_clean", 3, {"video": "video"}, {"video": "video", "report": "text"}, CleanParams,
+registry.register(Node("audio_clean", 5, {"video": "video"}, {"video": "video", "report": "text"}, CleanParams,
                        audio_clean_fn, "Local audio clean-up: rumble cut, RNNoise denoise, compression, two-pass "
                        "loudness to -14 LUFS / -1.5 dBTP; isolate=true splits the voice from music and street noise on the GPU "
                        "(Demucs) first, music_db puts the music back underneath; video copied untouched.", lane="cuda"))

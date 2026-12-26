@@ -16,6 +16,7 @@ from wonhee.procenv import clean_env
 
 _sep: dict[str, object] = {}
 _sep_lock = threading.Lock()  # a warm worker may load from more than one thread; build each model once
+SAMPLE_RATE = 44100  # htdemucs' rate: the stems are written at it
 NEED_MB = 2500  # htdemucs with its default 7.8 s segments, plus CUDA context
 
 
