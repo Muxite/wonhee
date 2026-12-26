@@ -171,6 +171,23 @@ def test_preview_shows_the_whole_raw_when_the_jpg_is_a_crop(tmp_path, monkeypatc
     assert not pc.preview([raw, jpg], out, side=600)["jpg_is_crop"]
 
 
+@pytest.mark.parametrize("ext, shown", [(".ARW", "raw"), (".arw", "raw"), (".dng", "jpg")])
+def test_a_camera_raw_is_reviewed_even_when_its_jpg_has_the_same_shape(tmp_path, monkeypatch, ext, shown):
+    full = _scene(4)
+    marked = full.copy()
+    marked[300:500, 400:800] = marked[300:500, 400:800, ::-1] // 3   # only the raw has this patch
+    monkeypatch.setattr(pc, "_raw_shape", lambda raw: full.shape[:2])
+    monkeypatch.setattr(pc, "_develop", lambda raw, half: marked)
+    raw, jpg, out = tmp_path / f"x{ext}", tmp_path / "x.JPG", tmp_path / "out.jpg"
+    raw.write_bytes(b"")
+    cv2.imwrite(str(jpg), full)
+    got = pc.preview([jpg, raw], out, side=1200)
+    im = cv2.imread(str(out)).astype(int)
+    near = {k: abs(im[300:500, 400:800] - v[300:500, 400:800].astype(int)).mean() for k, v in (("raw", marked), ("jpg", full))}
+    assert min(near, key=near.get) == shown and got["raw"] and not got["jpg_is_crop"]
+    assert list(pc.files_of(tmp_path)) == ["out", "x"]   # the pair is one photo
+
+
 def test_a_jpeg_under_a_raw_name_is_used_as_a_photo_but_not_called_a_raw(tmp_path):
     pytest.importorskip("rawpy")
     dng, jpg = tmp_path / "x.dng", tmp_path / "x.jpg"

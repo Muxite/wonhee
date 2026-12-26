@@ -29,7 +29,7 @@ page `wonhee/photo_cull_page.html`. CPU only.
 4. **A photo does not need a subject.** Wide, whole-frame, pattern, sky and wallpaper pictures count. Never write "no
    focal point" as a reason to cut.
 5. **Photos clearly of one person are cut**, and so are notes and receipts.
-6. **Judge the raw frame**, drop the soft twin (compare sharpness inside a set only), prefer whole screens to cut ones.
+6. **Judge the raw frame** (a camera raw and its JPG are one photo: review and edit the raw, never the JPG), drop the soft twin (compare sharpness inside a set only), prefer whole screens to cut ones.
 7. **Do not let a model judge taste.** A classifier trained on 2,281 of the owner's own decisions reached an AUC of 0.65 on
    days it had not seen. Cutting its lowest fifth would have lost 1 gem in 10. So models flag, an agent proposes, the owner
    decides. The owner's own top folder is only ever filled by the owner.

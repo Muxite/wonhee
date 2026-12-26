@@ -125,7 +125,8 @@ def _resize(im, side: int):
 
 
 def preview(files: list[Path], dest: Path, side: int = 1600) -> dict:
-    """The whole sensor frame. A camera JPG can be a 16:9 crop of its raw; then the raw is developed instead."""
+    """The whole sensor frame. A camera that saves a raw and a JPG took one photo: the raw is what gets reviewed, never the
+    JPG, which can also be a 16:9 crop. A phone's JPG is a finished merge of many frames, so it stays unless it is a crop."""
     import cv2
     raw, jpg = _one(files, RAWS), _one(files, JPGS)
     full = _raw_shape(raw) if raw else None
@@ -144,7 +145,7 @@ def preview(files: list[Path], dest: Path, side: int = 1600) -> dict:
         small = _resize(im, side)
     else:
         small = _resize(im, side)
-        if crop:
+        if full and (crop or raw.suffix.lower() == ".arw"):   # a camera's raw is the photo; its JPG only lends the tones
             small = _tones(_resize(_develop(raw, half=True), side), small)
     if not cv2.imwrite(str(dest), small, [cv2.IMWRITE_JPEG_QUALITY, 86]):
         raise OSError(f"could not write {dest}")
