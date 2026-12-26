@@ -3998,7 +3998,6 @@ def darkroom(action: str, photo: str | None = None, *, name: str = "main", folde
             Path(out).expanduser().write_bytes(data)
             return True, str(Path(out).expanduser())
         if action == "check":
-            r = desk.open(q)["edit"]
             c = desk.check(q | {"blame": True})
             return True, "\n".join(c["found"]) + (f"\nfurther than usual: {', '.join(c['beyond'])}" if c["beyond"] else "") \
                 if (c["found"] or c["beyond"]) else "clean: no damage found, nothing further than usual"
