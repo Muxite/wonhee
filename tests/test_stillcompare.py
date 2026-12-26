@@ -1,0 +1,109 @@
+"""Measured compare for stills (wonhee/analyze/stillcompare.py): planted faults on a synthetic poster must be
+caught and named; a re-saved or resized copy must pass. Fixtures are drawn here, no photos."""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import pytest
+
+from wonhee.analyze import stillcompare as sc
+
+W, H = 1080, 1350
+
+
+def poster(dots=0.45, person=(300, 300, 500, 700), jacket=(200, 40, 40), logo=(80, 80, 400, 200),
+           title=True, date=True, caption="Sat 12 Jan  Toronto"):
+    """A page with a dot texture, a person (body + jacket), a logo box and a cobalt band with a title and a line
+    of small text. Colours are RGB."""
+    yy = np.linspace(0, 1, H)[:, None, None]
+    im = np.array([207, 226, 251]) * (1 - yy) + np.array([243, 248, 254]) * yy
+    im = np.broadcast_to(im, (H, W, 3)).copy()
+    if dots > 0:                                  # anti-aliased dots on an 8 px grid; coverage = pi r^2 / 64
+        r = np.sqrt(dots * 64 / np.pi)
+        ax = np.arange(8) - 3.5
+        d = np.hypot(ax[:, None], ax[None, :])
+        a = np.clip(r - d + 0.5, 0, 1)
+        alpha = np.tile(a, (H // 8 + 1, W // 8 + 1))[:H, :W, None]
+        alpha[1100:] = 0
+        im = im * (1 - alpha) + np.array([96, 142, 236]) * alpha
+    im = im.astype(np.uint8)
+    cv2.rectangle(im, (0, 1100), (W, H), (28, 64, 224), -1)
+    if person:
+        x0, y0, x1, y1 = person
+        cv2.rectangle(im, (x0, y0), (x1, y1), (40, 40, 40), -1)
+        cv2.rectangle(im, (x0 + 60, y0 + 150), (x1 - 60, y1), jacket, -1)
+    if logo:
+        cv2.rectangle(im, logo[:2], logo[2:], (28, 64, 224), -1)
+    if title:
+        cv2.putText(im, "HERE WE GO", (60, 1230), cv2.FONT_HERSHEY_DUPLEX, 3.4, (255, 255, 255), 14, cv2.LINE_AA)
+    if date:
+        cv2.putText(im, caption, (60, 1310), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+    return im
+
+
+def save(im, path):
+    cv2.imwrite(str(path), im[..., ::-1])
+    return str(path)
+
+
+def failing(rows):
+    return [r for r in rows if not r.ok]
+
+
+def cmp(golden, new, tmp_path):
+    ok, md = sc.run(save(new, tmp_path / "n.png"), save(golden, tmp_path / "g.png"), str(tmp_path / "out.md"))
+    return ok, md
+
+
+@pytest.mark.parametrize("name,kw,needle", [
+    ("moved 20 px", dict(person=(320, 300, 520, 700)), "position"),
+    ("scaled 10 %", dict(logo=(80, 80, 432, 212)), "width"),
+    ("missing element", dict(person=None), "MISSING"),
+    ("recoloured", dict(jacket=(40, 160, 60)), "colour"),
+    ("text missing", dict(date=False), "MISSING"),
+    ("dot density +15 points", dict(dots=0.60), "texture density"),
+])
+def test_planted_fault_is_caught_and_named(tmp_path, name, kw, needle):
+    ok, md = cmp(poster(), poster(**kw), tmp_path)
+    assert not ok, name
+    bad = [ln for ln in md.splitlines() if "**FAIL**" in ln]
+    assert any(needle in ln for ln in bad), (name, bad)
+    assert (tmp_path / "out.png").exists()
+
+
+def test_identical_picture_passes(tmp_path):
+    ok, md = cmp(poster(), poster(), tmp_path)
+    assert ok, md
+
+
+def test_jpeg_q90_resave_passes(tmp_path):
+    g = poster()
+    cv2.imwrite(str(tmp_path / "n.jpg"), g[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
+    ok, md = sc.run(str(tmp_path / "n.jpg"), save(g, tmp_path / "g.png"), str(tmp_path / "o.md"))
+    assert ok, md
+
+
+def test_half_size_and_back_passes(tmp_path):
+    g = poster()
+    small = cv2.resize(g, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
+    back = cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR)
+    ok, md = cmp(g, back, tmp_path)
+    assert ok, md
+
+
+def test_half_size_file_passes(tmp_path):
+    g = poster()
+    half = cv2.resize(g, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
+    ok, md = cmp(g, half, tmp_path)
+    assert ok, md
+
+
+def test_changed_caption_is_found_as_text_change(tmp_path):
+    ok, md = cmp(poster(), poster(caption="Sun 13 Jan  Ottawa, Ontario"), tmp_path)
+    assert not ok and "width" in "\n".join(ln for ln in md.splitlines() if "**FAIL**" in ln)
+
+
+def test_a_picture_without_golden_is_refused(tmp_path):
+    from wonhee import service
+    ok, text = service.breakdown(save(poster(), tmp_path / "a.png"))
+    assert not ok and "--golden" in text

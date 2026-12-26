@@ -2734,6 +2734,15 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     v = Path(video).expanduser()
     if not v.is_file():
         return False, f"no such file: {v}"
+    from wonhee.analyze import stillcompare as sc
+    if v.suffix.lower() in sc.IMAGE_SUFFIXES:
+        # a picture: element-by-element measured compare (analyze/stillcompare.py), no video package
+        if golden is None:
+            return False, "a picture needs --golden ORIGINAL.png: there is no shot list to write for a still"
+        g = Path(golden).expanduser()
+        if not g.is_file():
+            return False, f"no such golden: {g}"
+        return sc.run(str(v), str(g), out)
     if full and golden is None:
         # every frame at native rate (analyze/ledger.py): dips, jump cuts, overlays, reuse, cadence, frame numbers
         from wonhee.analyze import ledger
