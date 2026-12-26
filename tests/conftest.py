@@ -32,7 +32,11 @@ def pytest_configure(config):
     missing = [ln.split()[1] for ln in (r.stdout + r.stderr).splitlines()
                if ln.startswith(" + ") and not ln.split()[1].startswith("wonhee")]
     if missing:
-        pytest.exit("environment is missing " + ", ".join(missing) + "; run: uv sync --all-extras --inexact", returncode=3)
+        default = os.path.realpath(os.path.join(str(config.rootpath), ".venv"))
+        fix = "uv sync --all-extras --inexact"
+        if os.path.realpath(sys.prefix) != default:  # another venv: a plain sync would repair .venv, not this one
+            fix = 'VIRTUAL_ENV="%s" uv sync --active --all-extras --inexact' % sys.prefix
+        pytest.exit("environment is missing " + ", ".join(missing) + "; run: " + fix, returncode=3)
 
 
 @pytest.fixture
