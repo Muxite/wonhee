@@ -2688,7 +2688,10 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     hits, silences); write the table to `out` (a .md file; default `<video>.vs-golden.md`) and a synced side-by-side
     video beside it (same name, .mp4) to watch. ok is False when any check fails.
     `layout` is `full` or `codesweat` (the G1 stack: top / band / face). `full`: measure every frame instead of 12 fps
-    (analyze/ledger.py) and write a LEDGER.md package (no golden compare)."""
+    (analyze/ledger.py) and write a LEDGER.md package (no golden compare).
+    `video` can instead be a picture (png/jpg/webp/bmp): then `golden` is required and this runs the still compare
+    (engine wonhee/analyze/stillcompare.py) instead — element positions, sizes, colours, missing/extra elements and
+    texture density, with a side-by-side picture of the failing boxes. `layout` and `full` do not apply to stills."""
     from pathlib import Path
 
     from wonhee.analyze import breakdown as bd

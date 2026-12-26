@@ -102,7 +102,10 @@ def breakdown(video: str, out: str | None = None, layout: str = "full", golden: 
     pass/warn/fail compare of `video` against it (catches a static top half, a dead first half second, quiet or
     sparse typing) plus a synced side-by-side video (golden left) to watch; a still golden makes motion n/a. `layout` full | codesweat (G1 stack). Run it on every codesweat draft before review.
     `full`: every frame at the native rate instead of 12 fps (dips with up/hold/down frames, jump cuts, overlays,
-    reused footage, cadence); writes LEDGER.md. Use it for references: 12 fps misses 1-2 frame events."""
+    reused footage, cadence); writes LEDGER.md. Use it for references: 12 fps misses 1-2 frame events.
+    `video` can instead be a picture (poster, carousel slide, board slide): `golden` is then required and this
+    measures element positions, sizes, colours, missing/extra elements and texture density instead, with a
+    side-by-side picture of the failing boxes (`layout`/`full` do not apply)."""
     ok, text = service.breakdown(video, out, layout, golden, full=full)
     return text if ok else "FAIL\n" + text
 
