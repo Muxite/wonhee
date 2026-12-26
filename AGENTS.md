@@ -131,6 +131,18 @@ are how they share work without stepping on each other:
   One exception: `wonhee shots publish` rewrites its own generated files in `content/broll/` through the mount.
 - **Muk publishes.** Agents prepare files and stop; posting to Instagram or muksite is his.
 
+## Big jobs: in batches, never the whole set at once
+
+"make sure things work fast but you dont load everything all at once in 1 go" (Muk, 2026-12-26). Photo sets, stacks, long clips:
+
+1. **Measure a small sample first:** 2 or 3 files, `~/projects/automax/scripts/capped 4 -- /usr/bin/time -v CMD`, read "Maximum
+   resident set size". Full-size raws and layers count: 24 megapixels is 72 MB as 8-bit RGB, 288 MB as float32.
+2. **Work through the set:** open one item, write its result, free it, next. A stack keeps a running result, or reads all
+   photos one band of rows at a time; it never holds every frame. Video goes through a frame iterator or an ffmpeg pipe, never a list.
+3. **Workers = the smallest of** cores / 2, items, and (free GB - 8) / peak GB of one item. Load a model once and share it.
+4. **Make it resumable:** skip items whose output exists, so a stopped run costs one item.
+5. A job stopped at its cap needs less memory, not a bigger cap.
+
 ## The GPU is shared: take the lock
 
 Other agent sessions on this machine run timed GPU sweeps. Any GPU use counts, even a 5-second host smoke test. Before it:

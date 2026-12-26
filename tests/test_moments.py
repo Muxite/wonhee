@@ -153,12 +153,14 @@ def test_table_has_one_row_per_moment():
 # --- end to end on a real (tiny, synthetic) clip ----------------------------------------------------------------
 
 def test_extract_and_find_on_tiny_video(tmp_path, tiny_video, fake_clip):
-    out = tmp_path / "out"
-    res = moments.find(tiny_video.parent, out, MODELS, top=3, progress=lambda m: None)
+    out, src = tmp_path / "out", tmp_path / "src" / tiny_video.name  # own folder: other tests write next to tiny_video
+    src.parent.mkdir()
+    src.write_bytes(tiny_video.read_bytes())
+    res = moments.find(src.parent, out, MODELS, top=3, progress=lambda m: None)
     assert res["out"] == out
     assert 1 <= len(res["moments"]) <= 3
     for m in res["moments"]:
-        assert m["src"] == str(tiny_video)
+        assert m["src"] == str(src)
         assert 0 <= m["in"] < m["out"]
         assert 1 <= m["energy"] <= 5
     data = json.loads((out / "moments.json").read_text())
