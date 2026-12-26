@@ -8,6 +8,7 @@ computing its own, and each returns a report with deterministic checks.
     loupe           a magnified circle of a tracked spot, beside it or over it
     callout         dot + line + label parented to a tracked box or the face
     punch_in        eased zoom on emphasis words (or hard alternating zoom across jump cuts), never cropping the face
+    vertical_reframe  landscape to a 9:16 window that follows a face, box or prompt, holds when it is lost, resets on cuts
     screen_insert   a picture or clip corner-pinned onto a tracked phone/monitor, fingers kept on top
 
 Selective on purpose (Muk, 2026-12-17): these serve a hook or make a point clearer. Polish-only looks live in vfx.py.
@@ -16,6 +17,7 @@ at `TRACK_LONG` px. All checks are numbers, no viewer: see each function's `chec
 """
 from __future__ import annotations
 
+import json
 import subprocess
 from dataclasses import dataclass
 from itertools import zip_longest
@@ -684,10 +686,93 @@ def screen_insert(src: Path, dst: Path, insert: Path, quad: list[tuple[float, fl
     return rep
 
 
+# ------------------------------------------------------------------------------------------------ vertical reframe
+
+REFRAME_TRACK = 640    # px long side of the grey frames used for cut detection and box tracking
+
+
+def _grey_frames(c: Clip) -> list[np.ndarray]:
+    s = min(1.0, REFRAME_TRACK / max(c.w, c.h))
+    return list(frames(c.src, (max(2, round(c.w * s) // 2 * 2), max(2, round(c.h * s) // 2 * 2)), grey=True))
+
+
+def _subject_boxes(spec, c: Clip, b: Bundle | None, greys: list[np.ndarray], at: int
+                   ) -> list[tuple[float, float, float, float] | None]:
+    """One subject's box per frame (source px): "face" = the bundle's face, a [x0,y0,x1,y1] list = a box on frame
+    `at` followed with the CPU point tracker, any other string = a prompt whose matte's bounding box is followed."""
+    from wonhee.fx.track2d import track_box
+    if spec == "face":
+        return faces_per_frame(b, c)
+    if isinstance(spec, str):
+        mp = _need_matte(b, spec)
+        out = []
+        for m in _grey_stream(mp, (160, max(2, round(160 * c.h / c.w) // 2 * 2))):
+            bb = _bbox(m)
+            out.append(None if bb is None or m.mean() < 0.002 else
+                       (bb[0] * c.w / 160, 0.0, bb[2] * c.w / 160, float(c.h)))
+        return (out + [out[-1] if out else None] * c.n)[:c.n]
+    box = [float(v) for v in spec]
+    s = greys[0].shape[1] / c.w
+    cs = track_box(greys, tuple(v * s for v in box), start=min(at, len(greys) - 1))
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    return [(x / s - bw / 2, y / s - bh / 2, x / s + bw / 2, y / s + bh / 2) for x, y in cs][:c.n]
+
+
+def vertical_reframe(src: Path, dst: Path, b: Bundle | None = None, *, subjects: list = ("face",), at: float = 0.0,
+                     cuts: list[int] | None = None, out_width: int = 1080, deadband: float = 0.12,
+                     max_step: float = 0.015, smooth_s: float = 0.1) -> dict:
+    """Landscape to 9:16: a full-height window that follows the subject, written at `out_width` x (out_width*16/9).
+    `subjects`: "face" (the bundle's face), a [x0,y0,x1,y1] box on the frame at `at` s (followed), or a prompt
+    string (its matte, from the bundle). Several: both stay in when they fit, else the first one given. Lost =
+    the crop holds still; a hard cut (detected, or pass `cuts` as frame numbers) resets the crop on that frame.
+    Checks: the first subject stays in the middle 60% of the crop in 95% of the frames where it is seen; no crop
+    step over 2% of the frame width inside a shot."""
+    from wonhee.fx import reframe as rf
+    c = clip(src)
+    subs = list(subjects) or ["face"]
+    cw = rf.crop_window(c.w, c.h)
+    if cw >= c.w:
+        raise FxError(f"{c.w}x{c.h} is already 9:16 or narrower: nothing to reframe")
+    greys = _grey_frames(c)
+    n = min(c.n or len(greys), len(greys))
+    found = rf.detect_cuts([cv2.resize(g, (64, 36), interpolation=cv2.INTER_AREA) for g in greys]) \
+        if cuts is None else sorted(int(x) for x in cuts)
+    boxes = [_subject_boxes(sp, c, b, greys, c.frame_at(at))[:n] for sp in subs]
+    focus = rf.focus_path(boxes, cw)
+    path = rf.plan_crop(focus, c.w, cw, found, fps=c.fps, deadband=deadband, max_step=max_step, smooth_s=smooth_s)
+    ow, oh = out_width // 2 * 2, int(round(out_width * 16 / 9 / 2)) * 2
+    sc = oh / c.h
+    wr = Writer(dst, (ow, oh), c.fps, src)
+    try:
+        for i, fr in enumerate(frames(src)):
+            if i >= len(path):
+                break
+            x0 = path[i] - cw / 2
+            M = np.float32([[sc, 0, -x0 * sc], [0, sc, 0]])
+            wr.write(cv2.warpAffine(fr, M, (ow, oh), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE))
+    finally:
+        wr.close()
+    cutset = set(found)
+    steps = [abs(path[i] - path[i - 1]) / c.w for i in range(1, len(path)) if i not in cutset]
+    seen = [i for i, bx in enumerate(boxes[0]) if bx is not None]
+    inside = sum(1 for i in seen if abs((boxes[0][i][0] + boxes[0][i][2]) / 2 - path[i]) <= 0.3 * cw)
+    pct = 100.0 * inside / len(seen) if seen else None
+    dst.with_suffix(".crop.json").write_text(json.dumps({"width": c.w, "height": c.h, "crop_w": cw, "fps": c.fps,
+                                                          "cuts": found, "centre_x": [round(v, 2) for v in path]}))
+    top = max(steps) if steps else 0.0
+    return {"technique": "vertical_reframe", "frames": wr.count, "crop_w": cw, "cuts": found,
+            "subjects": [s if isinstance(s, str) else list(s) for s in subs],
+            "seen_frames": len(seen), "lost_frames": n - len(seen), "flags": [] if seen else ["NO_SUBJECT_FOUND"],
+            "checks": [_check("subject in the middle 60% of the crop", pct is not None and pct >= 95,
+                              "no frame had the subject" if pct is None else f"{pct:.1f}% of {len(seen)} frames"),
+                       _check("crop never jumps", top <= 0.02, f"largest step {100 * top:.2f}% of the frame width")]}
+
+
 # ------------------------------------------------------------------------------------------------ dispatch
 
 TECHNIQUES = {"text_behind": text_behind, "freeze_cutout": freeze_cutout, "spotlight": spotlight, "loupe": loupe,
-              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert}
+              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert,
+              "vertical_reframe": vertical_reframe}
 NEEDS = {"text_behind": ["matte"], "freeze_cutout": ["matte"], "spotlight": ["matte"], "loupe": [],
-         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": []}
+         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": [], "vertical_reframe": ["face"]}
 RETIMES = {"freeze_cutout"}   # changes the clip's length: cannot be an in-place step on a timeline entry
