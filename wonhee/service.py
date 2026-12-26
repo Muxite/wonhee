@@ -2972,6 +2972,10 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
       blurred backdrop, earlier prints piling under. Cards name a clip + `t` (seconds, null for an image, or "sharp" for
       the crispest frame), frame (polaroid / thin / bleed), entrance, width, angle, spot. Writes `dst` (default
       <spec dir>/outputs/stack.mp4); clip paths are relative to `footage` (default the spec's folder).
+    - count TARGET=spec.json: a number that counts from `from` to `to`, eases out and holds (wonhee/edit/countup.py):
+      prefix, suffix, decimals, thousands, optional second row (before / after) and bar, start at a time, a word
+      or a beat. Writes `dst` (default <spec dir>/outputs/count.mp4) and a per-frame log, then checks the final
+      value, hold, range, no-backwards, centre drift, UI zones, contrast and OCR of the last frame.
     - sharpest TARGET=clip: its `dur` (default 3) crispest frames at least 0.8 s apart, with times and scores.
     - beats TARGET=spec.json: a trend / beat-cut reel on one continuous music bed (wonhee/edit/beats.py): preview,
       blank, events.jpg (frames around every cut and dip) and plan.json into `out` (default <spec dir>/outputs/<version>).
@@ -3056,6 +3060,17 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
         except (ValueError, KeyError, RuntimeError) as e:
             return False, str(e)
         return True, f"wrote {r['out']}: {r['frames']} frames, {r['seconds']} s; card starts (frames) {r['starts']}"
+    if action == "count":
+        from wonhee.edit import countup
+        if not t.is_file():
+            return False, f"no such spec: {t}"
+        d = Path(dst).expanduser() if dst else t.parent / "outputs" / "count.mp4"
+        try:
+            r = countup.render(t, d, Path(footage).expanduser() if footage else None)
+            v = countup.verify(r["log"])
+        except (countup.CountError, KeyError, RuntimeError) as e:
+            return False, str(e)
+        return v["ok"], f"wrote {r['out']}: {r['frames']} frames, {r['seconds']} s, log {r['log']}\n" + countup.table(v)
     if action == "beats":
         from wonhee.edit import beats, vfx
         if not t.is_file():
