@@ -66,6 +66,17 @@ and after, 1:1 view, starting points and export. How to use it: [production/dark
   photos left out of a fit scored 2 to 5.7. Clarity and texture strength are not fitted.
 - **Expert RAW:** within 0.4 to 1.8 of the phone's own picture on 12 frames, 4 of them not used in the fit.
 - **Speed on 24 MP:** first open 23 s (ARW) or 8 s (DNG), preview 0.35 to 0.9 s, prime 7 s (JPEG) or 9 s (TIFF).
+- **Peak memory, darktable child included (2026-12-26, `scripts/darkroom_bench.py`, `capped 4 --`):** about 2.5 GB
+  for the whole process tree on a 24 MP ARW; darktable's own share is about 2.1 GB of that (not measured before).
+- **Guide caching (2026-12-26):** a slider move that doesn't feed the shared regional-tone/clarity/texture/haze
+  guides (contrast, saturation, sharpen, curves, most mask sliders) now reuses the last 3 guide sets. Pixel-identical
+  to an uncached render on 11 slider families plus a mask change (`tests/test_darkroom_engine.py`); cuts a warm
+  render at 900 px from ~130-155 ms to ~90-110 ms when the guides are reused.
+- **Page, Chromium, 1280x800, real 24 MP raw:** median slider-move-to-next-picture 58-64 ms, p95 up to ~490 ms (the
+  first drag of a slider family after a reset pays a cold guide/pyramid rebuild); median move-to-sharp-landing ~210
+  ms, p95 up to ~530 ms on the same cold case. Phone timing could not be reliably captured (synthetic CDP touch does
+  not reproduce a real drag); phone **layout** was measured directly and is reliable: no overflow, photo keeps ≥52%
+  of the screen while a slider moves, touch targets ≥44px, at 360x740/390x844/820x1180/1280x800.
 - **Damage limits** come from stepping every slider on five photos (two night, one grey, one sunset, one phone JPEG).
   Inside the usual ranges only shadows 67 at high ISO (noise), whites 50, blacks -50, exposure +0.5, temp -30 and
   curve_highlights 34 (each on one to four of the five) crossed one. `auto` backs off when that happens.

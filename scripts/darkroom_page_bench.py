@@ -20,7 +20,7 @@ from pathlib import Path
 
 SIZES = {"360x740": (360, 740, True), "390x844": (390, 844, True), "820x1180": (820, 1180, True), "1280x800": (1280, 800, False)}
 LOOK = Path("~/projects/forge-hq/bin/forge-look.js").expanduser()
-SLIDERS = ["Exposure", "Contrast", "Highlights", "Saturation", "Temp"]
+SLIDERS = ["Exposure", "Contrast", "Highlights", "Saturation", "Temperature"]
 
 WATCH = """
 () => {
@@ -100,7 +100,10 @@ def speed(photo: Path, runs: int = 3) -> dict:
                         page.evaluate("() => { window.__t.inputs = []; window.__t.changes = []; }")
                         drag(page, cdp, sel + " >> nth=0", touch)
                         t_up = page.evaluate("performance.now()")
-                        page.wait_for_timeout(1500)
+                        for _ in range(20):  # the sharp picture can land well after the last move under CPU throttling
+                            page.wait_for_timeout(300)
+                            if page.evaluate("window.__t.changes.length") and page.evaluate("performance.now()") - t_up > 520:
+                                break
                         t = page.evaluate("window.__t")
                         ch = sorted(t["changes"])
                         for i in t["inputs"]:
@@ -108,7 +111,6 @@ def speed(photo: Path, runs: int = 3) -> dict:
                             moves.append((nxt - i) if nxt is not None else 9999)
                         # the last picture to land is the sharp one
                         lands.append(ch[-1] - t["inputs"][-1] if ch and t["inputs"] else 9999)
-                        page.locator(sel).first.dblclick() if False else None
                         page.evaluate("() => document.querySelector('#reset').click()")
                         page.wait_for_timeout(600)
                         page.evaluate("() => { window.__t.inputs = []; window.__t.changes = []; }")
