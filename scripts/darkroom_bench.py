@@ -95,7 +95,13 @@ def main(src: Path) -> dict:
             out["mp"] = round(s.photo.size[0] * s.photo.size[1] / 1e6, 1)
             out["peak_after_open_mb"] = round(pk.max)
             r = put(Recipe(), {"exposure": 0.3, "contrast": 12, "highlights": -30, "clarity": 10})
-            for long in (300, 400, 600, 900, 1400):
+            s.render(r, 944)  # the page's first picture
+            t = time.perf_counter()
+            for side in (*s.SIDES, 700, 300, 944):  # what the page asks the server to warm after opening, one size at a time
+                s.warm(r, (side,))
+            out["warm_s"] = round(time.perf_counter() - t, 2)
+            out["peak_after_warm_mb"] = round(pk.max)
+            for long in (300, 512, 768, 900, 1400):
                 for slider, step in (("exposure", 0.05), ("contrast", 4)):  # exposure feeds the guides, contrast does not
                     ts = []
                     for i in range(8):

@@ -86,16 +86,17 @@ const TAB=Math.random().toString(36).slice(2),DRAG_LONG=+new URLSearchParams(loc
 let want=false,flying=0,seq=0,shown=0,lastDraw=0;
 const idle=async()=>{while(dragging||flying||Date.now()-lastDraw<800)await new Promise(r=>setTimeout(r,150))};
 function draw(){want=true;lastDraw=Date.now();kick()}
-function kick(){if(!want||!D||flying>=(dragging?1:2))return;want=false;fire()}
-async function fire(){flying++;const my=gen,id=++seq,d=D;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
+function kick(){if(!want||!D||flying>=2)return;want=false;fire()}
+async function fire(){flying++;let held=true;const free=()=>{if(held){held=false;if(!--flying)$("#busy").style.display="none";kick()}};const my=gen,id=++seq,d=D;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
   const v=$("#view").getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),small=dragging&&!zoom;
   const slow=setTimeout(()=>{$("#busy").textContent="working";$("#busy").style.display="block"},700);
   try{let b;if(zoom){const w=Math.round(v.width*dpr),h=Math.round(v.height*dpr);zoom.x=Math.max(0,Math.min(D.size[0]-w,zoom.x));zoom.y=Math.max(0,Math.min(D.size[1]-h,zoom.y));b=await api("render",{...q(),recipe:r,box:[zoom.x,zoom.y,w,h],tab:TAB,seq:id},1)}
     else b=await api("render",{...q(),recipe:r,long:small?DRAG_LONG:Math.round(Math.max(v.width,v.height)*dpr),tab:TAB,seq:id},1);
+    free();  // the next request goes out while this picture is being decoded and shown
     if(b&&my===gen&&id>shown){shown=id;const u=URL.createObjectURL(b),o=$("#pic").src;$("#pic").src=u;await $("#pic").decode().catch(()=>{});if(o.startsWith("blob:"))URL.revokeObjectURL(o);
       const im=$("#pic");im.style.width=im.style.height="";if(!zoom){const k=Math.min(v.width/D.size[0],v.height/D.size[1]);im.style.width=D.size[0]*k+"px";im.style.height=D.size[1]*k+"px"}else im.style.width=im.naturalWidth/dpr+"px";
       if(!zoom&&!showBefore)histo();overlay();if(d.warm!==1){d.warm=1;api("warm",q({long:Math.round(Math.max(v.width,v.height)*dpr)})).catch(()=>{})}}}
-  catch(e){if(my===gen)say(e.message,1)}finally{clearTimeout(slow);if(!--flying)$("#busy").style.display="none";kick()}}
+  catch(e){if(my===gen)say(e.message,1)}finally{clearTimeout(slow);free()}}
 function histo(){const im=$("#pic"),c=el("canvas",{width:160,height:Math.max(1,Math.round(160*im.naturalHeight/im.naturalWidth))}),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data,h=[0,1,2].map(()=>new Float32Array(128));
   for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)h[k][d[i+k]>>1]++;const g=$("#hist"),y=g.getContext("2d");y.clearRect(0,0,g.width,g.height);y.globalCompositeOperation="lighter";const m=Math.max(...h.flatMap(a=>[...a].slice(1,-1)))||1;
   h.forEach((a,k)=>{y.fillStyle=["#a33","#3a3","#35b"][k];y.beginPath();y.moveTo(0,g.height);a.forEach((v,i)=>y.lineTo(i/127*g.width,g.height-Math.min(1,Math.sqrt(v/m))*g.height));y.lineTo(g.width,g.height);y.fill()});y.globalCompositeOperation="source-over"}
