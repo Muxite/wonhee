@@ -1,8 +1,7 @@
-"""A branch's unmerged migration never reaches a database it shares with main (wonhee/db/guard.py)."""
+"""A branch's unmerged migration never reaches a database it shares with main (wonhee/db/migrate.py, held_back)."""
 import hashlib
 import os
 import shutil
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from wonhee.config import REPO_ROOT, Settings
-from wonhee.db import guard
+from wonhee.db import migrate as mg
 from wonhee.db.connect import open_db
 
 SHOW = ("from wonhee.config import get_settings; from wonhee.db.connect import open_db; c = open_db(get_settings()); "
@@ -40,7 +39,7 @@ def digest(db):
 
 
 def add_migration(checkout, code="BRANCH_ONLY"):
-    n = max(v for v, _ in guard.files(checkout / "wonhee/db/migrations")) + 1
+    n = max(v for v, _ in mg.files(checkout / "wonhee/db/migrations")) + 1
     f = checkout / f"wonhee/db/migrations/{n:04d}_branch.sql"
     f.write_text(f"INSERT INTO flag_code(code, meaning) VALUES ('{code}', 'x');\n")
     return n, f
@@ -62,17 +61,27 @@ def repo(tmp_path):
     return main, wt, db
 
 
-def test_branch_migration_leaves_the_live_file_unchanged(repo):
-    main, wt, live = repo
-    n, f = add_migration(wt)
+def test_branch_migration_leaves_the_live_file_unchanged(repo, tmp_path):
+    _, wt, live = repo
+    n, _ = add_migration(wt)
     before = digest(live)
-    file, version, err = run(wt)
-    assert version == n and file != live and file.is_relative_to(main / ".git") and "is unchanged" in err, err
+    file, _, err = run(wt)
+    assert file is None and f"{n:04d}_branch.sql is not on main" in err
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "migration")
+    assert run(wt)[0] is None  # committed on the branch is not merged
     assert digest(live) == before
-    assert run(wt)[0] == file  # the next command of the branch sees the same copy
-    f.write_text(f.read_text().replace("'x'", "'y'"))
-    assert run(wt)[0] not in (file, live)  # an edited migration starts from a new copy
-    assert run(main)[:2] == (live, n - 1)
+    for _ in range(2):  # the way out the message gives: a scratch home, also once it exists
+        assert run(wt, WONHEE_HOME=str(tmp_path / "scratch"))[:2] == (tmp_path / "scratch/wonhee.db", n)
+
+
+def test_the_live_home_is_guarded_however_it_is_reached(repo):
+    main, wt, live = repo
+    add_migration(wt)
+    (wt / "data").unlink()
+    assert run(wt, WONHEE_HOME=str(main / "data"))[0] is None
+    live.rename(live.with_suffix(".bak"))
+    assert run(wt, WONHEE_HOME=str(main / "data"))[0] is None and not live.exists()  # not even to create it
 
 
 def test_merged_migration_reaches_the_live_database(repo):
@@ -80,21 +89,31 @@ def test_merged_migration_reaches_the_live_database(repo):
     n, _ = add_migration(wt)
     git(wt, "add", "-A")
     git(wt, "commit", "-qm", "migration")
-    assert run(wt)[0] != live  # committed on the branch is not merged
     git(main, "merge", "-q", "--ff-only", "task")
+    assert run(wt)[:2] == run(main)[:2] == (live, n)
+
+
+def test_a_number_main_already_used_is_refused(repo):
+    main, wt, live = repo
+    add_migration(wt, "MINE")
+    n, _ = add_migration(main, "THEIRS")
+    git(main, "add", "-A")
+    git(main, "commit", "-qm", "theirs")
     assert run(main)[:2] == (live, n)
+    assert run(wt)[0] is None  # its own migration of that number would never run
 
 
-def test_uncommitted_migration_in_the_main_checkout_is_held_back(repo):
+def test_the_main_checkout_skips_an_uncommitted_migration(repo):
     main, _, live = repo
-    n, _ = add_migration(main)
-    file, version, _ = run(main)
-    assert (version, file == live) == (n, False)
+    n, f = add_migration(main)
+    file, version, err = run(main)
+    assert (file, version) == (live, n - 1) and f"{f.name} is not on main yet: not applied" in err
 
 
 def test_same_migrations_share_the_live_database(repo):
     _, wt, live = repo
-    assert run(wt)[0] == live
+    file, _, err = run(wt)
+    assert file == live and not err
 
 
 def test_worktree_with_its_own_data_migrates_it(repo):
@@ -105,19 +124,13 @@ def test_worktree_with_its_own_data_migrates_it(repo):
     assert run(wt)[:2] == (wt / "data/wonhee.db", n)
 
 
-def test_copy_has_the_rows_not_yet_checkpointed(repo):
-    _, wt, live = repo
-    c = sqlite3.connect(live)
-    c.execute("INSERT INTO flag_code VALUES ('IN_WAL', 'x')")
-    c.commit()  # still open, so the row is only in the -wal file
-    add_migration(wt)
-    file = run(wt)[0]
-    assert sqlite3.connect(file).execute("SELECT count(*) FROM flag_code WHERE code='IN_WAL'").fetchone()[0] == 1
-    c.close()
+def test_without_git_the_live_database_still_opens(repo, tmp_path):
+    main, _, live = repo
+    assert run(main, PATH=str(tmp_path))[0] == live
 
 
 def test_a_test_may_not_open_a_checkouts_data(repo, monkeypatch):
-    _, wt, live = repo
+    _, wt, _ = repo
     file, _, err = run(wt, PYTEST_CURRENT_TEST="x")
     assert file is None and "a test tried to open" in err
     monkeypatch.delenv("WONHEE_HOME", raising=False)
