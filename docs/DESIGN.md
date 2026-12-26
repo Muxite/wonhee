@@ -29,7 +29,11 @@ These hold everywhere; breaking one is a defect.
    shared toolbox is actually used for. Per-project scripts that call engines directly are not counted: a reel that
    needs a shared piece calls it as a node.
 6. **Store.** SQLite STRICT, foreign keys on, WAL. Migrations are numbered plain SQL and are never edited once
-   applied. Media is content-addressed under `data/media/<sha[:2]>/<sha>`. Writes go through `wonhee/db/repo/`.
+   applied. A migration reaches the main checkout's `data/wonhee.db` only once it is on `main`, local or pushed
+   (`db/migrate.py` `held_back`): a worktree with an unmerged one is refused and works on a scratch `WONHEE_HOME`, the
+   main checkout skips the file, and tests may not open the database in any checkout's `data/`. A container that mounts
+   `data/` can't check this, so build it from `main` only.
+   Media is content-addressed under `data/media/<sha[:2]>/<sha>`. Writes go through `wonhee/db/repo/`.
    Reads may use `db/queries.py` or SQL in `service`/`render`. Two narrow exceptions: `worker.py` owns the `job` and
    `worker` tables, and `nodes/chain.py` and `nodes/runner.py` own `node_cache` and `step_output`.
 7. **Model calls** go through `llm.py` (remote, via the pinned moeka kernel) or `localllm.py` (Ollama on the box).
@@ -292,3 +296,4 @@ Every known mismatch between this design and the code, with the verdict from [PR
 | D29 | text_behind node flags | raised `PERSON_NOT_FOUND` / `TEXT_NOT_OCCLUDED` with no `flag_code` rows while `foreign_keys` is ON, so the node failed when either fired (found 2026-12-17) | code wrong | closed 2026-12-17: migration 0033 adds both (Muk approved); `tests/test_schema.py` checks every literal node flag is seeded |
 | D30 | ideate node flags | `UNKNOWN_TRAIT` was raised by `nodes/ideate.py` with no `flag_code` row, the same crash as D29 (found 2026-12-17) | code wrong | closed 2026-12-17: migration 0034 adds it (Muk approved) |
 | D31 | burned-in captions | Seven caption code paths: `edit/text.py`, `edit/textstyle.py`, `edit/igtext.py`, `edit/ass.py`, `edit/wordpops.py`, `edit/textbehind.py`, `caption_plan.py` (+ nodes `text_*`, `subs`, `subtitles`, `burn`). The one that ships reels is `cut beats` with `caption.engine "pil"` (`edit/beats.py` `caption_layer`: PIL text moved out of the IG UI zones, legibility-checked) (found 2026-12-18, feature-freeze audit) | unowned (no single caption contract) | open: `cut beats` PIL captions are canonical for new reels. Every other path still has a live caller (edl/igtext, text and carousel nodes, burn, word_pops, text_behind, creative caption plans), so none was archived; routing them to `caption_layer` is a refactor, not a prune. New caption work goes through `caption_layer` |
+| D32 | live database, migration 30 | An uncommitted migration 30 (`DIP_CHAIN`) was applied on 2026-12-13 and then deleted, so main's `0030_pop_flags` was skipped there: `POPS_SNAPPED` and `POP_WORD_MISSING` are missing and `word_pops` fails when either fires (found 2026-12-26) | code wrong | open: cause closed by `db/migrate.py` `held_back`; the two rows need a new migration (owner decides) |
