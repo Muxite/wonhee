@@ -5,12 +5,14 @@ applied to whichever pixels are asked for. So a preview, a 1:1 crop and the prim
 in strips without holding 24 megapixels of temporaries.
 
 Tone works in stops around middle grey, as gains on linear light, so highlights and shadows move without greying the
-colours. The constants in `K` were fitted to Muk's own Lightroom edits and exports (`fit` numbers in
-docs/production/darkroom.md); they set how strong a slider is, not taste.
+colours. `K`, `CURVE` and `LOOKS` were fitted so that Lightroom's settings give Lightroom's picture, on 11 of Muk's exports
+(numbers and what is still off: docs/production/darkroom.md). They set how strong a slider is, not taste. Clarity and
+texture are not in that fit: he hardly uses them in those photos.
 """
 from __future__ import annotations
 
 import functools
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import cv2
@@ -21,7 +23,8 @@ from wonhee.darkroom.recipe import COLOURS, Mask, Recipe
 
 PROXY = 1024  # long side of the small copy
 GREY = 0.18
-STRIP = 768  # rows per strip in a full-size render
+STRIP = 1.6e6  # pixels per strip
+WORKERS = 4  # strips at once: more is no faster here (memory bandwidth) and each costs about 0.25 GB
 F = np.float32
 
 K: dict[str, float] = {
@@ -37,7 +40,11 @@ CURVE = np.array([[-6.4, 0], [-5.15, .002], [-4.65, .009], [-4.15, .021], [-3.65
                   [-2.15, .147], [-1.65, .202], [-1.15, .270], [-.65, .342], [-.15, .433], [.35, .524], [.85, .633],
                   [1.35, .728], [1.85, .813], [2.35, .877], [2.85, .916], [3.35, .945], [3.85, .982], [4.4, 1.0]])
 # the colour part of that rendering, per mixer colour: hue turn in degrees, colour gain, brightness gain
-LOOK = np.array([[-0.623, 0.034, -0.15], [-1.968, 0.129, 0.032], [-1.004, -0.028, -0.02], [-0.164, 0.013, -0.019], [-0.056, -0.021, -0.039], [-6.138, 0.042, -0.003], [-7.0, -0.15, 0.019], [7.0, -0.083, -0.15]])
+LOOKS = {
+    "adobe": np.array([[-0.623, 0.034, -0.15], [-1.968, 0.129, 0.032], [-1.004, -0.028, -0.02], [-0.164, 0.013, -0.019],
+                       [-0.056, -0.021, -0.039], [-6.138, 0.042, -0.003], [-7.0, -0.15, 0.019], [7.0, -0.083, -0.15]]),
+    "phone": np.array([[h, 0, 0] for h in (-0.185, 1.397, -0.364, -4.622, -2.508, -2.337, -0.957, 1.056)]),
+}
 
 # Oklab from linear Rec.2020 and back
 _M1 = np.array([[0.8189330101, 0.3618667424, -0.1288597137], [0.0329845436, 0.9293118715, 0.0361456387],
@@ -157,7 +164,7 @@ def apply_tone(x: np.ndarray, lut: np.ndarray) -> np.ndarray:
         i = (np.log2(np.maximum(v, 1e-6) / GREY) - LUT_LO) * ((LUT_N - 1) / (LUT_HI - LUT_LO))
         i = np.clip(i, 0, LUT_N - 1.001)
         j = i.astype(np.int32)
-        return lut[j] + (lut[j + 1] - lut[j]) * (i - j)
+        return lut[j] + (lut[j + 1] - lut[j]) * (i - j.astype(F))
     a, b = look(mx), look(mn)
     k = (a - b) / np.maximum(mx - mn, 1e-6)
     return b[..., None] + (x - mn[..., None]) * k[..., None]
@@ -176,12 +183,22 @@ class Guides:
     mean: float  # overall brightness: how bright a haze added on purpose may be
     masks: dict[str, np.ndarray] = field(default_factory=dict)  # name -> 0..1 at proxy size
     glow: np.ndarray | None = None
+    soft: np.ndarray | None = None  # the small copy before white balance, for blurred masks
 
 
 def _resize(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     w, h = size
     down = w < a.shape[1]
     return cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA if down else cv2.INTER_LINEAR)
+
+
+PICTURE = {"sharpen": 0.0, "nr_color": 0.0}  # a phone JPEG starts without these: it has had both already
+
+
+def developed(r: Recipe, photo: raw.Photo) -> Recipe:
+    if photo.scene or all(k in r.sliders for k in PICTURE):
+        return r
+    return r.model_copy(update={"sliders": PICTURE | r.sliders})
 
 
 class Session:
@@ -292,8 +309,10 @@ class Session:
 
     def guides(self, r: Recipe) -> Guides:
         from wonhee.darkroom import masks as mk
+        r = developed(r, self.photo)
         size = self.fit(PROXY)
         a = self._mixed(r, size, slice(None), slice(None))
+        soft = a if any(m.on and m.adj.get("blur") for m in r.masks) else None
         a = np.maximum(cv2.transform(a, wb_matrix(r.get("temp"), r.get("tint"))), 0) * F(2 ** self._ev(r))
         L = max(size)
         ls = stops(luma(a))
@@ -302,6 +321,7 @@ class Session:
         fine = guide_fit(ls, ls, max(2, L // 256), 0.15) if self._any(r, "texture") else base
         veil, air = _haze(a) if self._any(r, "dehaze") else (np.zeros(a.shape[:2], F), 1.0)
         g = Guides(a, base, mid, fine, veil, air, float(np.clip(np.exp2(ls).mean() * GREY, 0.01, 0.6)))
+        g.soft = soft
         if r.masks:
             g.masks = mk.build(self, r, g)
         lights = {k: r.get(k) / 100 for k in ("halation", "bloom", "mist")}
@@ -318,6 +338,7 @@ class Session:
                bits: int = 8, guides: Guides | None = None) -> np.ndarray:
         """sRGB picture, HxWx3 RGB. `long_side` None = full size. `box` (x0, y0, x1, y1) in the pixels of that size
         renders only that part, exactly as it is in the whole."""
+        r = developed(r, self.photo)
         size = self.photo.size if long_side is None else self.fit(long_side)
         w, h = size
         x0, y0, x1, y1 = box or (0, 0, w, h)
@@ -329,8 +350,10 @@ class Session:
         cube = _filter_lut(r.filter) if r.filter else None
         out = np.empty((y1 - y0, x1 - x0, 3), np.uint16 if bits == 16 else np.uint8)
         pad = 8  # the sharpening blur reaches this far
-        for y in range(y0, y1, STRIP):
-            ye = min(y1, y + STRIP)
+        step = max(64, min(-(-(y1 - y0) // WORKERS), int(STRIP / (x1 - x0))))
+
+        def strip(y: int) -> None:
+            ye = min(y1, y + step)
             ya, yb, xa, xb = max(0, y - pad), min(h, ye + pad), max(0, x0 - pad), min(w, x1 + pad)
             p = self._part(r, g, lut, cube, size, xa, ya, xb, yb)
             p = p[y - ya:y - ya + ye - y, x0 - xa:x0 - xa + x1 - x0]
@@ -338,6 +361,11 @@ class Session:
                 out[y - y0:ye - y0] = np.clip(p * 65535 + 0.5, 0, 65535).astype(np.uint16)
             else:
                 out[y - y0:ye - y0] = np.clip(p * 255 + 0.5, 0, 255).astype(np.uint8)
+        self.layer(r, "plain", size)  # made once, before the strips ask for it together
+        if r.get("nr_luma") or r.get("nr_color"):
+            self.layer(r, "clean", size)
+        with ThreadPoolExecutor(WORKERS) as pool:
+            list(pool.map(strip, range(y0, y1, step)))
         return out
 
     def _part(self, r, g, lut, cube, size, xa, ya, xb, yb) -> np.ndarray:
@@ -349,7 +377,7 @@ class Session:
         bl = [(m, a) for m, a in on if m.adj.get("blur")]
         if bl:  # softened areas come from blurred copies of the whole frame
             for m, a in bl:
-                small = self._mixed(r, self.fit(PROXY), slice(None), slice(None))
+                small = g.soft
                 s = 0.012 * PROXY * _amt(m, "blur") / 100
                 x += (up(cv2.GaussianBlur(small, (0, 0), max(0.3, s))) - x) * np.minimum(a * 2, 1)[..., None]
         x = cv2.transform(x, wb_matrix(r.get("temp"), r.get("tint")))
@@ -422,14 +450,14 @@ class Session:
         hue = [(m, a) for m, a in on if m.adj.get("hue")]
         mix = {k: v for k, v in r.mixer.items() if v.hue or v.sat or v.lum}
         wheels = {k: v for k, v in r.grade.items() if v.sat or v.lum}
-        look = self.photo.scene and bool(LOOK.any())
-        if not (np.any(sat) or np.any(vib) or hue or mix or wheels or r.mono or look or K["base_sat"] != 1):
+        look = LOOKS.get(self.photo.look)
+        if not (np.any(sat) or np.any(vib) or hue or mix or wheels or r.mono or look is not None or self.photo.scene):
             return x
         lab = oklab(np.maximum(x, 0))
         L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
         gain = np.full(L.shape, F(K["base_sat"] if self.photo.scene else 1.0), F)
         c = np.hypot(a, b)
-        ang = np.degrees(np.arctan2(b, a)) if (mix or look or np.any(vib)) else None
+        ang = np.degrees(np.arctan2(b, a)) if (mix or look is not None or np.any(vib)) else None
         if np.any(vib):
             v = np.asarray(vib, F) / 100 * K["vib_k"]
             skin = np.exp(-(((ang - 55 + 180) % 360 - 180) / 28) ** 2)
@@ -438,7 +466,7 @@ class Session:
             v = np.asarray(sat, F) / 100
             gain *= np.where(v < 0, 1 + v, 1 + v * K["sat_k"])
         rot = np.zeros(L.shape, F)
-        if mix or look:
+        if mix or look is not None:
             tab = _hue_table(mix, look)
             t = (ang % 360) * (len(tab) - 1) / 360
             i = t.astype(np.int32)
@@ -484,12 +512,12 @@ def _bands(ang: np.ndarray) -> np.ndarray:
     return np.array(out)
 
 
-def _hue_table(mix: dict, look: bool) -> np.ndarray:
+def _hue_table(mix: dict, look: np.ndarray | None) -> np.ndarray:
     """Per hue (every half degree): turn in degrees, colour gain, brightness move. The look and the mixer in one."""
     w = _bands(np.linspace(0, 360, 721)).T
     v = np.array([[mix[c].hue * 0.3, mix[c].sat / 100, mix[c].lum / 100 * 0.28] if c in mix else [0, 0, 0] for c in COLOURS])
     m = w @ v
-    base = w @ LOOK if look else np.zeros_like(m)
+    base = w @ look if look is not None else np.zeros_like(m)
     return np.stack([m[:, 0] + base[:, 0], (1 + m[:, 1]) * (1 + base[:, 1]), (1 + m[:, 2]) * (1 + base[:, 2]) - 1], 1).astype(F)
 
 

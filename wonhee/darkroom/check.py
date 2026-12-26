@@ -1,7 +1,7 @@
 """Has the edit damaged the photo? Measured against the same photo with no edit. It never says whether it looks good.
 
 Each line names what went wrong, how much, the limit, and the slider that causes most of it. The limits come from the
-ladder in docs/production/darkroom.md: each is set where the damage starts to show at normal viewing size.
+slider ladder in docs/specs/2026-12-26-darkroom-design.md: each is set where the damage starts to show at normal viewing size.
 """
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ F = np.float32
 LIMITS: dict[str, tuple[float, str, tuple[str, ...]]] = {
     "blown": (1.5, "% of the frame newly pure white", ("exposure", "whites", "contrast", "highlights", "curve", "curve_highlights", "curve_lights", "bloom", "mist", "dehaze")),
     "crushed": (6.0, "% of the frame newly pure black", ("blacks", "dehaze", "contrast", "shadows", "exposure", "curve", "curve_shadows", "curve_darks", "vignette")),
-    "colour": (1.5, "% of the frame where a colour hit its limit and lost its shading", ("saturation", "vibrance", "mixer", "grade", "dehaze", "exposure", "contrast")),
-    "halo": (0.16, "stops of false glow or dark rim along edges", ("clarity", "highlights", "shadows", "dehaze", "texture")),
-    "noise": (2.2, "levels of grain-like noise added in the smooth parts, at 1:1", ("shadows", "exposure", "texture", "clarity", "sharpen", "dehaze", "contrast")),
-    "plastic": (45.0, "% of the fine detail smoothed away, at 1:1", ("nr_luma", "texture", "mist")),
+    "colour": (1.5, "% of the frame where a colour hit its limit and lost its shading", ("saturation", "vibrance", "mixer", "grade", "dehaze", "exposure", "whites", "contrast", "temp", "tint", "curve", "curve_highlights", "curve_lights", "vignette")),
+    "halo": (0.16, "stops of false glow or dark rim along edges", ("clarity", "highlights", "shadows", "dehaze", "texture", "sharpen")),
+    "noise": (2.2, "levels of grain-like noise added in the smooth parts, at 1:1", ("shadows", "exposure", "blacks", "texture", "clarity", "sharpen", "dehaze", "contrast", "curve", "curve_shadows", "curve_darks", "vignette")),
+    "plastic": (42.0, "% of the fine detail smoothed away, at 1:1", ("nr_luma", "texture", "mist", "bloom", "split")),
     "cast": (14.0, "Lab units the greys moved", ("temp", "tint", "grade", "curve_r", "curve_g", "curve_b")),
 }
 
@@ -73,23 +73,24 @@ def _tiles(session: E.Session) -> list[tuple[int, int, int, int]]:
     return out
 
 
-def _fine(s: np.ndarray) -> float:
+def _fine(s: np.ndarray) -> tuple[float, float]:
+    """Spread of the finest detail, and of the detail one step coarser."""
     L = _lab(s)[..., 0]
-    return float(np.std(L - cv2.GaussianBlur(L, (0, 0), 1.6)))
+    a, b = (cv2.GaussianBlur(L, (0, 0), k) for k in (1.6, 6.0))
+    return float(np.std(L - a)), float(np.std(a - b))
 
 
-def measure(session: E.Session, r: Recipe, fine: bool = True) -> dict[str, float]:
+def measure(session: E.Session, r: Recipe, fine: bool = True) -> dict:
     g = session.guides(r)
     s = session.render(r, SIDE, guides=g)
     p, q = s.max(2), s.min(2)
-    m = {"white": 100 * float((q >= 253).mean()), "black": 100 * float((p <= 2).mean()),
-         "flat": 100 * float((((p >= 254) & (q < 235)) | ((q <= 0) & (p > 60))).mean())}
+    m = {"_white": q >= 253, "_black": p <= 2, "_flat": (p >= 254) & (q < 200)}  # a pale sky with one channel full still shades
     lab = _lab(s)
     m["_L"] = lab[..., 0]
     m["_ab"] = lab[..., 1:]
     if fine:
         t = [_fine(session.render(r, box=b, guides=g)) for b in _tiles(session)]
-        m["smooth"], m["detail"] = min(t[:2]), max(t[2:])
+        m["smooth"], m["detail"] = min(t[:2])[0], max(t[2:])
     return m
 
 
@@ -111,13 +112,17 @@ def _halo(L0: np.ndarray, L1: np.ndarray) -> float:
 
 
 def _score(m0: dict, m1: dict) -> dict[str, float]:
-    out = {"blown": m1["white"] - m0["white"], "crushed": m1["black"] - m0["black"], "colour": m1["flat"] - m0["flat"],
+    L0 = m0["_L"]  # only what could be seen before counts: near-black going black is not a loss
+    out = {"blown": 100 * float((m1["_white"] & (L0 < 95)).mean()), "crushed": 100 * float((m1["_black"] & (L0 > 5)).mean()),
+           "colour": 100 * float((m1["_flat"] & ~m0["_flat"] & (L0 < 95)).mean()),
            "halo": _halo(m0["_L"], m1["_L"])}
     grey = (np.hypot(m0["_ab"][..., 0], m0["_ab"][..., 1]) < 6) & (m0["_L"] > 20) & (m1["_L"] > 20)
     out["cast"] = float(np.hypot(*np.median(m1["_ab"][grey], 0))) if grey.mean() > 0.02 else 0.0
     if "smooth" in m1 and "smooth" in m0:
         out["noise"] = m1["smooth"] - m0["smooth"]
-        out["plastic"] = 100 * (1 - m1["detail"] / max(m0["detail"], 0.3))
+        # a darker or flatter picture loses fine and coarse detail alike; smoothing takes only the fine
+        (f0, c0), (f1, c1) = m0["detail"], m1["detail"]
+        out["plastic"] = 100 * (1 - f1 / max(f0, 0.3) / min(1.0, max(c1 / max(c0, 0.3), 0.05)))
     return out
 
 
@@ -144,6 +149,8 @@ def check(session: E.Session, r: Recipe, blame: bool = True) -> tuple[list[Findi
     m0 = session._masks[key]
     quiet = r.model_copy(update={"sliders": {k: v for k, v in r.sliders.items() if k != "grain"}})
     sc = _score(m0, measure(session, quiet))
+    if "vignette" in quiet.sliders:  # it is meant to darken towards the corners: that is no halo
+        sc["halo"] = _halo(m0["_L"], measure(session, _without(quiet, "vignette"), fine=False)["_L"])
     out = []
     for k, v in sc.items():
         lim, text, causes = LIMITS[k]

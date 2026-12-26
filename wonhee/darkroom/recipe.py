@@ -188,7 +188,8 @@ class Recipe(Strict):
             if k not in GLOBAL:
                 raise ValueError(f"no slider called {k!r}; `wonhee darkroom sliders` lists them")
             _in_range(k, v)
-        return {k: float(v) for k, v in d.items() if v != DEFAULTS[k]}
+        # sharpen and nr_color start at 0 on a phone JPEG, so a chosen value is kept even when it is the raw default
+        return {k: float(v) for k, v in d.items() if v != DEFAULTS[k] or k in ("sharpen", "nr_color")}
 
     @field_validator("curve", "curve_r", "curve_g", "curve_b")
     @classmethod
