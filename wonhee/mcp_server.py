@@ -154,7 +154,10 @@ def cut(action: str, target: str, footage: str | None = None, work: str | None =
     framed prints land one by one on a blurred backdrop, earlier ones piling under; cards name a clip + time (a
     number, null for an image, or "sharp" for the crispest frame), frame style, entrance, size, angle, spot; writes
     dst, default <spec dir>/outputs/stack.mp4), sharpest (target = a clip: its `dur` (default 3) crispest frames,
-    each at least 0.8 s apart, with times and scores).
+    each at least 0.8 s apart, with times and scores), count (target = a count-up spec.json: a number counts
+    from `from` to `to`, eases out and holds; prefix/suffix/decimals/thousands, optional second row and bar, start at a
+    time, word or beat; writes dst, default <spec dir>/outputs/count.mp4 plus a per-frame log, and checks the final
+    value, hold, range, drift, UI zones, contrast, OCR).
     Paths default to the project
     layout (<project>/broll, <project>/work, <project>/outputs/<version>)."""
     ok, text = service.cut(action, target, footage, work, out, only, fit, slack, keep, target_luma, src, dst,
