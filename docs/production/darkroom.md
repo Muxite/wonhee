@@ -101,14 +101,35 @@ road, person, ...). See [THIRD_PARTY.md](../THIRD_PARTY.md).
 - **Render speed** (same raw, `scripts/darkroom_bench.py`): at the page's drag resolution (long side 900), the first
   render after a reset is slower (guides and the resize pyramid both cold); once warm, a slider move renders in well
   under 300 ms at every preview size up to 1400 px long side; a full-size prime takes 5.6-6.7 s (JPEG).
-- **Page timing in Chromium** (`scripts/darkroom_page_bench.py speed`, desktop profile, 1280x800, real 24 MP raw):
-  median time from an `input` event to the next picture update 58-64 ms; p95 up to ~490 ms (the first drag of a
-  slider family after a reset, which pays the cold-guide cost above — not yet smoothed, since the page already caps
-  drag-time renders to 900 px and only asks for full quality after release). Median time from the last move to the
-  sharp picture landing: ~210 ms, p95 up to ~530 ms (over the design's 500 ms target on the slow end; same cold-start
-  cause). **Phone timing could not be reliably captured**: Chromium's CDP synthetic touch events do not reproduce a
-  real finger drag closely enough to trust the numbers (see the bench script's own note); phone *layout* (below) was
-  measured directly instead and is reliable.
+- **Drag speed (AUT-533)**: while a slider moves the page asks for a 512 px copy (`?drag=768` in the address tries 768)
+  whose guides are made at that size; letting go asks for the sharp picture at screen size. After opening a photo and
+  after "Clear edit" the page asks the server to `warm` (guides and small copies at 512, 768, 1024, 700, 300 and the screen
+  size, one step at a time; clarity, texture, haze and glow maps included, so no slider meets a cold guide). Background work
+  (warm-up, starting-point thumbnails, check) takes the render lock only when no slider render waits, and gives it back
+  between its own renders. Pages number their requests and the server drops a render a newer one has replaced; two
+  renders are in flight at once while dragging.
+  `scripts/darkroom_page_bench.py speed` (5 photos: 4 raws and one PNG, 14 slider families, each from a cold session,
+  drag made inside the page, phone = Pixel 7 profile with the CPU 4x slower), box at load average 6-8 from other jobs:
+
+  | per `input` event, time to the next painted picture | before median / p95 | after median / p95 |
+  |---|---|---|
+  | desktop 1280x800 | 439 / 1035 ms | 30 / 126 ms |
+  | phone, CPU 4x slower | 475 / 1845 ms | 33 / 147 ms |
+
+  First move of each drag: p95 1132 -> 208 ms (desktop), 2005 -> 248 ms (phone). Sharp picture after letting go: p95
+  3503 -> 212 ms (desktop), 1566 -> 236 ms (phone). **The 100 ms p95 target is not met** (about 130-160 ms, the first
+  move of a drag is the slowest, and two of the five photos are worse than the rest); the 500 ms sharp target is.
+  Repeat runs on the same code moved p95 by +-30 ms with the box's load. Not done: zoomed 1:1 dragging still renders the
+  window at full size.
+- **Drag copy against the sharp picture** (`scripts/darkroom_proxy_diff.py`, 12 taste photos, natural edit and a heavy edit
+  with clarity, texture, dehaze, glow, grain, vignette and sharpening, copy compared with the sharp 1400 px picture shrunk
+  to its size, delta E 76, about 2.3 is the least visible): mean of means 0.54 (512) / 0.57 (768) / 0.62 (the old 900 px copy)
+  for natural, 0.70 / 1.10 / 0.73 for heavy; worst photo mean 1.67 (DSC04693, heavy, 768), worst 99th percentile 15 (at
+  edges, from the resampling alone: an unedited frame already reads 1.0 mean, 5-6 p99). Clarity, texture and haze radii are
+  fractions of the picture's long side, so they already scale; each adds under 0.1 to the difference. Grain at 768 adds 0.6
+  (its random pattern cannot match once shrunk). Sharpening below a quarter pixel is skipped on both, as before.
+- **Peak memory with the warm-up**: unchanged, 2540 MB (darktable's 2097 MB at open is the peak; the warm-up adds under
+  50 MB and takes about 0.6 s).
 - **Layout, all four required sizes** (`scripts/darkroom_page_bench.py shots`, a made-up photo, no raw needed): no
   horizontal overflow; the photo keeps at least 52% of the screen while a slider is being moved, at every phone/tablet
   size (360x740, 390x844, 820x1180); touch targets are at least 44x44 px. **Fixed this round**: at a phone width, the

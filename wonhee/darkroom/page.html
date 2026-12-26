@@ -84,7 +84,7 @@ const def=k=>D?.defaults?.[k]??S[k].default,val=k=>D.recipe.sliders[k]??def(k);
 // sharp request goes out beside the one still running instead of behind it.
 const TAB=Math.random().toString(36).slice(2),DRAG_LONG=+new URLSearchParams(location.search).get("drag")||512;
 let want=false,flying=0,seq=0,shown=0,lastDraw=0;
-const idle=async()=>{while(dragging||flying||Date.now()-lastDraw<800)await new Promise(r=>setTimeout(r,150))};
+const idle=async(ms=800)=>{while(dragging||flying||Date.now()-lastDraw<ms)await new Promise(r=>setTimeout(r,150))};
 function draw(){want=true;lastDraw=Date.now();kick()}
 function kick(){if(!want||!D||flying>=2)return;want=false;fire()}
 async function fire(){flying++;let held=true;const free=()=>{if(held){held=false;if(!--flying)$("#busy").style.display="none";kick()}};const my=gen,id=++seq,d=D;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
@@ -108,7 +108,7 @@ let saving=Promise.resolve();
 function save(why=""){clearTimeout(saveT);saveT=null;const d=D,b={photo:d.photo,name:d.name,recipe:structuredClone(d.recipe),crops:structuredClone(d.crops),why};
   return saving=saving.then(async()=>{try{const r=await api("save",{...b,base:d.rev});d.rev=r.rev;if(d===D){D.stale=r.stale||[];title()}}
     catch(e){if(e.conflict&&d===D){say("This edit was changed elsewhere, so it was loaded again.",1);await open_(d.photo,d.name)}else say(e.message,1)}})}
-async function runCheck(){const g=gen;try{const c=await api("check",q());if(g!==gen)return;const t=[];if(c.found.length)t.push("Damage:\n"+c.found.join("\n"));if(c.beyond.length)t.push("Further than you usually go: "+c.beyond.join(", "));if(D.stale?.length)t.push("Exported files older than this edit: "+D.stale.join(", "));say(t.join("\n\n")||"No clipping, halos or noise added.",c.found.length)}catch(e){say(e.message,1)}}
+async function runCheck(){const g=gen;try{await idle(1500);if(g!==gen)return;const c=await api("check",q());if(g!==gen)return;const t=[];if(c.found.length)t.push("Damage:\n"+c.found.join("\n"));if(c.beyond.length)t.push("Further than you usually go: "+c.beyond.join(", "));if(D.stale?.length)t.push("Exported files older than this edit: "+D.stale.join(", "));say(t.join("\n\n")||"No clipping, halos or noise added.",c.found.length)}catch(e){say(e.message,1)}}
 function setS(k,v,by=true){const s=S[k];v=Math.min(s.hi,Math.max(s.lo,+v||0));if(v===def(k))delete D.recipe.sliders[k];else D.recipe.sliders[k]=v;touch(k,by)}
 
 function row(name,lo,hi,step,usual,does,get,set,key){const u=el("u"),p=v=>(v-lo)/(hi-lo)*100;if(usual){u.style.left=p(usual[0])+"%";u.style.right=100-p(usual[1])+"%"}
