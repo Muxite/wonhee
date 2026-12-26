@@ -681,6 +681,9 @@ def _cmd_shots(a, settings) -> int:
     conn = _open(settings)
     if a.sub == "index":
         print(service.shots_index(conn, settings, build_deps(settings), Path(a.video), progress=_progress))
+    elif a.sub == "moments":
+        print(service.shots_moments(settings, Path(a.folder), top=a.top, labels=a.labels,
+                                    out=Path(a.out) if a.out else None, progress=_progress))
     elif a.sub in ("scan", "describe", "find", "publish"):
         ok, text = service.broll(settings, a.sub, getattr(a, "what", "") or "", k=getattr(a, "k", 10),
                                  clear=getattr(a, "clear", False), out=getattr(a, "out", None), progress=_progress)
@@ -1326,6 +1329,12 @@ def _parser() -> argparse.ArgumentParser:
     n = ss.add_parser("find", help='b-roll index: clips and moments by words, e.g. "train window night" (no GPU)')
     n.add_argument("what", metavar="WORDS"); n.add_argument("-k", type=int, default=10)
     n.add_argument("--clear", action="store_true", help="only clips with no privacy question")
+    n.set_defaults(fn=_cmd_shots)
+    n = ss.add_parser("moments", help="rank the good moments in a folder of raw clips (motion, faces, sound, CLIP labels; "
+                                      "CPU): moments.json, shots.json for `cut`, a contact sheet per 20")
+    n.add_argument("folder"); n.add_argument("--top", type=int, default=40)
+    n.add_argument("--labels", metavar="FILE", help="replace the label list: one `label` or `label | weight` per line")
+    n.add_argument("-o", "--out", help="new folder for this run (default: <home>/moments/<folder>-vN)")
     n.set_defaults(fn=_cmd_shots)
     n = ss.add_parser("publish", help="b-roll index: write INDEX.md, index.json, index.csv and thumbs/ to Drive")
     n.add_argument("-o", "--out", help="folder (default ~/drive/content/broll)"); n.set_defaults(fn=_cmd_shots)
