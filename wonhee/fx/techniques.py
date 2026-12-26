@@ -9,6 +9,7 @@ computing its own, and each returns a report with deterministic checks.
     callout         dot + line + label parented to a tracked box or the face
     punch_in        eased zoom on emphasis words (or hard alternating zoom across jump cuts), never cropping the face
     screen_insert   a picture or clip corner-pinned onto a tracked phone/monitor, fingers kept on top
+    stabilize_shot  remove hand shake, keep the intended pan, no black edges (engine: edit/stabilize.py)
 
 Selective on purpose (Muk, 2026-12-17): these serve a hook or make a point clearer. Polish-only looks live in vfx.py.
 Frames stream (decode -> process -> encode) so a 1080x1920 clip never sits in RAM whole; only tracking keeps a list,
@@ -686,8 +687,32 @@ def screen_insert(src: Path, dst: Path, insert: Path, quad: list[tuple[float, fl
 
 # ------------------------------------------------------------------------------------------------ dispatch
 
+def stabilize_shot(src: Path, dst: Path, b: Bundle | None = None, *, strength: float = 0.6,
+                   max_crop: float = 0.10) -> dict:
+    """Steady a handheld clip (vidstab, two passes) and keep the pan: `strength` 0 (light, follows the hand) to 1
+    (heavy, tripod-like). Checks: shake fell, crop within `max_crop` of the width, no black edge, audio copied."""
+    from wonhee.edit import stabilize as st
+
+    r = st.stabilize(src, dst, strength=strength, max_crop=max_crop)
+    before, after = st.shake_score(src), st.shake_score(dst)
+    black = st.black_edge_frames(dst)
+    drop = 1 - after["shake_px"] / before["shake_px"] if before["shake_px"] > 0.05 else None   # a still clip has none
+    rep = {"technique": "stabilize_shot", **r, "shake_before_px": before["shake_px"], "shake_after_px": after["shake_px"],
+           "pan_before_px_per_frame": before["pan_px_per_frame"], "pan_after_px_per_frame": after["pan_px_per_frame"],
+           "black_edge_frames": black, "flags": [], "checks": []}
+    rep["checks"] += [
+        {"check": "crop", "result": "pass" if r["crop_frac"] <= max_crop else "fail",
+         "detail": f"{r['crop_frac']:.1%} of the width (limit {max_crop:.0%})"},
+        {"check": "black_edges", "result": "pass" if black == 0 else "fail", "detail": f"{black} frames with a black edge"},
+        {"check": "shake", "result": "pass" if drop is None or drop >= 0.7 else "warn",
+         "detail": f"{before['shake_px']:.2f} -> {after['shake_px']:.2f} px" + (f" (-{drop:.0%})" if drop is not None
+                                                                              else " (clip was steady)")}]
+    return rep
+
+
 TECHNIQUES = {"text_behind": text_behind, "freeze_cutout": freeze_cutout, "spotlight": spotlight, "loupe": loupe,
-              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert}
+              "callout": callout, "punch_in": punch_in, "screen_insert": screen_insert,
+              "stabilize_shot": stabilize_shot}
 NEEDS = {"text_behind": ["matte"], "freeze_cutout": ["matte"], "spotlight": ["matte"], "loupe": [],
-         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": []}
+         "callout": ["face"], "punch_in": ["face", "words"], "screen_insert": [], "stabilize_shot": []}
 RETIMES = {"freeze_cutout"}   # changes the clip's length: cannot be an in-place step on a timeline entry

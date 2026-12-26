@@ -973,10 +973,11 @@ aliases = ["stabilise", "remove shake", "smooth camera"]
 section = "tracking"
 kind = "effect"
 chain = ["stabilize"]
-status = "missing"
+status = "built"
 purpose = ["clarity"]
 priority = 2
-engine = ""
+engine = "wonhee.fx.techniques:stabilize_shot"
+note = "vidstab two-pass; keeps a pan, optimal zoom hides the borders (crop capped at 10% of the width)"
 
 [[technique]]
 id = "remove_boom_mic"

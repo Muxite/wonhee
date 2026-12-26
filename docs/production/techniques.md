@@ -90,7 +90,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 |---|---|---|---|---|---|---|
 | **Tracked callout (dot, line, label)** `tracked_callout` | effect | clarity | built | 1 | point_track -> keyframe_ease -> text_render | label that follows, arrow on him, pointer, annotation follows, name tag follows |
 | **Blur / pixelate that follows (faces, private screens)** `blur_follow` | effect | clarity | partial | 2 | alpha_matte -> point_track | censor, blur face, hide screen, keep window |
-| **Stabilize a handheld shot** `stabilize_shot` | effect | clarity | missing | 2 | stabilize | stabilise, remove shake, smooth camera |
+| **Stabilize a handheld shot** `stabilize_shot` | effect | clarity | built | 2 | stabilize | stabilise, remove shake, smooth camera |
 
 ### transitions
 
