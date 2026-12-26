@@ -183,24 +183,39 @@ def _log(p: Path) -> Path:
 
 def _write(p: Path, e: Edit) -> None:
     tmp = p.with_name(f".{p.name}.{uuid.uuid4().hex[:6]}")
-    tmp.write_text(json.dumps(e.model_dump(exclude_defaults=True) | {"version": 1, "id": e.id}, indent=1) + "\n", encoding="utf-8")
-    tmp.replace(p)
+    try:
+        tmp.write_text(json.dumps(e.model_dump(exclude_defaults=True) | {"version": 1, "id": e.id}, indent=1) + "\n", encoding="utf-8")
+        tmp.replace(p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # a full disk leaves a stub, which would look like somebody's file
+        raise
 
 
-def save(p: Path, e: Edit, by: WHO, base: int | None = None, why: str = "") -> Edit:
-    """Write the next version. `base` is the version you started from; if the file has moved on, this refuses."""
+def save(p: Path, e: Edit, by: WHO, base: int | None = None, why: str = "", new: bool = False) -> Edit:
+    """Write the next version. `base` is the version you started from; if the file has moved on, this refuses.
+    `new`: the edit must not exist yet (checked under the lock, so two at once cannot both make it)."""
     with _locked(p):
         cur = read(p) if p.exists() else None
+        if new and cur is not None:
+            raise FileExistsError(f"{e.photo} already has an edit called {e.name!r}")
         if cur is not None and base is not None and cur.rev != base:
             raise Conflict(f"{p.stem} is at version {cur.rev}, you started from {base}. Load it again")
         if cur is not None and cur.recipe == e.recipe and cur.crops == e.crops:
             return cur  # nothing changed: no empty versions
         e = e.model_copy(update={"rev": (cur.rev if cur else 0) + 1, "by": by, "at": now(), "why": why,
                                  "outputs": cur.outputs if cur else e.outputs})
-        with _log(p).open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"rev": e.rev, "at": e.at, "by": by, "why": why, "recipe": e.recipe.model_dump(exclude_defaults=True),
-                                "crops": {k: c.box for k, c in e.crops.items()}}) + "\n")
-        _write(p, e)
+        log = _log(p)
+        mark = log.stat().st_size if log.exists() else 0
+        try:
+            with log.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"rev": e.rev, "at": e.at, "by": by, "why": why, "recipe": e.recipe.model_dump(exclude_defaults=True),
+                                    "crops": {k: c.box for k, c in e.crops.items()}}) + "\n")
+            _write(p, e)
+        except BaseException:
+            if log.exists():  # the log must never hold a version the edit did not get
+                with log.open("r+b") as f:
+                    f.truncate(mark)
+            raise
     return e
 
 
@@ -235,7 +250,7 @@ def start(photo: Path, name: str = "main", shoot: Path | None = None, recipe: Re
     if p.exists():
         raise FileExistsError(f"{photo.name} already has an edit called {name!r}")
     save(p, Edit(photo=photo.name, name=clean_name(name), source=source_of(photo, shoot), recipe=recipe or Recipe(),
-                 parent=parent), by, None, why)
+                 parent=parent), by, None, why, new=True)
     return p
 
 
@@ -246,7 +261,7 @@ def branch(p: Path, name: str, by: WHO = "agent") -> Path:
     if q.exists():
         raise FileExistsError(f"{e.photo} already has an edit called {name!r}")
     save(q, Edit(photo=e.photo, name=clean_name(name), source=e.source, recipe=e.recipe, crops=e.crops,
-                 parent=f"{e.id}@{e.rev}"), by, None, f"from {e.name}")
+                 parent=f"{e.id}@{e.rev}"), by, None, f"from {e.name}", new=True)
     return q
 
 

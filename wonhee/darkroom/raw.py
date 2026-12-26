@@ -14,6 +14,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import threading
@@ -442,6 +443,26 @@ def _alone():
         yield
 
 
+def _develop_into(path: Path, ext: str, lens: bool, d: Path) -> None:
+    """Develop `path` into folder `d`. info.json is written last, so a folder without it is not a cache entry."""
+    d.mkdir(parents=True, exist_ok=True)
+    scene, ev, look = True, 0.0, "adobe"
+    lin = linear_dng(path) if ext == ".dng" else None
+    if lin is not None:
+        a, ev, orient = lin
+        look = "phone"
+        plain = upright(a, orient)
+        clean = soft_clean(plain)
+    elif ext in RAW_EXT:
+        plain, clean = _develop(path, lens, d)
+    else:
+        plain, scene, look = _picture(path), False, ""
+        clean = soft_clean(plain)
+    np.save(d / "plain.npy", plain.astype(np.float16))
+    np.save(d / "clean.npy", clean.astype(np.float16))
+    (d / "info.json").write_text(json.dumps({"scene": scene, "ev": ev, "look": look, "meta": exif(path)}, default=str))
+
+
 def open_photo(path: Path, lens: bool = True) -> Photo:
     path = Path(path).expanduser()
     ext = path.suffix.lower()
@@ -455,24 +476,11 @@ def open_photo(path: Path, lens: bool = True) -> Photo:
     done = (d / "info.json").exists()
     with contextlib.nullcontext() if done else _alone():  # asked twice, developed once
         if not (d / "info.json").exists():
-            d.mkdir(parents=True, exist_ok=True)
-            scene, ev, look = True, 0.0, "adobe"
-            lin = linear_dng(path) if ext == ".dng" else None
-            if lin is not None:
-                a, ev, orient = lin
-                look = "phone"
-                plain = upright(a, orient)
-                clean = soft_clean(plain)
-            elif ext in RAW_EXT:
-                plain, clean = _develop(path, lens, d)
-            else:
-                plain, scene, look = _picture(path), False, ""
-                clean = soft_clean(plain)
-            d.mkdir(parents=True, exist_ok=True)
-            np.save(d / "plain.npy", plain.astype(np.float16))
-            np.save(d / "clean.npy", clean.astype(np.float16))
-            meta = exif(path)
-            (d / "info.json").write_text(json.dumps({"scene": scene, "ev": ev, "look": look, "meta": meta}, default=str))
+            try:
+                _develop_into(path, ext, lens, d)
+            except BaseException:
+                shutil.rmtree(d, ignore_errors=True)  # a half-developed folder must not stay: it blocks nothing but wastes disk
+                raise
             _evict(root, d)
         else:
             (d / "info.json").touch()

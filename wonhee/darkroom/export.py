@@ -47,8 +47,12 @@ def _place(edit_path: Path, e: book.Edit, f: Path, data: bytes, **kw) -> book.Ou
             raise FileExistsError(f"{rel} was changed or made by someone else, so it stays. Rename it, or export under another edit name")
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f".{f.name}.part")
-    tmp.write_bytes(data)
-    tmp.replace(f)
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(f)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # the earlier file stays whole; no half-written one is left beside it
+        raise
     o = book.Output(file=rel, sha256=hashlib.sha256(data).hexdigest(), rev=e.rev, at=book.now(), **kw)
     book.add_output(edit_path, o)
     return o
