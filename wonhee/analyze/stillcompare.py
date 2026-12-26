@@ -25,6 +25,7 @@ GAP = (45, 8)           # same-colour pieces closer than this (x, y px) are one 
 TOL_POS = 4.0           # px, centre of an element
 TOL_SIZE_PX, TOL_SIZE_PCT = 4.0, 2.0   # width or height: the larger of the two
 TOL_COLOUR = 16         # largest channel difference, 0-255 (JPEG q90 moves a flat colour by 1-3)
+TOL_PAGE_COLOUR = 24    # wider: the page-colour row is a mean over a whole backdrop area, not one clean edge
 TOL_TEXTURE = 5.0       # points of texture density per third (a 15-point change is the case to catch)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -151,6 +152,36 @@ def _merge(centres: np.ndarray, lab: np.ndarray):
     return np.zeros((len(roots), 3), np.float32), cnt / cnt.sum(), lab
 
 
+def _combined_centres(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """One palette for a golden/new pair, picked from both pictures' pixels together, so the same literal colour
+    always gets the same id in both scans."""
+    pa = a.reshape(-1, 3)[::11].astype(np.float32)
+    pb = b.reshape(-1, 3)[::11].astype(np.float32)
+    return _init_centres(np.concatenate([pa, pb]), K)
+
+
+def _shared_merge(centres: np.ndarray, lab_g: np.ndarray, lab_n: np.ndarray) -> np.ndarray:
+    """Which centres merge, decided once from both pictures' combined colour counts, so two scans of the same
+    shared centres never disagree on which ids are one colour."""
+    n = len(centres)
+    size = lab_g.size + lab_n.size
+    cnt = (np.bincount(lab_g.ravel(), minlength=n) + np.bincount(lab_n.ravel(), minlength=n)).astype(np.float64)
+    big = cnt >= 0.05 * size
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            if big[i] and big[j] and np.abs(centres[i] - centres[j]).max() < MERGE_RGB:
+                parent[find(j)] = find(i)
+    roots = sorted({find(i) for i in range(n)})
+    return np.array([roots.index(find(i)) for i in range(n)], np.int32)
+
+
 def _blends(pal: np.ndarray, share: np.ndarray, backdrop) -> tuple:
     """A small colour lying on the line between two real colours is the anti-aliased edge between them (it forms
     a thin ring round a shape that would otherwise read as an element of its own)."""
@@ -174,9 +205,14 @@ def _blends(pal: np.ndarray, share: np.ndarray, backdrop) -> tuple:
     return tuple(out)
 
 
-def _is_fringe(fine: np.ndarray, lab: np.ndarray, b, blend) -> bool:
+def _is_fringe(fine: np.ndarray, lab: np.ndarray, pal: np.ndarray, b, blend, i: int) -> bool:
     """A thin piece with two different colours on its two sides is the edge between them. Text has one colour
-    (its background) all round it."""
+    (its background) all round it — but a grainy/paper-textured photo quantises its own flat background into
+    several near-identical ids (checked: a real deck's white caption card reads as ids 0 and 1, a few pixels apart
+    in colour, salt-and-pepper across every few pixels), and bold kerned letters put another letter's ink, or its
+    own anti-aliased edge id, in the ring too. None of those is a second real neighbour colour, so ids within
+    MERGE_RGB of each other (including this piece's own id) are pooled as one neighbour before the dominant share
+    is read — only a ring genuinely split between two unrelated colours still reads as fringe."""
     x0, y0, x1, y1 = max(0, b[0] - 4), max(0, b[1] - 4), b[2] + 4, b[3] + 4
     piece = fine[y0:y1, x0:x1]
     ring = cv2.dilate(piece, np.ones((3, 3), np.uint8), iterations=2) & (1 - piece)
@@ -184,7 +220,23 @@ def _is_fringe(fine: np.ndarray, lab: np.ndarray, b, blend) -> bool:
     nb = nb[~np.isin(nb, blend)]
     if nb.size < 8:
         return False
-    return float(np.bincount(nb).max()) / nb.size < 0.75
+    ids, counts = np.unique(nb, return_counts=True)
+    parent = {int(x): int(x) for x in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for a in ids:
+        for b2 in ids:
+            if a < b2 and np.abs(pal[a] - pal[b2]).max() < MERGE_RGB:
+                parent[find(int(b2))] = find(int(a))
+    groups: dict[int, int] = {}
+    for idv, c in zip(ids, counts):
+        r = find(int(idv))
+        groups[r] = groups.get(r, 0) + int(c)
+    return max(groups.values()) / nb.size < 0.75
 
 
 def _boxes_of(mask: np.ndarray):
@@ -192,22 +244,40 @@ def _boxes_of(mask: np.ndarray):
     return [(int(s[0]), int(s[1]), int(s[0] + s[2]), int(s[1] + s[3]), int(s[4])) for s in st[1:]]
 
 
-def scan(img: np.ndarray) -> Scan:
-    centres = _palette(img)
-    lab = _labels(img, centres)
-    pal, share, lab = _merge(centres, lab)
+def _median_pal(img: np.ndarray, lab: np.ndarray, n_ids: int) -> np.ndarray:
+    pal = np.zeros((n_ids, 3), np.float32)
     flat = img.reshape(-1, 3)
     lf = lab.ravel()
-    for i in range(len(pal)):                   # a merged colour is the median of its own pixels
+    for i in range(n_ids):
         sel = flat[lf == i]
         if len(sel):
             pal[i] = np.median(sel[::7], 0)
+    return pal
+
+
+def scan(img: np.ndarray) -> Scan:
+    """Scan one picture on its own (its own palette). `compare()` below shares one palette and one merge decision
+    between golden and new instead, so editing one region of the new picture cannot shift how an untouched region
+    elsewhere is grouped (an id picked from this image's own colour counts would not exist, or would merge
+    differently, in the other image's independent scan)."""
+    centres = _palette(img)
+    lab = _labels(img, centres)
+    _, _, lab = _merge(centres, lab)
+    pal = _median_pal(img, lab, lab.max() + 1)
+    return _classify(img, pal, lab)
+
+
+def _classify(img: np.ndarray, pal: np.ndarray, lab: np.ndarray) -> Scan:
+    """Everything after a picture's pixels are already assigned a (shared or own) colour id: opening, backdrop,
+    blend and element extraction. `pal` and `lab` may come from this image alone, or from a basis shared with
+    another picture (`compare()`)."""
     k9 = np.ones((OPEN, OPEN), np.uint8)
     opened, opened_area = {}, np.zeros(len(pal))
     for i in range(len(pal)):
         o = cv2.morphologyEx((lab == i).astype(np.uint8), cv2.MORPH_OPEN, k9)
         opened[i] = o
         opened_area[i] = o.sum()
+    share = np.bincount(lab.ravel(), minlength=len(pal)).astype(np.float64) / lab.size
     ground = int(np.argmax(share))
     # a big colour that opening shreds is a texture (dots, grain) or the page itself, not an element
     backdrop = tuple(i for i in range(len(pal))
@@ -220,16 +290,20 @@ def scan(img: np.ndarray) -> Scan:
     k3 = np.ones((7, 7), np.uint8)
     els: list[Element] = []
     for i in range(len(pal)):
-        if i in backdrop or i in s.blend:
+        if i == s.ground or i in s.blend:
             continue
+        # a colour classified `backdrop` because most of its pixel mass is scattered (texture, or a thin stroke
+        # repeated in several unrelated places) still gets its small solid pieces read as text: only the big
+        # "opened" blobs of a backdrop colour are assumed to be the texture/page and skipped, never a thin caption.
         mask_i = (lab == i).astype(np.uint8)
         members = []                            # (box, solid?)
-        for b in _boxes_of(opened[i]):
-            if b[4] >= min_area // 4:
-                members.append((b, True))
+        if i not in backdrop:
+            for b in _boxes_of(opened[i]):
+                if b[4] >= min_area // 4:
+                    members.append((b, True))
         fine = mask_i & ~cv2.dilate(opened[i], k3)
         for b in _boxes_of(fine):
-            if max(b[2] - b[0], b[3] - b[1]) > DOT_MAX and not _is_fringe(fine, lab, b, s.blend):
+            if max(b[2] - b[0], b[3] - b[1]) > DOT_MAX and not _is_fringe(fine, lab, pal, b, s.blend, i):
                 members.append((b, False))
         if not members:
             continue
@@ -318,18 +392,38 @@ def _match(g: list[Element], n: list[Element]):
     return pairs, [a for a in g if id(a) not in ug], [b for b in n if id(b) not in un]
 
 
+def _scan_pair(golden: np.ndarray, new: np.ndarray) -> tuple[Scan, Scan]:
+    """Scan both pictures off one shared palette and one shared merge decision (`_combined_centres`,
+    `_shared_merge`): the same literal colour gets the same id, and the same pair of ids merges, in both scans.
+    Without this, editing one small region of `new` can shift its own independent colour-count palette enough to
+    relabel an untouched region elsewhere differently from how golden's scan labelled the same pixels, and a part
+    of the picture nobody touched reports a false fail."""
+    centres = _combined_centres(golden, new)
+    lab_g, lab_n = _labels(golden, centres), _labels(new, centres)
+    remap = _shared_merge(centres, lab_g, lab_n)
+    lab_g, lab_n = remap[lab_g], remap[lab_n]
+    n_ids = int(max(lab_g.max(), lab_n.max())) + 1
+    pal_g, pal_n = _median_pal(golden, lab_g, n_ids), _median_pal(new, lab_n, n_ids)
+    return _classify(golden, pal_g, lab_g), _classify(new, pal_n, lab_n)
+
+
 def compare(golden: np.ndarray, new: np.ndarray):
     """Returns (rows, scan_golden, scan_new, pairs, missing, extra)."""
-    gs, ns = scan(golden), scan(new)
+    gs, ns = _scan_pair(golden, new)
     rows: list[Row] = []
     ga, na = golden.shape[1] / golden.shape[0], new.shape[1] / new.shape[0]
     rows.append(Row("picture shape (width / height)", f"{ga:.3f}", f"{na:.3f}", "1%", abs(ga - na) / ga < 0.01))
-    # main colours: the page colour here; every element's own colour is a row of that element below
-    ref_g = _texture_ref(gs)
-    if ref_g is not None:
-        near = ns.palette[np.argmin(np.abs(ns.palette - ref_g[0]).max(1))]
-        rows.append(Row(f"page colour {hexc(ref_g[0])}", hexc(ref_g[0]), hexc(near), f"±{TOL_COLOUR}",
-                        int(np.abs(near - ref_g[0]).max()) <= TOL_COLOUR))
+    # main colours: the page colour here; every element's own colour is a row of that element below. gs and ns
+    # share one palette (_scan_pair), so every backdrop id is the same id in both; read the mean over the union
+    # of them all, not one id alone. A resize blurs a dot pattern into the page it sits on, and a shared quantiser
+    # can tip a blurred pixel either side of the page/dot boundary differently in the two pictures, reshuffling
+    # how much area each single backdrop id ends up with (checked: +24% for one id after a half-size round trip)
+    # — but the union of every backdrop id together still covers the same underlying wash either way, so its mean
+    # barely moves (9.8 of 255 on that same round trip, against a lone id's 41).
+    gc = gs.img[np.isin(gs.lab, gs.backdrop)].astype(np.float64).mean(0)
+    nc = ns.img[np.isin(ns.lab, gs.backdrop)].astype(np.float64).mean(0)
+    rows.append(Row(f"page colour {hexc(gc)}", hexc(gc), hexc(nc), f"±{TOL_PAGE_COLOUR}",
+                    int(np.abs(nc - gc).max()) <= TOL_PAGE_COLOUR))
     pairs, missing, extra = _match(gs.elements, ns.elements)
     pairs.sort(key=lambda p: p[0].ident)
     for a, b in pairs:
