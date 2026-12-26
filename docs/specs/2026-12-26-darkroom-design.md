@@ -72,6 +72,15 @@ and after, 1:1 view, starting points and export. How to use it: [production/dark
 
 ## Not done
 
-- Command, MCP tool and service entries; tests; `docs/production/darkroom.md`.
-- Page: a drag step takes about 450 ms on a 24 MP raw; on a phone the top bar runs off the screen.
 - Lens correction has not been judged by eye. AI denoise has not been tried. Banding and skin drift are not measured.
+
+## Drift
+
+- **`check`'s `plastic` measure can fire on a frame with no edit at all**, when the unedited frame itself has less
+  fine detail than the formula's floor (0.3): a smooth sky, a flat wall, a soft gradient. The floor is applied only
+  to the denominator of the before/after ratio, so a frame that is read as equally smooth before and after still
+  scores as if detail had been lost. Reproduced in `test_check_false_positive_on_a_very_smooth_unedited_frame`
+  (`tests/test_darkroom_service.py`); real photo texture does not trigger it. Left as is per the rule to leave
+  `check.py`'s fitted numbers alone — Muk's subjectless, low-detail photos (sky, wall, environment shots he
+  explicitly wants supported) are exactly the case this could false-positive on, so a fitted fix is worth doing
+  before `check` is trusted on those.

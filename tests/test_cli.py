@@ -302,6 +302,9 @@ def test_mcp_server_tools_and_call(settings):
         "fx_map": {"purpose", "status"}, "fx_why": {"technique"},
         "fx_run": {"technique", "clip", "out", "params", "matte"},
         "bundle": {"clip", "need", "prompts", "methods", "force"},
+        "darkroom": {"action", "photo", "name", "folder", "changes", "force", "by", "why", "ratio", "at", "zoom",
+                    "crop_name", "long", "out", "path", "to"},
+        "dottitle": {"text", "out", "box", "colour", "dot", "letter_spacing", "word_gap", "align", "shape", "background"},
     })
     assert props == expected
     res = asyncio.run(mcp.call_tool("scout_show_run", {"run_id": 99}))

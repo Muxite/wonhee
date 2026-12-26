@@ -463,6 +463,31 @@ def recolor(action: str, src: str | None = None, out: str | None = None, ref: st
 
 @mcp.tool()
 @_guard
+def darkroom(action: str, photo: str | None = None, name: str = "main", folder: str | None = None,
+            changes: dict | None = None, force: bool = False, by: str = "agent", why: str = "",
+            ratio: str | None = None, at: list[float] | None = None, zoom: float = 1.0, crop_name: str | None = None,
+            long: int | None = None, out: str | None = None, path: str | None = None, to: int | None = None) -> str:
+    """Raw photos into primes and crops: the same edit files the slider page (`wonhee darkroom serve`) reads and
+    writes, so work passes between an agent and Muk at any point.
+
+    `open` (photo): size, meta, current sliders, edit names, history. `edits` (photo): every edit of this photo.
+    `new` (photo, name): another edit, starting blank. `set` (photo, changes): apply slider changes and save a new
+    version — keys like `exposure`, `mixer.orange.sat`, `grade.shadows.hue`, `curve` ("0,0;0.3,0.2;1,1"),
+    `mask.sky.exposure`, `mono`, `filter`, `lens`; a value like "+=5" moves from where it is; refused on a slider a
+    person locked unless `force`. `preview` (photo, out, long): render the current edit to a JPEG. `check` (photo):
+    damage against the unedited photo, and sliders further than Muk's own edits usually go. `prime` (photo): the
+    full frame, full size, into primes/. `crop` (photo, ratio, at, zoom, crop_name, long): a crop box saved and
+    exported into crops/. `origin` (path): where a prime or crop came from. `undo` (photo, to): back a version.
+    Usage: docs/production/darkroom.md, the contract: docs/specs/2026-12-26-darkroom-design.md."""
+    ok, text = service.darkroom(action, str(_in_path(photo)) if photo else None, name=name,
+                               folder=str(_in_path(folder)) if folder else None, changes=changes, force=force, by=by,
+                               why=why, ratio=ratio, at=at, zoom=zoom, crop_name=crop_name, long=long,
+                               out=str(_out_path(out)) if out else None, path=str(_in_path(path)) if path else None, to=to)
+    return text
+
+
+@mcp.tool()
+@_guard
 def wrapped(spec: str | None = None, example: str | None = None, video: bool = False, seconds: float = 6.0,
             out: str | None = None, post: bool = False) -> str:
     """Wrapped-style 1080x1920 story cards with any picture and text. spec: path to a JSON card (or list of cards);

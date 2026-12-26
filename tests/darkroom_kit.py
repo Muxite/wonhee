@@ -27,6 +27,14 @@ def raw_stub(path, seed: int = 0):
     return path
 
 
+def textured_jpeg(path, w: int = 400, h: int = 300, seed: int = 0):
+    """A photo with real fine detail (unlike `jpeg()`'s smooth gradient): `check.check` reads an unedited, very
+    low-detail frame as if its detail had been smoothed away (see docs/specs/2026-12-26-darkroom-design.md › Drift
+    and `test_check_false_positive_on_a_very_smooth_unedited_frame`), so tests of `check` on a clean edit need this."""
+    Image.fromarray(np.random.default_rng(seed).integers(0, 256, (h, w, 3), dtype=np.uint8)).save(path, quality=95)
+    return path
+
+
 def developed(w: int = 144, h: int = 96) -> tuple[np.ndarray, np.ndarray]:
     """What darktable would hand back: linear float16, `plain` and a slightly smoother `clean`."""
     lin = (picture(w, h).astype(np.float32) / 255) ** 2.2 * 0.8

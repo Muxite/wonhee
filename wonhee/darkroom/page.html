@@ -38,7 +38,9 @@ canvas{display:block;width:100%}#curve{background:#1e1e1e;border:1px solid var(-
 .card{border:1px solid var(--line);border-radius:6px;padding:7px 9px;margin:6px 0}.card.cur{border-color:var(--hi)}.card .h{display:flex;gap:5px;align-items:center}.card .h b{flex:1;cursor:pointer}
 #say{white-space:pre-line;color:var(--dim)}#say.bad{color:var(--bad)}textarea{width:100%;resize:vertical}
 #help{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:5}#help>div{background:var(--pan);padding:20px 24px;border-radius:8px;max-width:560px;max-height:90vh;overflow:auto}#help kbd{background:#444;border-radius:3px;padding:0 5px}#help td{padding:3px 12px 3px 0;vertical-align:top}
-@media(max-width:860px){body{display:block;overflow-y:auto}#top{position:sticky;top:0;background:var(--bg);height:44px;z-index:3}#view{height:52vh;position:sticky;top:44px;z-index:2}#strip{height:104px}#side{border:0;overflow:visible}.row{height:34px}#meta{display:none}}
+@media(max-width:860px){html,body{height:auto}body{display:block}#top{position:sticky;top:0;background:var(--bg);height:44px;z-index:3}#view{height:52vh;position:sticky;top:44px;z-index:2}#strip{height:104px}#side{border:0;overflow:visible}.row{height:44px}#meta{display:none}
+button,select,#side input,textarea,summary{min-height:44px}.row button{min-height:0;height:20px}.row input[type=number]{min-height:0}
+#top button,#hbtn,#ratios button,#chan button{min-width:44px}}
 </style></head><body>
 <div id="top"><span id="title">Darkroom</span><select id="names" title="Edits of this photo" aria-label="Edit"></select><button id="new" title="Another edit of this photo, starting from this one">New edit</button>
 <span id="meta"></span><span class="sp"></span>

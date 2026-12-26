@@ -3899,3 +3899,131 @@ def trend(action: str, project: str, refs: list[str] | None = None, clips: list[
         return False, f"unknown trend action {action!r} (pin, build, v1)"
     except tr.TrendError as e:
         return False, str(e)
+
+
+DARKROOM_ACTIONS = ("open", "edits", "new", "set", "preview", "check", "prime", "crop", "origin", "undo")
+
+
+def darkroom(action: str, photo: str | None = None, *, name: str = "main", folder: str | None = None,
+            changes: dict | None = None, force: bool = False, by: str = "agent", why: str = "",
+            ratio: str | None = None, at: list[float] | None = None, zoom: float = 1.0, crop_name: str | None = None,
+            long: int | None = None, out: str | None = None, path: str | None = None,
+            to: int | None = None) -> tuple[bool, str]:
+    """Raw photos into primes and crops, by hand or by agent: the same edit files the slider page (`darkroom serve`)
+    reads and writes. Usage: docs/production/darkroom.md, the contract: docs/specs/2026-12-26-darkroom-design.md.
+
+    `open` (photo): size, meta, current sliders, edit names, history, whether a Lightroom sidecar or sibling raw
+      exists. `edits` (photo): every edit of this photo with its version and who touched it last.
+    `new` (photo): another edit of `photo`, called `name` (default "main"); refuses to replace one that exists.
+    `set` (photo): apply `changes` to the named edit's sliders and save a new version (made first if it does not
+      exist). Keys: `exposure`, `mixer.orange.sat`, `grade.shadows.hue`, `curve` ("0,0;0.3,0.2;1,1"),
+      `mask.sky.exposure`, `mono`, `filter`, `lens`. A value like "+=5" moves from where it is. Refused on a slider a
+      person locked, unless `force`.
+    `preview` (photo): render the current edit to `out` (a JPEG), at most `long` pixels on the long side.
+    `check` (photo): damage against the unedited photo (`check.Finding` lines) and which sliders are further than
+      Muk's own edits usually go.
+    `prime` (photo): the full frame, full size, into `primes/`.
+    `crop` (photo): a crop box (`ratio`, e.g. "4x5", placed at `at` 0..1 or centred, `zoom`>=1 to go in tighter),
+      saved as `crop_name` (default the ratio) and exported into `crops/`.
+    `origin` (path): where an exported prime or crop came from, read back out of the file itself.
+    `undo` (photo): back to the version before (or `to`), as a new version.
+
+    `folder` scopes which other edits of the same shoot a moved original can be found under; default is the
+    photo's own shoot folder."""
+    import json
+
+    from wonhee.darkroom import book, export, server
+    from wonhee.darkroom.recipe import Recipe
+
+    if action not in DARKROOM_ACTIONS:
+        return False, f"darkroom: action is one of {', '.join(DARKROOM_ACTIONS)}"
+    if action == "origin":
+        if not path:
+            return False, "darkroom origin: give path (a prime or crop file)"
+        o = book.origin(Path(path).expanduser())
+        return (True, "\n".join(f"{k}: {v}" for k, v in o.items())) if o else (False, f"{path}: no origin recorded")
+    if not photo:
+        return False, f"darkroom {action}: give photo"
+    p = Path(photo).expanduser().resolve()
+    if not p.is_file():
+        return False, f"{photo}: not a file"
+    root = Path(folder).expanduser().resolve() if folder else book.shoot_of(p)
+    try:
+        desk = server.Desk(root)
+    except NotADirectoryError as e:
+        return False, str(e)
+    q = {"photo": str(p.relative_to(desk.folder)) if p.is_relative_to(desk.folder) else str(p), "name": name}
+    try:
+        if action == "open":
+            o = desk.open(q)
+            e = o["edit"] or {}
+            return True, json.dumps({"photo": photo, "name": name, "size": o["size"], "meta": o["meta"],
+                                     "rev": e.get("rev", 0), "sliders": e.get("recipe", {}).get("sliders", {}),
+                                     "crops": list(e.get("crops", {})), "names": o["names"], "stale": o["stale"],
+                                     "has_raw": o["has_raw"], "lightroom": o["lightroom"],
+                                     "history": o["history"]}, indent=1, default=str)
+        if action == "edits":
+            out_lines = []
+            for f in book.edits(p, desk.folder):
+                e = book.read(f)
+                out_lines.append(f"{e.name}: rev {e.rev}, last touched by {e.by} at {e.at}" + (f" ({e.why})" if e.why else ""))
+            return True, "\n".join(out_lines) if out_lines else f"{photo}: no edits yet"
+        if action == "new":
+            f = book.start(p, name, shoot=desk.folder, by=by, why=why)
+            return True, f"made edit {name!r} of {photo}: {f}"
+        if action == "set":
+            from wonhee.darkroom.recipe import put
+            f = book.path_of(p, name, desk.folder)
+            e = book.read(f) if f.exists() else None
+            base = e.recipe if e else Recipe()
+            try:
+                r = put(base, changes or {}, by=("person" if by == "person" else "agent"), force=force)
+            except PermissionError as exc:
+                return False, str(exc)
+            if e is None:
+                book.start(p, name, shoot=desk.folder, recipe=r, by=by, why=why)
+                return True, f"{photo} [{name}]: rev 1, {len(r.sliders)} slider(s) set"
+            e = book.save(f, e.model_copy(update={"recipe": r}), by, e.rev, why)
+            return True, f"{photo} [{name}]: rev {e.rev}, {len(e.recipe.sliders)} slider(s) set"
+        if action == "undo":
+            f = book.path_of(p, name, desk.folder)
+            if not f.exists():
+                return False, f"{photo} [{name}]: no edit yet"
+            e = book.undo(f, to, by)
+            return True, f"{photo} [{name}]: back to rev {e.rev}"
+        if action == "preview":
+            if not out:
+                return False, "darkroom preview: give out (a .jpg path)"
+            data = desk.render(q | {"long": long or 1400})
+            Path(out).expanduser().write_bytes(data)
+            return True, str(Path(out).expanduser())
+        if action == "check":
+            r = desk.open(q)["edit"]
+            c = desk.check(q | {"blame": True})
+            return True, "\n".join(c["found"]) + (f"\nfurther than usual: {', '.join(c['beyond'])}" if c["beyond"] else "") \
+                if (c["found"] or c["beyond"]) else "clean: no damage found, nothing further than usual"
+        if action == "prime":
+            f = book.path_of(p, name, desk.folder)
+            if not f.exists():
+                book.start(p, name, shoot=desk.folder, by=by, why=why)
+            s = desk.session(p, book.read(f).recipe.lens)
+            o = export.prime(s, f)
+            return True, str(desk.folder / o.file)
+        if action == "crop":
+            f = book.path_of(p, name, desk.folder)
+            if not f.exists():
+                book.start(p, name, shoot=desk.folder, by=by, why=why)
+            e = book.read(f)
+            s = desk.session(p, e.recipe.lens)
+            if not ratio:
+                return False, "darkroom crop: give ratio, e.g. 4x5"
+            box = book.ratio_box(s.photo.size, ratio, tuple(at) if at else (0.5, 0.5), zoom)
+            cname = book.clean_name(crop_name or ratio)
+            e = book.save(f, e.model_copy(update={"crops": e.crops | {cname: box}}), by, e.rev, why)
+            outs = export.crops(s, f, [cname], long)
+            return True, str(desk.folder / outs[0].file)
+    except book.Conflict as exc:
+        return False, str(exc)
+    except (ValueError, FileExistsError, FileNotFoundError, PermissionError, RuntimeError, OSError) as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+    return False, f"darkroom: not reached for {action!r}"

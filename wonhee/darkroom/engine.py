@@ -12,6 +12,8 @@ texture are not in that fit: he hardly uses them in those photos.
 from __future__ import annotations
 
 import functools
+import json
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -208,6 +210,7 @@ class Session:
         self.photo = photo
         self._geo: dict = {}
         self._masks: dict = {}
+        self._guides: OrderedDict = OrderedDict()  # recent guides, so a slider that does not feed them costs nothing here
 
     # geometry -------------------------------------------------------------------------------------------------------
     def matrix(self, r: Recipe, w: int, h: int) -> np.ndarray | None:
@@ -307,9 +310,32 @@ class Session:
     def _ev(self, r: Recipe) -> float:
         return r.get("exposure") + self.photo.ev + (K["base_ev"] if self.photo.scene else 0.0)
 
+    # what the guides are made from: everything else (contrast, colour, sharpen, curves...) leaves them as they are
+    GUIDE_SLIDERS = ("angle", "vertical", "horizontal", "split", "nr_luma", "nr_color", "temp", "tint", "exposure",
+                     "halation", "bloom", "mist")
+    GUIDE_KEPT = 3  # about 25 MB each
+
+    def _guide_key(self, r: Recipe) -> str:
+        d = {k: r.get(k) for k in self.GUIDE_SLIDERS}
+        d |= {k: bool(self._any(r, k)) for k in ("clarity", "texture", "dehaze")}
+        d["masks"] = [m.model_dump() for m in r.masks]
+        d["lens"] = r.lens
+        return json.dumps(d, sort_keys=True, default=str)
+
     def guides(self, r: Recipe) -> Guides:
-        from wonhee.darkroom import masks as mk
         r = developed(r, self.photo)
+        key = self._guide_key(r)
+        if key in self._guides:
+            self._guides.move_to_end(key)
+            return self._guides[key]
+        g = self._make_guides(r)
+        self._guides[key] = g
+        while len(self._guides) > self.GUIDE_KEPT:
+            self._guides.popitem(last=False)
+        return g
+
+    def _make_guides(self, r: Recipe) -> Guides:
+        from wonhee.darkroom import masks as mk
         size = self.fit(PROXY)
         a = self._mixed(r, size, slice(None), slice(None))
         soft = a if any(m.on and m.adj.get("blur") for m in r.masks) else None
