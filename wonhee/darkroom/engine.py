@@ -321,11 +321,14 @@ class Session:
             n = max(1, int(np.ceil(full.size / 40e6)))
             if n == 1:
                 self._masks[key] = _resize(np.asarray(full, F), size)
-            else:  # halve in strips first: a 24 megapixel float copy is 290 MB
-                step = -(-fh // n) + (-(-fh // n)) % 2
-                half = np.vstack([_resize(np.asarray(full[y:y + step], F),
-                                          (full.shape[1] // 2, max(1, min(step, fh - y) // 2))) for y in range(0, fh, step)])
-                self._masks[key] = _resize(half, size)
+            else:  # halve in strips first: a 24 megapixel float copy is 290 MB. The half is kept: every size starts from it
+                hk = ("half", which)
+                if hk not in self._masks:
+                    fh = full.shape[0]
+                    step = -(-fh // n) + (-(-fh // n)) % 2
+                    self._masks[hk] = np.vstack([_resize(np.asarray(full[y:y + step], F),
+                                                         (full.shape[1] // 2, max(1, min(step, fh - y) // 2))) for y in range(0, fh, step)])
+                self._masks[key] = _resize(self._masks[hk], size)
         return self._masks[key]
 
     def fit(self, long_side: int) -> tuple[int, int]:

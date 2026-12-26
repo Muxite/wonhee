@@ -5,10 +5,12 @@ screen size. Full size is only touched for the 1:1 view (a window of it) and for
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import ipaddress
 import json
 import threading
+import time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -76,6 +78,7 @@ class Desk:
         self._gate = threading.Lock()  # opening
         self._busy = threading.Lock()  # rendering: one at a time, so memory does not multiply with open tabs
         self._newest: OrderedDict[str, int] = OrderedDict()  # per page: the newest render asked for, so older ones are dropped
+        self._hot = 0  # renders waiting or running: background work lets them go first
         self._warming = 0  # which warm-up is current: a newer one stops an older one between its steps
 
     # finding files ---------------------------------------------------------------------------------------------------
@@ -135,6 +138,33 @@ class Desk:
         f = book.path_of(self.photo(q["photo"]), q.get("name") or "main")
         return {"rev": book.read(f).rev if f.exists() else 0}
 
+    @contextlib.contextmanager
+    def _low(self):
+        """The render lock for work nobody is waiting on (warm-up, starting-point thumbnails, check): it goes only when
+        no render is waiting, so a slider never queues behind it for more than the step already running."""
+        while True:
+            while self._hot:
+                time.sleep(0.01)
+            self._busy.acquire()
+            if not self._hot:
+                break
+            self._busy.release()
+        try:
+            yield
+        finally:
+            self._busy.release()
+
+    @contextlib.contextmanager
+    def _urgent(self):
+        with self._gate:
+            self._hot += 1
+        try:
+            with self._busy:
+                yield
+        finally:
+            with self._gate:
+                self._hot -= 1
+
     def _want(self, q: dict) -> tuple[str, int] | None:
         """Note that this page has asked for render number `seq`. Anything it asked for earlier is now stale."""
         tab, seq = q.get("tab"), q.get("seq")
@@ -160,10 +190,10 @@ class Desk:
         long = int(np.clip(int(q.get("long") or 0), 0, 2400))
 
         def run():
-            for side in (*engine.Session.SIDES, long):
+            for side in (*engine.Session.SIDES, 700, 300, long):
                 if not side:
                     continue
-                with self._busy:
+                with self._low():
                     if me != self._warming:
                         return
                     try:
@@ -171,13 +201,13 @@ class Desk:
                     except Exception:  # a warm-up is a courtesy: the render that needs it will say what is wrong
                         return
         threading.Thread(target=run, daemon=True, name="darkroom-warm").start()
-        return {"warming": [*engine.Session.SIDES, long]}
+        return {"warming": [*engine.Session.SIDES, 700, 300, long]}
 
     def render(self, q: dict) -> bytes:
         _, r, s = self._r(q)
         box = q.get("box")
         mine = self._want(q)
-        with self._busy:
+        with self._urgent():
             if self._stale(mine):
                 raise Stale()
             if box:  # a 1:1 window, never more than about a screen of it
@@ -204,7 +234,7 @@ class Desk:
 
     def style_thumb(self, q: dict) -> bytes:
         _, old, s = self._r(q)
-        with self._busy:
+        with self._low():
             r, _ = auto.make(s, q["style"], old, safe=False)
             return jpeg(s.render(r, 300), 85)
 
@@ -219,7 +249,7 @@ class Desk:
 
     def check(self, q: dict) -> dict:
         _, r, s = self._r(q)
-        with self._busy:
+        with self._low():
             found, m = check.check(s, r, blame=bool(q.get("blame", True)))
         return {"found": [f.line() for f in found], "beyond": check.beyond(r), "measures": m}
 
