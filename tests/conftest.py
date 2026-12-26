@@ -34,8 +34,9 @@ def pytest_configure(config):
     if missing:
         default = os.path.realpath(os.path.join(str(config.rootpath), ".venv"))
         fix = "uv sync --all-extras --inexact"
-        if os.path.realpath(sys.prefix) != default:  # another venv: a plain sync would repair .venv, not this one
-            fix = 'VIRTUAL_ENV="%s" uv sync --active --all-extras --inexact' % sys.prefix
+        if os.path.realpath(sys.prefix) != default or os.environ.get("UV_PROJECT_ENVIRONMENT"):
+            # name the checked venv: a plain sync would repair .venv, or the env var's venv, not this one
+            fix = 'env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT="%s" uv sync --all-extras --inexact' % sys.prefix
         pytest.exit("environment is missing " + ", ".join(missing) + "; run: " + fix, returncode=3)
 
 
