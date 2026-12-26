@@ -131,6 +131,6 @@ def test_a_copy_named_with_brackets_saves_and_comes_back_from_the_store(open_pag
     g.wait_for_function("store['picks/LONE~20~~28~1~29~']?.tier=='gem'")
     g.evaluate("localStorage.clear()")   # as on another device
     g.reload()
-    g.wait_for_function("document.getElementById('saved').textContent.startsWith('Your picks')")
-    g.click('#nav button[data-i="2"]')
+    g.click('#nav button[data-i="2"]')   # before the store answers: the page must not jump back
+    g.wait_for_selector('.gem[data-s="LONE (1)"]')
     assert tier(g, "LONE (1)") == "gem"

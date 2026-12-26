@@ -98,12 +98,12 @@ $('view').onpointermove=e=>{if(!dn)return;const dx=e.clientX-dn[0],dy=e.clientY-
 $('view').onpointerup=e=>{if(dn&&!dn[4]){if(flip&&L.length>1){side=1-side;draw()}else{const p=e.target.closest('.pane'),i=p?.querySelector('img').getBoundingClientRect();if(i&&zoom==1){cx=(e.clientX-i.left)/i.width;cy=(e.clientY-i.top)/i.height}zoom=zoom>1?1:3;draw()}}dn=null};
 addEventListener('resize',()=>$('cmp').classList.contains('on')&&place());
 addEventListener('keydown',e=>{if(e.target.matches('textarea'))return;const c=$('cmp').classList.contains('on');if(e.key=='Escape')$('x').click();else if(c&&e.key==' '){e.preventDefault();if(L.length<2)return;if(!flip)flip=1,side=0;else side=1-side;draw()}else if(c&&e.key=='ArrowRight')L.length>1&&$('b+').click();else if(c&&e.key=='z')$('z').click();else if(!c&&e.key=='ArrowRight')$('ok').click();else if(!c&&e.key=='ArrowLeft')$('prev').click()});
-show(Math.max(0,S.findIndex(s=>!R[s.id])));
+const start=Math.max(0,S.findIndex(s=>!R[s.id]));show(start);
 (async()=>{let d=null;try{d=await window.claude?.use?.('db')}catch{}if(!d)return;
   try{const [p,r]=await Promise.all([d.collection('picks').limit(1000).get(),d.collection('checked').limit(1000).get()]);
     // newest wins, photo by photo; what was picked before the store answered is sent now
     const seen={},sync=(snap,mine,kind,ok)=>{snap.docs.forEach(x=>{const v=x.data(),i=dec(x.id);if(!ok(i))return;seen[kind+i]=v.at;if(!mine[i]||mine[i].at<v.at)mine[i]={...v}})};
     sync(p,P,'picks/',i=>F[i]);sync(r,R,'checked/',()=>true);db=d;local();$('saved').textContent='Your picks save as you go';
     for(const [mine,kind] of [[P,'picks/'],[R,'checked/']])for(const i in mine)if(!(seen[kind+i]>=mine[i].at))push(kind+i,mine[i]);
-    const typing=document.activeElement?.matches('textarea');if(!typing)show(Math.max(0,S.findIndex(s=>!R[s.id])))}catch{$('saved').textContent='Picks stay in this browser. Use Copy my picks.'}})();
+    const typing=document.activeElement?.matches('textarea');if(!typing)show(cur==start?Math.max(0,S.findIndex(s=>!R[s.id])):cur)}catch{$('saved').textContent='Picks stay in this browser. Use Copy my picks.'}})();
 }</script></body></html>
