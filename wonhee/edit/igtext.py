@@ -60,10 +60,11 @@ def _font(style: str, scale: float = 1.0) -> ImageFont.FreeTypeFont:
     return _weighted(FONTS / st.font, max(4, round(200 * st.cap * scale / top)), st.weight)
 
 
-def wrap(text: str, style: str, width: int = 1080, scale: float = 1.0) -> list[str]:
-    """Greedy word wrap at the style's width, keeping explicit line breaks (how Instagram wraps a text box)."""
+def wrap(text: str, style: str, width: int = 1080, scale: float = 1.0, limit_px: float | None = None) -> list[str]:
+    """Greedy word wrap at the style's width (or `limit_px` of text), keeping explicit line breaks (how Instagram wraps
+    a text box)."""
     f = _font(style, width / 1080 * scale)
-    limit = STYLES[style].max_width * width
+    limit = limit_px or STYLES[style].max_width * width
     lines: list[str] = []
     for para in text.split("\n"):
         cur = ""
@@ -107,12 +108,12 @@ class Block:
 
 
 def render(text: str, style: str = "classic", mode: str = "label_white", width: int = 1080,
-           scale: float = 1.0, align: str = "center") -> Block:
+           scale: float = 1.0, align: str = "center", limit_px: float | None = None) -> Block:
     """The caption block as an RGBA image, sized for a frame `width` px wide (scale 1 = Instagram's default size)."""
     st = STYLES[style]
     s = width / 1080 * scale
     f = _font(style, width / 1080 * scale)
-    lines = wrap(text, style, width, scale)
+    lines = wrap(text, style, width, scale, limit_px)
     pitch, pad_x, pad_top, r = round(st.pitch * s), round(st.pad_x * s), round(st.pad_top * s), round(st.radius * s)
     asc = -f.getbbox("H", anchor="ls")[1]  # baseline to cap top, positive
     widths = [f.getlength(ln) if ln else 0 for ln in lines]
