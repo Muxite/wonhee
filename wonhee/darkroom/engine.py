@@ -176,16 +176,57 @@ def apply_tone(x: np.ndarray, lut: np.ndarray) -> np.ndarray:
 
 @dataclass
 class Guides:
+    """The whole-frame maps at one small size. `base` and `lin` are always there; the maps only some sliders read
+    (clarity, texture, haze, glow) are made the first time a render needs them, then kept, so moving one of those
+    sliders for the first time costs one map, not a rebuild of everything."""
     lin: np.ndarray  # small copy after noise mix and white balance
     base: np.ndarray  # coefficients: regional brightness from pixel brightness (stops)
-    mid: np.ndarray  # the same at clarity's scale
-    fine: np.ndarray  # and at texture's
-    veil: np.ndarray  # haze map
-    air: float
+    ls: np.ndarray  # that brightness in stops, kept so the other maps can be made later
     mean: float  # overall brightness: how bright a haze added on purpose may be
-    masks: dict[str, np.ndarray] = field(default_factory=dict)  # name -> 0..1 at proxy size
-    glow: np.ndarray | None = None
+    masks: dict[str, np.ndarray] = field(default_factory=dict)  # name -> 0..1 at guide size
     soft: np.ndarray | None = None  # the small copy before white balance, for blurred masks
+    _more: dict = field(default_factory=dict)
+
+    @property
+    def side(self) -> int:
+        return max(self.lin.shape[:2])
+
+    def _get(self, key, make):
+        if key not in self._more:
+            self._more[key] = make()
+        return self._more[key]
+
+    @property
+    def mid(self) -> np.ndarray:
+        return self._get("mid", lambda: guide_fit(self.ls, self.ls, self.side // 24, 2.0))
+
+    @property
+    def fine(self) -> np.ndarray:
+        return self._get("fine", lambda: guide_fit(self.ls, self.ls, max(2, self.side // 256), 0.15))
+
+    @property
+    def haze(self) -> tuple[np.ndarray, float]:
+        return self._get("haze", lambda: _haze(self.lin))
+
+    def glow(self, k: dict[str, float]) -> np.ndarray | None:
+        """The light that bleeds from bright areas, for these three amounts (None when all are zero). Each kind is made
+        once at full strength and scaled here, so moving its slider never makes it again."""
+        if not any(k.values()):
+            return None
+        out = np.zeros_like(self.lin)
+        for name, gain in (("halation", 0.55), ("bloom", 0.7), ("mist", 0.36)):
+            if k[name]:
+                out += self._get(("glow", name), lambda: _glow(self.lin, name)) * F(gain * k[name])
+        return out
+
+    def prepare(self, cl: bool, tx: bool, hz: bool) -> None:
+        """Make what a render will read now, before its strips ask for it from several threads at once."""
+        if cl:
+            self.mid
+        if tx:
+            self.fine
+        if hz:
+            self.haze
 
 
 def _resize(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
@@ -310,50 +351,62 @@ class Session:
     def _ev(self, r: Recipe) -> float:
         return r.get("exposure") + self.photo.ev + (K["base_ev"] if self.photo.scene else 0.0)
 
-    # what the guides are made from: everything else (contrast, colour, sharpen, curves...) leaves them as they are
-    GUIDE_SLIDERS = ("angle", "vertical", "horizontal", "split", "nr_luma", "nr_color", "temp", "tint", "exposure",
-                     "halation", "bloom", "mist")
-    GUIDE_KEPT = 3  # about 25 MB each
+    # what the guides are made from: everything else (contrast, colour, sharpen, curves, clarity, dehaze, glow...) leaves
+    # them as they are. The maps only some sliders read are made lazily inside the Guides.
+    GUIDE_SLIDERS = ("angle", "vertical", "horizontal", "split", "nr_luma", "nr_color", "temp", "tint", "exposure")
+    GUIDE_KEPT = 6  # at most about 25 MB each (1024 px), 6 MB at the 512 px drag size
+    SIDES = (512, 768, PROXY)  # guide sizes: a drag-size render gets guides of its own size, anything bigger the full one
 
-    def _guide_key(self, r: Recipe) -> str:
+    def guide_side(self, long_side: int | None) -> int:
+        """Guides are made at the picture's own size when it is a small drag copy, so none of them is ever resized."""
+        if long_side is None:
+            return PROXY
+        return next((s for s in self.SIDES if long_side <= s), PROXY)
+
+    def _guide_key(self, r: Recipe, side: int) -> str:
         d = {k: r.get(k) for k in self.GUIDE_SLIDERS}
-        d |= {k: bool(self._any(r, k)) for k in ("clarity", "texture", "dehaze")}
         d["masks"] = [m.model_dump() for m in r.masks]
         d["lens"] = r.lens
+        d["side"] = side
         return json.dumps(d, sort_keys=True, default=str)
 
-    def guides(self, r: Recipe) -> Guides:
+    def guides(self, r: Recipe, side: int = PROXY) -> Guides:
         r = developed(r, self.photo)
-        key = self._guide_key(r)
+        key = self._guide_key(r, side)
         if key in self._guides:
             self._guides.move_to_end(key)
             return self._guides[key]
-        g = self._make_guides(r)
+        g = self._make_guides(r, side)
         self._guides[key] = g
         while len(self._guides) > self.GUIDE_KEPT:
             self._guides.popitem(last=False)
         return g
 
-    def _make_guides(self, r: Recipe) -> Guides:
+    def _make_guides(self, r: Recipe, side: int = PROXY) -> Guides:
         from wonhee.darkroom import masks as mk
-        size = self.fit(PROXY)
+        size = self.fit(side)
         a = self._mixed(r, size, slice(None), slice(None))
         soft = a if any(m.on and m.adj.get("blur") for m in r.masks) else None
         a = np.maximum(cv2.transform(a, wb_matrix(r.get("temp"), r.get("tint"))), 0) * F(2 ** self._ev(r))
         L = max(size)
         ls = stops(luma(a))
         base = guide_fit(ls, ls, L // 40, 0.6)
-        mid = guide_fit(ls, ls, L // 24, 2.0) if self._any(r, "clarity") else base
-        fine = guide_fit(ls, ls, max(2, L // 256), 0.15) if self._any(r, "texture") else base
-        veil, air = _haze(a) if self._any(r, "dehaze") else (np.zeros(a.shape[:2], F), 1.0)
-        g = Guides(a, base, mid, fine, veil, air, float(np.clip(np.exp2(ls).mean() * GREY, 0.01, 0.6)))
+        g = Guides(a, base, ls, float(np.clip(np.exp2(ls).mean() * GREY, 0.01, 0.6)))
         g.soft = soft
         if r.masks:
             g.masks = mk.build(self, r, g)
-        lights = {k: r.get(k) / 100 for k in ("halation", "bloom", "mist")}
-        if any(lights.values()):
-            g.glow = _glow(a, lights)
         return g
+
+    def warm(self, r: Recipe, sides=SIDES) -> None:
+        """Make everything a slider could ask of the guides, for this edit, at each size: the drag sizes first."""
+        r = developed(r, self.photo)
+        for side in sides:
+            self.layer(r, "plain", self.fit(side))
+            if r.get("nr_luma") or r.get("nr_color"):
+                self.layer(r, "clean", self.fit(side))
+            g = self.guides(r, self.guide_side(side))
+            g.prepare(True, True, True)
+            g.glow({"halation": 1, "bloom": 1, "mist": 1})
 
     @staticmethod
     def _any(r: Recipe, key: str) -> bool:
@@ -371,7 +424,9 @@ class Session:
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
         if x1 <= x0 or y1 <= y0:
             raise ValueError("empty box")
-        g = guides or self.guides(r)
+        g = guides or self.guides(r, self.guide_side(long_side))
+        g.prepare(self._any(r, "clarity"), self._any(r, "texture"), self._any(r, "dehaze"))
+        glow = g.glow({k: r.get(k) / 100 for k in ("halation", "bloom", "mist")})
         lut = tone_lut(r, self.photo.scene)
         cube = _filter_lut(r.filter) if r.filter else None
         out = np.empty((y1 - y0, x1 - x0, 3), np.uint16 if bits == 16 else np.uint8)
@@ -381,7 +436,7 @@ class Session:
         def strip(y: int) -> None:
             ye = min(y1, y + step)
             ya, yb, xa, xb = max(0, y - pad), min(h, ye + pad), max(0, x0 - pad), min(w, x1 + pad)
-            p = self._part(r, g, lut, cube, size, xa, ya, xb, yb)
+            p = self._part(r, g, lut, cube, size, xa, ya, xb, yb, glow)
             p = p[y - ya:y - ya + ye - y, x0 - xa:x0 - xa + x1 - x0]
             if bits == 16:
                 out[y - y0:ye - y0] = np.clip(p * 65535 + 0.5, 0, 65535).astype(np.uint16)
@@ -394,7 +449,7 @@ class Session:
             list(pool.map(strip, range(y0, y1, step)))
         return out
 
-    def _part(self, r, g, lut, cube, size, xa, ya, xb, yb) -> np.ndarray:
+    def _part(self, r, g, lut, cube, size, xa, ya, xb, yb, glow=None) -> np.ndarray:
         W, H = size
         n = (yb - ya, xb - xa)
         up = functools.partial(_window, W=W, H=H, xa=xa, ya=ya, w=n[1], h=n[0])
@@ -404,7 +459,7 @@ class Session:
         if bl:  # softened areas come from blurred copies of the whole frame
             for m, a in bl:
                 small = g.soft
-                s = 0.012 * PROXY * _amt(m, "blur") / 100
+                s = 0.012 * g.side * _amt(m, "blur") / 100
                 x += (up(cv2.GaussianBlur(small, (0, 0), max(0.3, s))) - x) * np.minimum(a * 2, 1)[..., None]
         x = cv2.transform(x, wb_matrix(r.get("temp"), r.get("tint")))
         for m, a in on:
@@ -451,10 +506,11 @@ class Session:
         x *= np.exp2(gain)[..., None]
         hz = total("dehaze")
         if np.any(hz):
-            x = _dehaze(x, up(g.veil) * np.exp2(gain), g.air, g.mean, np.asarray(hz, F) / 100 * K["haze_k"])
-        if g.glow is not None:
+            veil, air = g.haze
+            x = _dehaze(x, up(veil) * np.exp2(gain), air, g.mean, np.asarray(hz, F) / 100 * K["haze_k"])
+        if glow is not None:
             m = r.get("mist") / 100
-            x = x * (1 - 0.3 * m) + up(g.glow)
+            x = x * (1 - 0.3 * m) + up(glow)
         x = apply_tone(x, lut)
         for i, pts in enumerate((r.curve_r, r.curve_g, r.curve_b)):
             if pts:
@@ -588,19 +644,18 @@ def _dehaze(x, veil, air, mean, k) -> np.ndarray:
     return x
 
 
-def _glow(a: np.ndarray, k: dict[str, float]) -> np.ndarray:
+def _glow(a: np.ndarray, kind: str) -> np.ndarray:
+    """One kind of glow at full strength: the amount slider scales it."""
     L = max(a.shape[:2])
-    hot = np.minimum(np.maximum(a - 0.9, 0), 6)  # only what is brighter than white paper
-    out = np.zeros_like(a)
-    if k["halation"]:
+    if kind == "halation":
+        hot = np.minimum(np.maximum(a - 0.9, 0), 6)  # only what is brighter than white paper
         e = luma(hot)
         h = cv2.GaussianBlur(e, (0, 0), L / 260) * 0.6 + cv2.GaussianBlur(e, (0, 0), L / 90) * 0.4
-        out += h[..., None] * np.array([1.0, 0.22, 0.03], F) * F(0.55 * k["halation"])
-    if k["bloom"]:
-        out += (cv2.GaussianBlur(hot, (0, 0), L / 110) * 0.5 + cv2.GaussianBlur(hot, (0, 0), L / 32) * 0.5) * F(0.7 * k["bloom"])
-    if k["mist"]:
-        out += cv2.GaussianBlur(np.minimum(a, 6), (0, 0), L / 60) * F(0.36 * k["mist"])
-    return out
+        return h[..., None] * np.array([1.0, 0.22, 0.03], F)
+    if kind == "bloom":
+        hot = np.minimum(np.maximum(a - 0.9, 0), 6)
+        return cv2.GaussianBlur(hot, (0, 0), L / 110) * 0.5 + cv2.GaussianBlur(hot, (0, 0), L / 32) * 0.5
+    return cv2.GaussianBlur(np.minimum(a, 6), (0, 0), L / 60)
 
 
 def _sharpen(x: np.ndarray, r: Recipe, scale: float) -> np.ndarray:

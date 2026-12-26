@@ -42,9 +42,10 @@ def test_sliders_that_do_not_feed_the_guides_reuse_them(tmp_path):
     s = session(tmp_path)
     a = put(Recipe(), BASE)
     g = s.guides(a)
-    for ch in ({"contrast": 40}, {"saturation": -10}, {"sharpen": 10}, {"highlights": 10}, {"whites": 5}, {"vibrance": 40}):
-        assert s.guides(put(a, ch)) is g, ch
-    for ch in ({"exposure": 1.0}, {"temp": 0}, {"dehaze": 10}, {"clarity": 0}, {"halation": 5}, {"angle": 1}):
+    for ch in ({"contrast": 40}, {"saturation": -10}, {"sharpen": 10}, {"highlights": 10}, {"whites": 5}, {"vibrance": 40},
+               {"dehaze": 10}, {"clarity": 0}, {"texture": 20}, {"halation": 5}, {"mist": 30}):
+        assert s.guides(put(a, ch)) is g, ch  # clarity, haze and glow maps are made inside the guides, on first use
+    for ch in ({"exposure": 1.0}, {"temp": 0}, {"angle": 1}, {"nr_luma": 20}):
         assert s.guides(put(a, ch)) is not g, ch
 
 

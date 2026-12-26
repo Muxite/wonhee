@@ -73,23 +73,28 @@ button,select,#side input,textarea,summary{min-height:44px}.row button{min-heigh
 const $=s=>document.querySelector(s),el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith("on")?e.addEventListener(n.slice(2),v):n==="class"?e.className=v:n in e?e[n]=v:e.setAttribute(n,v);e.append(...k);return e};
 let I,S={},D=null,mode="",mcur="",ccur="",chan="curve",tool=null,showBefore=false,zoom=null,saveT,checkT,gen=0,dragging=false;
 const api=async(n,b,blob)=>{const r=await fetch("/api/"+n,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
-  if(!r.ok){let e={};try{e=await r.json()}catch{}const x=new Error(e.error||r.statusText);x.conflict=e.conflict;throw x}return blob?r.blob():r.json()};
+  if(r.status===204)return null;if(!r.ok){let e={};try{e=await r.json()}catch{}const x=new Error(e.error||r.statusText);x.conflict=e.conflict;throw x}return blob?r.blob():r.json()};
 const say=(t,bad)=>{$("#say").textContent=t;$("#say").className=bad?"bad":""};
 const q=o=>({photo:D.photo,name:D.name,recipe:D.recipe,...o});
 const def=k=>D?.defaults?.[k]??S[k].default,val=k=>D.recipe.sliders[k]??def(k);
 
 // ---- drawing: one request at a time, always the newest settings
-let want=false,going=false;
-function draw(){want=true;if(!going)pump()}
-async function pump(){going=true;while(want){want=false;const my=gen;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
-  const v=$("#view").getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
+// A drag asks for a small copy (the server has its own warm guides for it); letting go asks for the sharp one at screen size.
+// Pages number their requests so the server can drop the ones that are already out of date, and at the end of a drag the
+// sharp request goes out beside the one still running instead of behind it.
+const TAB=Math.random().toString(36).slice(2),DRAG_LONG=matchMedia("(pointer:coarse)").matches?512:768;
+let want=false,flying=0,seq=0,shown=0;
+function draw(){want=true;kick()}
+function kick(){if(!want||!D||flying>=(dragging?1:2))return;want=false;fire()}
+async function fire(){flying++;const my=gen,id=++seq,d=D;const r=showBefore?{lens:D.recipe.lens,sliders:Object.fromEntries(["angle","vertical","horizontal"].map(k=>[k,val(k)]))}:D.recipe;
+  const v=$("#view").getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),small=dragging&&!zoom;
   const slow=setTimeout(()=>{$("#busy").textContent="working";$("#busy").style.display="block"},700);
-  try{let b;if(zoom){const w=Math.round(v.width*dpr),h=Math.round(v.height*dpr);zoom.x=Math.max(0,Math.min(D.size[0]-w,zoom.x));zoom.y=Math.max(0,Math.min(D.size[1]-h,zoom.y));b=await api("render",{...q(),recipe:r,box:[zoom.x,zoom.y,w,h]},1)}
-    else b=await api("render",{...q(),recipe:r,long:dragging?900:Math.round(Math.max(v.width,v.height)*dpr)},1);
-    if(my===gen){const u=URL.createObjectURL(b),o=$("#pic").src;$("#pic").src=u;await $("#pic").decode().catch(()=>{});if(o.startsWith("blob:"))URL.revokeObjectURL(o);
+  try{let b;if(zoom){const w=Math.round(v.width*dpr),h=Math.round(v.height*dpr);zoom.x=Math.max(0,Math.min(D.size[0]-w,zoom.x));zoom.y=Math.max(0,Math.min(D.size[1]-h,zoom.y));b=await api("render",{...q(),recipe:r,box:[zoom.x,zoom.y,w,h],tab:TAB,seq:id},1)}
+    else b=await api("render",{...q(),recipe:r,long:small?DRAG_LONG:Math.round(Math.max(v.width,v.height)*dpr),tab:TAB,seq:id},1);
+    if(b&&my===gen&&id>shown){shown=id;const u=URL.createObjectURL(b),o=$("#pic").src;$("#pic").src=u;await $("#pic").decode().catch(()=>{});if(o.startsWith("blob:"))URL.revokeObjectURL(o);
       const im=$("#pic");im.style.width=im.style.height="";if(!zoom){const k=Math.min(v.width/D.size[0],v.height/D.size[1]);im.style.width=D.size[0]*k+"px";im.style.height=D.size[1]*k+"px"}else im.style.width=im.naturalWidth/dpr+"px";
-      if(!zoom&&!showBefore)histo();overlay()}}
-  catch(e){if(my===gen)say(e.message,1)}finally{clearTimeout(slow);$("#busy").style.display="none"}}going=false}
+      if(!zoom&&!showBefore)histo();overlay();if(d.warm!==1){d.warm=1;api("warm",q({long:Math.round(Math.max(v.width,v.height)*dpr)})).catch(()=>{})}}}
+  catch(e){if(my===gen)say(e.message,1)}finally{clearTimeout(slow);if(!--flying)$("#busy").style.display="none";kick()}}
 function histo(){const im=$("#pic"),c=el("canvas",{width:160,height:Math.max(1,Math.round(160*im.naturalHeight/im.naturalWidth))}),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data,h=[0,1,2].map(()=>new Float32Array(128));
   for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)h[k][d[i+k]>>1]++;const g=$("#hist"),y=g.getContext("2d");y.clearRect(0,0,g.width,g.height);y.globalCompositeOperation="lighter";const m=Math.max(...h.flatMap(a=>[...a].slice(1,-1)))||1;
   h.forEach((a,k)=>{y.fillStyle=["#a33","#3a3","#35b"][k];y.beginPath();y.moveTo(0,g.height);a.forEach((v,i)=>y.lineTo(i/127*g.width,g.height-Math.min(1,Math.sqrt(v/m))*g.height));y.lineTo(g.width,g.height);y.fill()});y.globalCompositeOperation="source-over"}
@@ -186,7 +191,7 @@ async function styles(){const my=gen,b=$("#styles");b.replaceChildren();const li
 function afterSet(){$("#mono").classList.toggle("on",D.recipe.mono);$("#lens").classList.toggle("on",D.recipe.lens);$("#filter").value=D.recipe.filter;D.base=null;$("#strength").value=100;$("#sval").textContent=100;sync();curve();maskUI();changed()}
 $("#strength").oninput=async e=>{const k=+e.target.value;$("#sval").textContent=k;D.base??=structuredClone(D.recipe);const b=D.base;const r=await api("scaled",{recipe:b,k:k/100});if(D.base!==b||+e.target.value!==k)return;D.recipe=r.recipe;sync();curve();changed()};
 $("#lr").onclick=async()=>{try{const r=await api("lightroom",q());D.recipe=r.recipe;if(r.crop)D.crops.lightroom={box:r.crop};crops();afterSet();say(r.missed.length?"Did not carry over: "+r.missed.join("; "):"")}catch(e){say(e.message,1)}};
-$("#reset").onclick=()=>{D.recipe={...D.recipe,sliders:{},curve:[],curve_r:[],curve_g:[],curve_b:[],mixer:{},grade:{},mono:false,filter:"",masks:[],locked:[]};mcur="";tool=null;afterSet();overlay()};
+$("#reset").onclick=()=>{D.recipe={...D.recipe,sliders:{},curve:[],curve_r:[],curve_g:[],curve_b:[],mixer:{},grade:{},mono:false,filter:"",masks:[],locked:[]};mcur="";tool=null;afterSet();overlay();D.warm=0};
 $("#undo").onclick=async()=>{if(!D||D.rev<2)return;if(saveT)await save();await saving;try{await api("undo",{photo:D.photo,name:D.name});open_(D.photo,D.name)}catch(e){say(e.message,1)}};
 $("#names").onchange=e=>open_(D.photo,e.target.value);
 $("#new").onclick=async()=>{const n=prompt("Name for the new edit (letters, digits, dashes)");if(!n)return;if(saveT)await save();await saving;try{const r=await api("branch",{photo:D.photo,name:D.name,new:n});open_(D.photo,r.name)}catch(e){say(e.message,1)}};

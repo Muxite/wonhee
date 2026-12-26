@@ -30,6 +30,10 @@ class Bad(ValueError):
     pass
 
 
+class Stale(Exception):
+    """A render nobody wants any more: a newer position of the same slider arrived while it waited its turn."""
+
+
 def thumb(photo: Path) -> bytes:
     """A small picture for the strip, from the preview inside the file, so listing a shoot develops nothing."""
     st = photo.stat()
@@ -71,6 +75,8 @@ class Desk:
         self._open: OrderedDict[tuple, engine.Session] = OrderedDict()
         self._gate = threading.Lock()  # opening
         self._busy = threading.Lock()  # rendering: one at a time, so memory does not multiply with open tabs
+        self._newest: OrderedDict[str, int] = OrderedDict()  # per page: the newest render asked for, so older ones are dropped
+        self._warming = 0  # which warm-up is current: a newer one stops an older one between its steps
 
     # finding files ---------------------------------------------------------------------------------------------------
     def photo(self, rel: str) -> Path:
@@ -129,14 +135,56 @@ class Desk:
         f = book.path_of(self.photo(q["photo"]), q.get("name") or "main")
         return {"rev": book.read(f).rev if f.exists() else 0}
 
+    def _want(self, q: dict) -> tuple[str, int] | None:
+        """Note that this page has asked for render number `seq`. Anything it asked for earlier is now stale."""
+        tab, seq = q.get("tab"), q.get("seq")
+        if not isinstance(tab, str) or not isinstance(seq, int):
+            return None
+        with self._gate:
+            self._newest[tab] = max(self._newest.get(tab, 0), seq)
+            self._newest.move_to_end(tab)
+            while len(self._newest) > 64:
+                self._newest.popitem(last=False)
+        return tab, seq
+
+    def _stale(self, mine: tuple[str, int] | None) -> bool:
+        return mine is not None and self._newest.get(mine[0], 0) > mine[1]
+
+    def warm(self, q: dict) -> dict:
+        """Make the small guides for this edit now, drag sizes first, one step at a time between renders, so no slider
+        meets a cold guide. Returns at once; a newer warm-up (after a reset) takes over."""
+        _, r, s = self._r(q)
+        with self._gate:
+            self._warming += 1
+            me = self._warming
+        long = int(np.clip(int(q.get("long") or 0), 0, 2400))
+
+        def run():
+            for side in (*engine.Session.SIDES, long):
+                if not side:
+                    continue
+                with self._busy:
+                    if me != self._warming:
+                        return
+                    try:
+                        s.warm(r, (side,))
+                    except Exception:  # a warm-up is a courtesy: the render that needs it will say what is wrong
+                        return
+        threading.Thread(target=run, daemon=True, name="darkroom-warm").start()
+        return {"warming": [*engine.Session.SIDES, long]}
+
     def render(self, q: dict) -> bytes:
         _, r, s = self._r(q)
         box = q.get("box")
+        mine = self._want(q)
         with self._busy:
+            if self._stale(mine):
+                raise Stale()
             if box:  # a 1:1 window, never more than about a screen of it
                 x0, y0 = int(box[0]), int(box[1])
                 return jpeg(s.render(r, box=(x0, y0, x0 + min(int(box[2]), 2600), y0 + min(int(box[3]), 1800))), 93)
-            return jpeg(s.render(r, int(np.clip(int(q.get("long", 1400)), 64, 2400))), 91)
+            long = int(np.clip(int(q.get("long", 1400)), 64, 2400))
+            return jpeg(s.render(r, long), 80 if long <= engine.Session.SIDES[1] else 91)  # a drag copy is thrown away soon
 
     def mask(self, q: dict) -> bytes:
         _, r, s = self._r(q)
@@ -238,7 +286,7 @@ def _filters() -> list[str]:
     return list(filters.PACK)
 
 
-POST = {"open", "rev", "render", "mask", "things", "style_thumb", "auto", "scaled", "check", "save", "undo", "branch", "crop", "lightroom", "export"}
+POST = {"open", "rev", "render", "warm", "mask", "things", "style_thumb", "auto", "scaled", "check", "save", "undo", "branch", "crop", "lightroom", "export"}
 GET = {"info", "styles"}
 
 
@@ -281,6 +329,11 @@ def handler(desk: Desk):
                     self._send(200, out, "image/png" if out[:4] == b"\x89PNG" else "image/jpeg")
                 else:
                     self._json(out)
+            except Stale:
+                self.send_response(204)
+                for k, v in (("Cache-Control", "no-store"), ("Content-Length", "0")):
+                    self.send_header(k, v)
+                self.end_headers()
             except book.Conflict as e:
                 self._json({"error": str(e), "conflict": True}, 409)
             except (ValueError, OSError, RuntimeError, PermissionError, KeyError, TypeError) as e:
