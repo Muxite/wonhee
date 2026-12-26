@@ -107,3 +107,49 @@ def test_a_picture_without_golden_is_refused(tmp_path):
     from wonhee import service
     ok, text = service.breakdown(save(poster(), tmp_path / "a.png"))
     assert not ok and "--golden" in text
+
+
+# AUT-497 round 2: a real board-deck review found two faults no synthetic fixture above exercised — a colour
+# shared between a big solid panel and several small, far-apart captions got excluded wholesale as a texture
+# before its captions were ever read, and a grain/paper-noise background (plus tightly kerned bold letters) split
+# the caption's own background into several near-identical ids, reading the caption as "fringe" and dropping it.
+# These fixtures reproduce both: a big near-black panel sharing one colour id with two distant small captions, on
+# a page with per-pixel grain noise.
+
+def grainy_deck(seed=0, caption_a="soup, one of many", caption_b="the tiramisu hero", noise=6):
+    H, W = 600, 900
+    im = np.full((H, W, 3), (238, 232, 222), np.uint8)              # beige page
+    rng = np.random.default_rng(seed)
+    im = np.clip(im.astype(int) + rng.integers(-noise, noise + 1, (H, W, 3)), 0, 255).astype(np.uint8)
+    cv2.rectangle(im, (40, 40), (260, 320), (20, 20, 20), -1)        # a big solid near-black panel elsewhere
+    for x, y, text in ((420, 90, caption_a), (420, 400, caption_b)):
+        cv2.rectangle(im, (x, y), (x + 340, y + 70), (255, 254, 249), -1)       # a white card
+        cv2.putText(im, text, (x + 12, y + 50), cv2.FONT_HERSHEY_SIMPLEX, 0.95, (20, 20, 20), 2, cv2.LINE_AA)
+    return im
+
+
+def test_grainy_text_sharing_a_colour_with_a_panel_is_detected(tmp_path):
+    g = grainy_deck()
+    gs = sc.scan(g)
+    hits = [e for e in gs.elements if e.box[0] > 400 and e.box[1] < 160]   # caption_a's card region
+    assert hits, "caption_a's text was never read as an element"
+    assert any(e.kind == "text" for e in hits)
+
+
+def test_grainy_deck_identical_passes(tmp_path):
+    ok, md = cmp(grainy_deck(), grainy_deck(), tmp_path)
+    assert ok, md
+
+
+def test_distant_caption_edit_does_not_disturb_other_elements(tmp_path):
+    g = grainy_deck()
+    n = grainy_deck(caption_a="a bowl, day 4")
+    ok, md = cmp(g, n, tmp_path)
+    assert not ok
+    fails = [ln for ln in md.splitlines() if "**FAIL**" in ln]
+    oks = [ln for ln in md.splitlines() if ln.startswith("|") and "| pass |" in ln]
+    assert any("width" in ln or "position" in ln for ln in fails), fails   # the edited caption itself is named
+    # nothing about the untouched panel or the untouched second caption may fail
+    assert not any("panel" in ln.lower() for ln in fails)
+    assert len(fails) <= 4, fails                                         # only the one edited element's own rows
+    assert len(oks) >= 10, md                                             # everything else still compared, and passed
