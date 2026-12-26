@@ -235,8 +235,6 @@ def test_mcp_server_tools_and_call(settings):
                      "review_packet": {"file", "out", "watch", "intended"},
                      "voice_check": {"text", "kind"}, "voice_rules": set(),
                      "joke_card": {"action", "folder", "fields"},
-                     "dottitle": {"text", "out", "box", "colour", "dot", "letter_spacing", "word_gap", "align", "shape",
-                                  "background"},
                      "ideas": {"topic", "n", "top", "out", "model"},
                      "audio": {"file", "preset", "check", "isolate", "music_db", "out", "sync_with"},
                      "track": {"video", "prompt", "box", "start", "dur", "out"},
