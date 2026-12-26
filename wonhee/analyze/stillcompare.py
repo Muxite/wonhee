@@ -362,16 +362,28 @@ def _texture_ref(sc: Scan):
 
 def _faint(a: Element, gs: Scan, new_img: np.ndarray) -> bool:
     """The golden element was not found in the new picture's own cut. Is it still there, only softer (blur, a
-    resize, hard JPEG)? Look at the pixels the element covered in the golden: if most are still near its colour
-    in the new picture it is present, if they now show the page it is missing."""
+    resize, hard JPEG), or has the content actually changed? A colour check alone cannot tell: new ink of the same
+    colour, in roughly the same box (an edited caption kept its font and its card), reads as "the old colour is
+    still mostly there" even though every letter is different — so this compares *structure*, not colour: the
+    golden crop and the new crop at the same box, mean-centred and correlated. A blur, a resize or a JPEG q90 pass
+    barely moves where the dark and light pixels sit, so the correlation stays high; different letters move the
+    strokes to different pixels and the correlation collapses, even when the ink colour, the box and the
+    background are all unchanged."""
     x0, y0, x1, y1 = a.box
     if new_img.shape != gs.img.shape:
         return False
-    m = gs.lab[y0:y1, x0:x1] == a.cls
-    if m.sum() < 20:
+    pad = 2
+    gy0, gy1 = max(0, y0 - pad), min(gs.img.shape[0], y1 + pad)
+    gx0, gx1 = max(0, x0 - pad), min(gs.img.shape[1], x1 + pad)
+    if gy1 - gy0 < 3 or gx1 - gx0 < 3:
         return False
-    px = new_img[y0:y1, x0:x1][m].astype(int)
-    return float(np.median(np.abs(px - np.array(a.colour)).max(1))) <= 110
+    g_crop = gs.img[gy0:gy1, gx0:gx1].astype(np.float64).mean(2)
+    n_crop = new_img[gy0:gy1, gx0:gx1].astype(np.float64).mean(2)
+    g_c, n_c = g_crop - g_crop.mean(), n_crop - n_crop.mean()
+    denom = np.linalg.norm(g_c) * np.linalg.norm(n_c)
+    if denom < 1e-6:
+        return False
+    return float((g_c * n_c).sum() / denom) >= 0.6
 
 
 def _match(g: list[Element], n: list[Element]):

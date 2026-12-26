@@ -153,3 +153,39 @@ def test_distant_caption_edit_does_not_disturb_other_elements(tmp_path):
     assert not any("panel" in ln.lower() for ln in fails)
     assert len(fails) <= 4, fails                                         # only the one edited element's own rows
     assert len(oks) >= 10, md                                             # everything else still compared, and passed
+
+
+# AUT-497 round 3: a caption edit that keeps the same ink colour, box and card can leave the new picture with
+# literally no element there at all (absorbed into backdrop) — `_faint()` was the only thing standing between that
+# and a silent false PASS, and it judged "still there, just soft" by colour alone: pixels at the *golden's* old
+# letter shape, read from the new picture, close in colour to the *golden's* old ink. New letters of the same
+# colour, in roughly the same box, pass that check too, however different the actual text. `_faint` now compares
+# structure (a mean-centred correlation of the golden crop against the new crop), which a blur, a JPEG pass or a
+# resize barely moves, but different letters collapse.
+
+def _one_box_picture(text, size=(300, 80), font_scale=1.4, thickness=3):
+    h, w = size
+    im = np.full((h, w, 3), 250, np.uint8)
+    cv2.putText(im, text, (10, h - 25), cv2.FONT_HERSHEY_SIMPLEX, font_scale, (20, 20, 20), thickness, cv2.LINE_AA)
+    return im
+
+
+def test_faint_tells_softened_text_from_different_text():
+    g = _one_box_picture("ABC")
+    gs, _ = sc._scan_pair(g, g)
+    a = gs.elements[0]
+    blurred = cv2.GaussianBlur(g, (5, 5), 1.2)                 # same letters, softened: still "present"
+    different = _one_box_picture("XYZ")                        # different letters, same colour/box/background
+    assert sc._faint(a, gs, blurred)
+    assert not sc._faint(a, gs, different)
+
+
+def test_same_colour_different_text_in_same_box_is_not_a_silent_pass(tmp_path):
+    """The round-3 repro: a caption repainted with its own sampled background colour and different text, same
+    box, same ink colour, same card — must not compare clean (0 fails) just because the old colour is gone from
+    the new scan's own element list."""
+    g = _one_box_picture("soup, one of many", size=(340, 90))
+    n = _one_box_picture("many soups, repeat", size=(340, 90))
+    ok, md = cmp(g, n, tmp_path)
+    assert not ok, "a changed caption compared clean"
+    assert "MISSING" in md or "**FAIL**" in md
