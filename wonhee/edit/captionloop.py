@@ -132,7 +132,7 @@ def render(spec: dict, out_dir: Path, draft: bool = False) -> dict:
                                                       else "[a]")
         maps, aenc = ["-map", "[v]", "-map", "[a]"], ["-c:a", "aac", "-b:a", "192k"]
         if s["lufs"] is not None:   # optional: bring a quiet ambient clip to a level `wonhee check` accepts
-            a = a.replace("[a]", f",loudnorm=I={s['lufs']}:TP=-2,aresample=48000,alimiter=limit=.8:level=disabled[a]")
+            a = a.replace("[a]", f",loudnorm=I={s['lufs']}:TP=-3,aresample=48000,alimiter=limit=.7:level=disabled[a]")
         fc = v + ";" + a
     else:
         maps, aenc, fc = ["-map", "[v]", "-an"], [], v
