@@ -25,6 +25,11 @@ def needs(technique: str, params: dict) -> tuple[list[str], list[str]]:
         need = [n for n in need if n != "words"]
     if technique == "callout" and params.get("box"):
         need = []
+    if technique == "vertical_reframe":
+        subs = params.get("subjects") or ["face"]
+        named = [x for x in subs if isinstance(x, str) and x != "face"]
+        need = (["face"] if "face" in subs else []) + (["matte"] if named else [])
+        prompts = named
     return need, prompts
 
 

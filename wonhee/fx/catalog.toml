@@ -1246,11 +1246,11 @@ aliases = ["reframe", "auto reframe", "9:16 crop", "keep ball and player"]
 section = "reframing/layouts"
 kind = "effect"
 chain = ["point_track", "face", "reframe_crop"]
-status = "missing"
+status = "built"
 purpose = ["clarity"]
 priority = 2
-engine = ""
-note = "track both -> framing priorities -> smoothed crop; pyautoflip is the candidate method"
+engine = "wonhee.fx.techniques:vertical_reframe"
+note = "face / box / prompt -> dead-band crop path (wonhee/fx/reframe.py); two subjects stay in when they fit, else the first; lost = hold; resets on hard cuts"
 
 [[technique]]
 id = "split_screen"

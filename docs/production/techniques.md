@@ -132,7 +132,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 | **Punch-in on emphasis words** `punch_in` | effect | emphasis, hide-a-cut | built | 1 | words -> face -> keyframe_ease -> reframe_crop | zoom in on word, punch in, push in, hide jump cut zoom, emphasis zoom |
 | **Picture in picture** `picture_in_picture` | effect | clarity | partial | 2 | a cut | pip, facecam corner, inset |
 | **Split screen / stacked layout** `split_screen` | effect | clarity | built | 2 | a cut | side by side, stack, top and bottom |
-| **Landscape to vertical, keeping the action** `vertical_reframe` | effect | clarity | missing | 2 | point_track -> face -> reframe_crop | reframe, auto reframe, 9:16 crop, keep ball and player |
+| **Landscape to vertical, keeping the action** `vertical_reframe` | effect | clarity | built | 2 | point_track -> face -> reframe_crop | reframe, auto reframe, 9:16 crop, keep ball and player |
 | **2.5D parallax from a photo** `depth_parallax` | effect | polish | missing (parked) | 3 | depth -> inpaint -> camera_solve | 3d photo, parallax, depth zoom |
 | **Ken Burns on stills** `ken_burns` | effect | polish | built | 3 | keyframe_ease | pan and zoom photo, slow zoom |
 
