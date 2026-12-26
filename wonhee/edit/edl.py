@@ -8,7 +8,8 @@ Spec (JSON), all times in seconds or event references, resolved against `clock` 
 
     {"canvas": [1080, 1920], "fps": 30, "bg": "#111b1e", "duration": "beat:9", "loudness": {"lufs": -9, "tp": -1},  # loudness: searched soft-clip master
      "clock": "song.m4a",                        # optional; enables beat:N (1-based), drop (the first strong one), drop:K (in time order), gap:N.start/.end
-     "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,
+     "video": [{"src": "take.mp4", "in": 0, "out": 2.2, "at": 0, "until": "drop", "speed": 1,   # or a curve: see edit/speedramp.py
+               
                 "fit": "cover", "box": [0, 700, 1080, 962], "crop": [x, y, w, h], "audio": "keep", "gain_db": 0,
                 "loop": false,
                 "fx": [{"technique": "punch_in", "purpose": "emphasis", "times": [[1.0, 1.6]]}]}],  # wonhee/fx, baked first
@@ -145,6 +146,17 @@ def _probe_dur(path: str) -> float:
     return float(out) if out else 0.0
 
 
+def _probe_fps(path: str) -> float | None:
+    """Source frame rate (avg), for picking the source frame nearest a speed curve; None if unknown."""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+                        "-of", "csv=p=0", path], capture_output=True, text=True, env=clean_env())
+    try:
+        a, b = p.stdout.strip().split("/")
+        return float(a) / float(b)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def _has_audio(path: str) -> bool:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                           "-of", "csv=p=0", path], capture_output=True, text=True, env=clean_env()).stdout.strip()
@@ -167,7 +179,7 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
            plan: bool = False) -> dict:
     """Render a spec to `out`. Returns the resolved spec (numbers only), also written to <out>.resolved.json.
     plan: resolve every time and build the ffmpeg command, but render and write nothing (catches "beat:5 vs 4")."""
-    from wonhee.edit import igtext
+    from wonhee.edit import igtext, speedramp
 
     base = Path(base) if base else Path(".")
     P = lambda s: str((base / s).resolve()) if not Path(s).is_absolute() else s  # noqa: E731
@@ -199,13 +211,20 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
             src = str(_fx_render(Path(src), v["fx"], out))
         at = R(v.get("at", 0), dur)
         until = R(v["until"], dur) if v.get("until") is not None else None
-        speed = float(v.get("speed", 1))
+        speed = speedramp.parse(v.get("speed", 1))
+        curve = speed if isinstance(speed, speedramp.Curve) else None
         i0 = R(v.get("in", 0))
         o0 = R(v["out"]) if v.get("out") is not None else None
-        if until is None:
-            until = min(dur, at + ((o0 if o0 is not None else _probe_dur(src)) - i0) / speed)
-        if o0 is None:
-            o0 = i0 + (until - at) * speed
+        if curve:   # the plan length comes from the curve's integral, the same segments the render uses
+            if until is None:
+                until = min(dur, at + curve.output_for_source((o0 if o0 is not None else _probe_dur(src)) - i0))
+            if o0 is None:
+                o0 = i0 + curve.source_at(until - at)
+        else:
+            if until is None:
+                until = min(dur, at + ((o0 if o0 is not None else _probe_dur(src)) - i0) / speed)
+            if o0 is None:
+                o0 = i0 + (until - at) * speed
         bx = v.get("box", [0, 0, W, H])
         bw, bh = int(bx[2] * s) // 2 * 2, int(bx[3] * s) // 2 * 2
         bxx, byy = int(bx[0] * s), int(bx[1] * s)
@@ -217,20 +236,39 @@ def render(spec: dict, out: Path, *, draft: bool = True, silent_copy: bool = Fal
         # crop = [x, y, w, h] in source pixels, before fitting: drop an app's sidebar, frame a face, hide a logo
         crop = "crop={}:{}:{}:{},".format(*[int(c) for c in (v["crop"][2], v["crop"][3], v["crop"][0], v["crop"][1])]) \
             if v.get("crop") else ""
-        fc.append(f"[{idx}:v]trim=start={i0:.4f}:end={o0:.4f},setpts=(PTS-STARTPTS)/{speed}+{at:.4f}/TB,"
+        retime = (speedramp.video_filter(curve, at, fps, until - at, i0, _probe_fps(src)) if curve
+                  else f"setpts=(PTS-STARTPTS)/{speed}+{at:.4f}/TB")
+        fc.append(f"[{idx}:v]trim=start={i0:.4f}:end={o0:.4f},{retime},"
                   f"fps={fps},{crop}{scale},setsar=1[v{k}]")
         fc.append(f"[{last}][v{k}]overlay={bxx}:{byy}:eof_action=pass:enable='between(t,{at:.4f},{until - 1e-3:.4f})'"
                   f"[o{k}]")
         last = f"o{k}"
-        if v.get("audio", "keep") == "keep" and _has_audio(src):
+        if curve and curve.audio != "mute" and v.get("audio", "keep") == "keep" and _has_audio(src):
+            g = 10 ** (float(v.get("gain_db", 0)) / 20)
+            fc.extend(speedramp.audio_pieces(curve, idx, i0, until - at, f"vr{k}", k))
+            fc.append(f"[vr{k}]atrim=end={until - at:.4f},afade=t=out:st={max(0.0, until - at - 0.01):.4f}:d=0.01,"
+                      f"volume={g:.4f},adelay={int(at * 1000)}:all=1[va{k}]")
+            audio_labels.append(f"va{k}")
+        elif not curve and v.get("audio", "keep") == "keep" and _has_audio(src):
             g = 10 ** (float(v.get("gain_db", 0)) / 20)
             tempo = f",atempo={speed}" if speed != 1 and 0.5 <= speed <= 2 else ""
             fc.append(f"[{idx}:a]atrim=start={i0:.4f}:end={o0:.4f},asetpts=PTS-STARTPTS{tempo},"
                       f"atrim=end={until - at:.4f},afade=t=out:st={max(0.0, until - at - 0.01):.4f}:d=0.01,"
                       f"volume={g:.4f},adelay={int(at * 1000)}:all=1[va{k}]")
             audio_labels.append(f"va{k}")
-        resolved["video"].append({"src": src, "in": round(i0, 4), "out": round(o0, 4), "at": round(at, 4),
-                                  "until": round(until, 4), "box": bx, "speed": speed})
+        rv = {"src": src, "in": round(i0, 4), "out": round(o0, 4), "at": round(at, 4),
+              "until": round(until, 4), "box": bx, "speed": speed if not curve else "curve"}
+        if curve:
+            segs = curve.segments(until - at)
+            rv["length"] = round(until - at, 4)
+            rv["frames"] = round((until - at) * fps)
+            rv["curve"] = {"ease": curve.ease, "audio": curve.audio, "interp": curve.interp,
+                           "segments": [[round(g.t0, 4), round(g.dur, 4), round(g.speed, 4), round(g.s0, 4)]
+                                        for g in segs]}
+            if min(g.speed for g in segs) < 0.5 and curve.interp == "repeat":
+                rv["flags"] = [f"SPEED_REPEAT: speed {min(g.speed for g in segs):.2f}x is below 0.5x, source frames "
+                               "repeat (interp: blend or mci fills them in)"]
+        resolved["video"].append(rv)
 
     for k, a in enumerate(spec.get("audio", [])):
         src = P(a["src"])
