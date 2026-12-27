@@ -914,18 +914,28 @@ def _place_photo(photo_rgb: np.ndarray, src: str, shape: str | None, crop: Crop,
 def _digicam_fx(rgb01: np.ndarray, strength: float, seed: int) -> np.ndarray:
     """What a colour grade alone can't give the Y2K look: a genuinely low native resolution (downsampled then
     upsampled back), real JPEG block artifacts from an actual low-quality re-encode, clipped highlights and a
-    cold-flash/green-magenta cast. Layered on top of the "y2k-digicam" named grade, scaled by `strength`."""
+    cold-flash/green-magenta cast. Layered on top of the "y2k-digicam" named grade, scaled by `strength`.
+
+    AUT-617: this used to pick the downsample ratio from an absolute `target_px` (~1.3 MP), which only ever
+    triggered when the array handed in was *larger* than that. In the real render pipeline this function runs
+    on the photo tile *after* it has already been resized to its on-canvas size (`_place_photo`'s `fit_cover`
+    runs first) -- an Instagram-sized slide's own tile is almost always well under 1.3 MP already, so `k` clamped
+    to 1.0 and the whole resolution/blocking half of the Y2K look was a no-op on every real render; only the
+    colour-cast half ever showed. The ratio is now relative to whatever resolution is handed in, so it degrades
+    visibly at any output size, not just a raw multi-megapixel source."""
     if strength <= 0:
         return rgb01
     H, W = rgb01.shape[:2]
-    target_px = 1_300_000  # ~1.3 MP native sensor, as asked -- softens detail into real digicam mush
-    k = min(1.0, (target_px / max(1, W * H)) ** 0.5)
+    # relative, not absolute: at strength 1.0 the tile is downsampled to ~35% of its own side length (a real
+    # digicam's native sensor relative to how large we display the photo today), at strength 0 left untouched.
+    k = max(0.2, 1.0 - 0.65 * strength)
     small_w, small_h = max(8, round(W * k)), max(8, round(H * k))
     bgr = cv2.cvtColor(np.clip(rgb01 * 255, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
     small = cv2.resize(bgr, (small_w, small_h), interpolation=cv2.INTER_AREA)
     # re-encode small at a harsh quality (visible 8x8 blocking), then back up at an even smaller intermediate
     # size with nearest-neighbour so the blocks survive the final upsample instead of blurring away
-    ok, enc = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 18])
+    quality = round(50 - 32 * strength)  # strength 1.0 -> 18 (harsh); strength 0.3 -> ~40 (barely blocky)
+    ok, enc = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, quality])
     if ok:
         small = cv2.imdecode(enc, cv2.IMREAD_COLOR)
     mid = cv2.resize(small, (small_w * 2, small_h * 2), interpolation=cv2.INTER_NEAREST)

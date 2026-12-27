@@ -3,6 +3,7 @@ every fault it promises to (docs/DESIGN.md row, docs/specs brief)."""
 import json
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from PIL import Image
@@ -448,6 +449,25 @@ def test_y2k_digicam_degrades_resolution_and_blocks(big_jpg):
     out = S.apply_looks(rgb, [S.LookStep(name="y2k-digicam", strength=1.0)], seed=0)
     assert out.shape == rgb.shape
     assert not np.allclose(out, rgb)
+
+
+def test_y2k_digicam_degrades_at_a_real_instagram_output_size(tmp_path):
+    """AUT-617: `_digicam_fx` used to pick its downsample ratio from an absolute pixel-count target (~1.3 MP),
+    so it was a no-op whenever the array handed in was already smaller than that -- exactly the normal case,
+    because `_place_photo` resizes the photo to its on-canvas tile size (well under 1.3 MP at any Instagram
+    canvas) *before* calling apply_looks. A unit test on a raw, still oversized source (`big_jpg`, 1.92 MP)
+    never caught this. Assert the degrade still shows up after a render at a real output size: a small, already
+    down-sized tile blurs and loses detail relative to the same tile with the look turned off."""
+    img = tmp_path / "photo.jpg"
+    rng = np.random.default_rng(0)
+    # fine per-pixel noise: a blur/resolution loss shows up as a sharp drop in local variance; a colour-only
+    # grade would not touch this at all.
+    Image.fromarray((rng.random((600, 800, 3)) * 255).astype(np.uint8)).save(img, quality=95)
+    rgb = S._load_rgb01(str(img))
+    tile = cv2.resize((rgb * 255).astype(np.uint8), (480, 360), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    plain = S.apply_looks(tile.copy(), [], seed=0)
+    graded = S.apply_looks(tile.copy(), [S.LookStep(name="y2k-digicam", strength=1.0)], seed=0)
+    assert graded.std() < plain.std() * 0.85, "the Y2K look did not measurably soften a tile already at output size"
 
 
 # ---- round 3: default position is over the photo; the OSD stays inside the still, clipped by nothing ----------
