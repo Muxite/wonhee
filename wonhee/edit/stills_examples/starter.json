@@ -1,0 +1,23 @@
+{
+  "canvas": "4:5",
+  "frame": {"kind": "bars", "colour": "#000000"},
+  "text": {"role": "subtitle_narrow", "colour": "#ffffff", "size_px": 46, "shadow": true, "position": "over_photo"},
+  "looks": [{"name": "cinestill-800t", "strength": 0.7}],
+  "slides": [
+    {
+      "photos": [{"src": "photo1.jpg", "shape": "full", "crop": {"focus_x": 0.5, "focus_y": 0.5}}],
+      "frame": {"kind": "none"},
+      "lines": [{"kind": "premise", "text": "adding subtitles to my photos so they look like stills from a movie",
+                 "variant": "tight_centered",
+                 "style": {"role": "subtitle_narrow", "weight": 600, "colour": "#ffffff", "size_px": 60,
+                           "position": "over_photo", "at": [0.5, 0.14], "align": "center", "line_height_em": 1.1}}],
+      "facts": {"true": true, "source": "ask_muk: name the photo and where it was taken"}
+    },
+    {
+      "photos": [{"src": "photo2.jpg", "shape": "16:9", "crop": {"focus_x": 0.5, "focus_y": 0.5}}],
+      "lines": [{"kind": "dialogue",
+                 "turns": [["a", "you brought id, right?"], ["b", "i brought a passport"]]}],
+      "facts": {"true": true, "source": "ask_muk: name the photo and where it was taken"}
+    }
+  ]
+}

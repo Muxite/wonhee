@@ -511,6 +511,19 @@ def board(spec: str | None = None, example: str | None = None, out: str | None =
 
 @mcp.tool()
 @_guard
+def stills(action: str, spec: str | None = None, out: str | None = None, preset: list[str] | None = None) -> str:
+    """Movie stills (AUT-614): flexible subtitles, frames, Y2K overlays and film looks from Muk's own photos.
+    action: example (spec optional; a starter set, or 'list' in preset for every preset name), render (spec:
+    a JSON file; writes one PNG per slide, sheet.jpg and check.json into out, default out/ beside the spec),
+    check (spec: a JSON file to render-then-check, or an already-rendered folder to re-summarise). preset:
+    'kind/name' tokens patching the set-level defaults (frame/white look/vhs-tape text/yellow-narrow), repeatable.
+    Read docs/playbooks/movie-stills.md before writing a spec (how to choose a look, frame and text for a photo)."""
+    ok, text = service.stills(get_settings(), action, spec, out=out, preset=preset)
+    return text if ok else "CHECK FAILED (fix the spec and re-render)\n" + text
+
+
+@mcp.tool()
+@_guard
 def corpus(action: str, format: str | None = None, niche: str | None = None) -> str:
     """The niche corpus. action: status (agent-hours, queue depth, posts, spend), prior (format's median plays with
     n, outlier ratio and fresh_evidence for a content card; give format), rank (rebuild medians, priors, cards and

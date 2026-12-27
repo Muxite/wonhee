@@ -2401,6 +2401,62 @@ def board(settings, spec: str | None = None, *, example: str | None = None, out:
                                                                           for lv, code, msg in s["issues"]))
     return report["fails"] == 0, "\n".join(lines)
 
+def stills(settings, action: str, spec: str | None = None, *, out: str | None = None,
+           preset: list[str] | None = None) -> tuple[bool, str]:
+    """Movie stills (AUT-614): flexible subtitles, frames, Y2K overlays and film looks from a JSON spec.
+    action: `example` (no spec needed: prints a starter set, canvas + bars + dialogue + premise + one look),
+    `render` (writes one PNG per slide, sheet.jpg and check.json into `out`, default out/ beside the spec),
+    `check` (same as render, or just re-summarises an already-rendered folder's check.json when `spec` is a
+    directory, not a file). `preset` patches the set-level defaults before resolving (`frame/white look/vhs-tape
+    text/yellow-narrow`); `wonhee stills example --preset list` lists every preset name."""
+    import json
+
+    from pydantic import ValidationError
+
+    from wonhee.edit import stills as st
+
+    if action == "example":
+        if preset == ["list"] or spec == "list":
+            return True, json.dumps(st.presets(), indent=1)
+        ex = Path(st.__file__).with_name("stills_examples") / "starter.json"
+        return True, ex.read_text(encoding="utf-8")
+    if action not in ("render", "check"):
+        return False, f"unknown action '{action}'; known: example, render, check"
+    if not spec:
+        return False, "give a spec file (wonhee stills example for a starter)"
+    src = Path(spec)
+    if action == "check" and src.is_dir():
+        report = json.loads((src / "check.json").read_text(encoding="utf-8"))
+        return report["fails"] == 0, _stills_report_text(report)
+    if not src.exists():
+        return False, f"no spec file {spec}"
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    if preset:
+        raw = st.apply_preset_args(raw, preset)
+    try:
+        parsed = st.StillsSpec(**raw)
+    except ValidationError as e:
+        return False, f"bad spec: {e}"
+    parsed.resolve(src.parent)
+    missing = [p for p in parsed.image_paths() if not Path(p).exists()]
+    if missing:
+        return False, f"photo not found: {', '.join(missing)}"
+    dst = Path(out) if out else src.parent / "out"
+    report = st.render_set(parsed, dst)
+    return report["fails"] == 0, _stills_report_text(report)
+
+
+def _stills_report_text(report: dict) -> str:
+    lines = [s["png"] for s in report["slides"]] + [report["sheet"]]
+    for i, s in enumerate(report["slides"], 1):
+        lines.append(f"slide {i} ({', '.join(Path(p).name for p in s['sources'])}): "
+                     f"{s['fails']} fail(s), {s['warns']} warn(s)")
+        for lvl, code, msg in s["issues"]:
+            lines.append(f"  {lvl} {code}: {msg}")
+    lines.append(f"total: {report['fails']} fail(s), {report['warns']} warn(s)")
+    return "\n".join(lines)
+
+
 def history(conn, settings, action: str, grep: str | None = None, limit: int = 40, max_usd: float = 1.0,
             dry_run: bool = False, paperclip: bool = True) -> str:
     """Muk's past words to Wonhee: `show` (pull up raw turns, regex filter), `mine` (cheap digests of new turns),

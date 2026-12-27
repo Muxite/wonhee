@@ -664,6 +664,13 @@ def _cmd_board(a, settings) -> int:
     return 0 if ok else 1
 
 
+def _cmd_stills(a, settings) -> int:
+    ok, text = service.stills(settings, a.sub, getattr(a, "spec", None), out=getattr(a, "out", None),
+                              preset=a.preset)
+    print(text)
+    return 0 if ok else 1
+
+
 def _cmd_sponge(a, settings) -> int:
     ok, text = service.sponge(settings, a.action, a.sources, ids=a.id, tag=a.tag, deep=a.deep, note=a.note,
                               max_usd=a.max_usd, engine=a.engine, notes=a.notes, words=not a.no_words,
@@ -1010,6 +1017,23 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--style", choices=["elegant", "chaos", "y2k", "techpunk", "swiss", "win98"], help="re-render the deck in this look")
     s.add_argument("--out", metavar="DIR", help="default: out/ beside the deck")
     s.set_defaults(fn=_cmd_board)
+    s = sub.add_parser("stills", help="movie stills: flexible subtitles, frames, Y2K overlays and film looks "
+                                      "(AUT-614)").add_subparsers(dest="sub", required=True)
+    n = s.add_parser("example", help="a starter spec (canvas + bars + dialogue + premise + one look); "
+                                     "--preset list shows every preset name")
+    n.add_argument("--preset", action="append", help="'list' prints every text/frame/look preset name")
+    n.set_defaults(fn=_cmd_stills)
+    n = s.add_parser("render", help="render a spec: one PNG per slide, sheet.jpg and check.json")
+    n.add_argument("spec", metavar="SPEC.json")
+    n.add_argument("--out", help="default: out/ beside the spec")
+    n.add_argument("--preset", action="append", metavar="KIND/NAME",
+                   help="patch the set-level defaults, e.g. frame/white look/vhs-tape text/yellow-narrow (repeatable)")
+    n.set_defaults(fn=_cmd_stills)
+    n = s.add_parser("check", help="re-run the measured check: SPEC (full render) or an already-rendered OUT dir")
+    n.add_argument("spec", metavar="SPEC.json|OUT_DIR")
+    n.add_argument("--out", help="default: out/ beside the spec")
+    n.add_argument("--preset", action="append", metavar="KIND/NAME")
+    n.set_defaults(fn=_cmd_stills)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")
     s.add_argument("--since", metavar="YYYY-MM-DD", help="only posts observed (grabbed) since this date")
