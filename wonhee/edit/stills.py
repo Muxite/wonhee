@@ -1095,6 +1095,9 @@ def check_slide(img: Image.Image, report: SlideReport, slide: Slide) -> list[tup
         tb = (placed.x0, placed.y0, placed.x1, placed.y1)
         if any(_hit(tb, ob) for ob in report.overlay_boxes):
             issues.append(("fail", "text_overlaps_overlay", f"'{placed.text[:30]}' overlaps the camcorder display"))
+    for placed in report.placed_text:
+        for msg in _crosses_still_edge(placed, report.placed_photos, W, H):
+            issues.append(("fail", "text_crosses_edge", msg))
     for pp in report.placed_photos:
         if pp.upscale > 1.5:
             issues.append(("fail", "upscaled", f"{Path(pp.src).name} upscaled {pp.upscale:.2f}x (over 1.5x)"))
@@ -1103,6 +1106,81 @@ def check_slide(img: Image.Image, report: SlideReport, slide: Slide) -> list[tup
     if report.person_flag == "recognizable":
         issues.append(("warn", "person_recognizable", "slide is flagged person: recognizable"))
     return issues
+
+
+def _crosses_still_edge(placed: _Placed, photos: list[PlacedPhoto], W: int, H: int, tol: float = 2.0) -> list[str]:
+    """Text half on the photo and half on the bar (AUT-617 Y2K slide 8). Fully on the photo or fully in the bar
+    passes. A still that fills the canvas has no bar edge to cross (the canvas-edge checks cover it)."""
+    out = []
+    for pp in photos:
+        bx0, by0, bx1, by1 = pp.dest_box
+        if bx0 <= tol and by0 <= tol and bx1 >= W - tol and by1 >= H - tol:
+            continue
+        overlaps = placed.x0 < bx1 - tol and placed.x1 > bx0 + tol and placed.y0 < by1 - tol and placed.y1 > by0 + tol
+        inside = (placed.x0 >= bx0 - tol and placed.x1 <= bx1 + tol
+                  and placed.y0 >= by0 - tol and placed.y1 <= by1 + tol)
+        if overlaps and not inside:
+            out.append(f"'{placed.text[:30]}' crosses the still's edge: text box "
+                       f"{placed.x0:.0f},{placed.y0:.0f}-{placed.x1:.0f},{placed.y1:.0f} vs photo "
+                       f"{bx0:.0f},{by0:.0f}-{bx1:.0f},{by1:.0f} (put it fully on the photo or fully in the bar)")
+    return out
+
+
+# ---- approved script --------------------------------------------------------------------------------------------
+
+def _norm(t: str) -> str:
+    return " ".join(t.split())
+
+
+def line_texts(line: Line) -> list[str]:
+    """Every string a Line puts on a slide, in reading order."""
+    if line.kind == "dialogue":
+        return [t for _, t in (line.turns or [])]
+    if line.kind == "second_lang":
+        return [t for t in (line.primary, line.secondary) if t]
+    return [line.text] if line.text else []
+
+
+def parse_script(text: str) -> tuple[list[str], dict[str, str]]:
+    """The approved script: one line of slide text per row (blank rows and `#` comments ignored). A deliberate
+    change is a row `approved text => new text :: reason`; the reason is required. Returns (lines, {new: reason})."""
+    lines, allowed = [], {}
+    for raw in text.splitlines():
+        row = raw.strip()
+        if not row or row.startswith("#"):
+            continue
+        if "=>" in row:
+            old, rest = row.split("=>", 1)
+            new, _, reason = rest.partition("::")
+            lines.append(_norm(old))
+            allowed[_norm(new)] = _norm(reason)
+        else:
+            lines.append(_norm(row))
+    return lines, allowed
+
+
+def check_script(slide_texts: list[list[str]], script: tuple[list[str], dict[str, str]]) -> list[list[tuple[str, str, str]]]:
+    """Per slide: a fail for each text not in the approved script (printing the closest approved line next to it),
+    unless it is listed as a deliberate change with a reason. Compared after collapsing whitespace, case kept."""
+    import difflib
+    approved, allowed = script
+    aset = set(approved)
+    out = []
+    for texts in slide_texts:
+        rows = []
+        for t in texts:
+            n = _norm(t)
+            if n in aset:
+                continue
+            if n in allowed:
+                if not allowed[n]:
+                    rows.append(("fail", "script_change_no_reason", f"'{n}' is a listed change but gives no reason (:: why)"))
+                continue
+            near = difflib.get_close_matches(n, approved, n=1, cutoff=0.0)
+            rows.append(("fail", "script_mismatch", f"slide says: {n!r}\n      approved:  {near[0]!r}" if near
+                         else f"slide says: {n!r}\n      approved:  (nothing close)"))
+        out.append(rows)
+    return out
 
 
 def _contrast_rows(graded_img: Image.Image, plain_img: Image.Image, placed: list[_Placed]) -> list[dict]:
@@ -1121,13 +1199,20 @@ def _contrast_rows(graded_img: Image.Image, plain_img: Image.Image, placed: list
 
 # ---- full set render -------------------------------------------------------------------------------------------
 
-def render_set(spec: StillsSpec, out: Path, stem: str = "slide") -> dict:
+def render_set(spec: StillsSpec, out: Path, stem: str = "slide", script: str | None = None) -> dict:
+    """`script`: the approved subtitle text (see parse_script); any slide text that differs is a fail."""
     out.mkdir(parents=True, exist_ok=True)
+    script_rows = None
+    if script is not None:
+        script_rows = check_script([[t for ln in sl.lines for t in line_texts(ln)] for sl in spec.slides],
+                                   parse_script(script))
     report = {"slides": [], "fails": 0, "warns": 0}
     thumbs = []
     for i, slide in enumerate(spec.slides, 1):
         img, slide_report = render_slide(spec, slide, i, seed=i)
         issues = check_slide(img, slide_report, slide)
+        if script_rows is not None:
+            issues += script_rows[i - 1]
 
         # legibility: the same slide with no text lines drawn, to diff against
         plain_slide = slide.model_copy(update={"lines": []})
@@ -1149,6 +1234,8 @@ def render_set(spec: StillsSpec, out: Path, stem: str = "slide") -> dict:
         })
         thumbs.append(img)
 
+    from wonhee.edit import carousel
+    report["edges"] = str(carousel.edge_sheet([Path(x["png"]) for x in report["slides"]], out / "edges.jpg"))
     sheet = _contact_sheet(thumbs)
     sheet_path = out / "sheet.jpg"
     sheet.save(sheet_path, quality=90)

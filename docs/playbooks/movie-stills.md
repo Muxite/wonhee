@@ -89,6 +89,32 @@ Run `wonhee stills check set.json` (or re-point it at an already-rendered `out/`
 a `fail` blocks hand-off. `over_twelve_words` and `over_two_lines` are warnings on purpose — a slide that trips
 them isn't wrong, it's asking you to look at it once more before it ships.
 
+## Four checks (AUT-675)
+
+The Toronto posts (AUT-617, AUT-622) each passed review with a fault a session then fixed by hand. The check now
+catches three of the four automatically; the fourth stays a reviewer line, deliberately, because no automatic
+detector works on it (tried, below).
+
+1. **Script match.** Pass `--script approved.txt` (one approved slide-text line per row) to `render`/`check`; any
+   slide text that differs from the approved script is a `script_mismatch` fail printing both lines. A deliberate
+   change is a row `approved text => new text :: reason`; the reason is required or it fails as
+   `script_change_no_reason`. This is what would have caught the four reworded subtitle lines that got reported as
+   "one wording trim."
+2. **Text crossing the still's edge.** `text_crosses_edge` fails when a text box overlaps a letterboxed still's own
+   edge without sitting fully inside it or fully outside it (in the bar) — the Y2K slide 8 fault, where text sat
+   half on the photo, half on the bar.
+3. **Cut subjects at the frame edge.** No automatic check: an MSER-based "text touching the exact border pixel"
+   detector was tried on the real AUT-622 slide 10 case (the cut `O` of a sign) and does not work — it missed the
+   real fault (dark night photo, the cut letter produced no MSER region at all) and fired constantly on ordinary
+   scenery edges (sky, building lines, windows). Instead, `render`/`check` and the standalone `carousel` check (3,
+   below) always write `edges.jpg`: each slide's four borders enlarged to the same width, in order, for a human to
+   scan. The reviewer checklist (`wonhee-reviewer/ROLE.md`) now asks for one line per slide on what each edge cuts.
+4. **Finished carousel: consistent, large-enough size.** `wonhee stills carousel FOLDER` (any tool, not just this
+   engine) checks every slide image is the same size and at least 1080 px wide, and writes `edges.jpg` for check 3.
+   This is what would have caught `darkroom crop --long 1080` giving an 864px-wide slide from a 4:5 portrait source
+   (`long` limits the *long* side, so a portrait crop comes out narrower than 1080 — `darkroom crop` now warns on
+   this itself when the result is under 1080 and `long` was given).
+
 ## Looks grade the photo, not the frame
 
 By default a look stack only touches the placed still's own pixels; bars and border keep their exact colour

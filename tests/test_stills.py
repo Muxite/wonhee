@@ -580,3 +580,69 @@ def test_date_stamp_at_bottom_prefers_the_bottom_right_corner():
 def test_default_text_has_a_thin_outline_and_shadow_but_no_box_or_scrim():
     st = S.TextStyle()
     assert 1.0 <= st.outline_px <= 2.5 and st.shadow and not st.box and st.scrim == 0
+
+
+# ---- AUT-675: photo post checks -------------------------------------------------------------------------------
+
+def _line_spec(photo: Path, text: str, pos: dict | None = None) -> "S.StillsSpec":
+    style = {"position": "over_photo", **(pos or {})}
+    return S.StillsSpec(**_spec(photo, slides=[{
+        "photos": [{"src": str(photo), "shape": "16:9"}],
+        "lines": [{"kind": "narration", "text": text, "style": style}],
+        "facts": {"true": True, "source": "test"}}]))
+
+
+def _codes(report):
+    return [i[1] for s in report["slides"] for i in s["issues"]]
+
+
+def test_script_mismatch_fails_and_prints_both_lines(big_jpg, tmp_path):
+    spec = _line_spec(big_jpg, "a quiet road")
+    r = S.render_set(spec, tmp_path / "bad", script="a quiet street\n")
+    assert "script_mismatch" in _codes(r)
+    msg = next(i[2] for i in r["slides"][0]["issues"] if i[1] == "script_mismatch")
+    assert "a quiet road" in msg and "a quiet street" in msg
+
+
+def test_script_match_passes(big_jpg, tmp_path):
+    r = S.render_set(_line_spec(big_jpg, "a quiet  street"), tmp_path, script="# approved\na quiet street\n")
+    assert not [c for c in _codes(r) if c.startswith("script")]
+
+
+def test_script_listed_change_needs_a_reason(big_jpg, tmp_path):
+    spec = _line_spec(big_jpg, "a quiet road")
+    ok = S.render_set(spec, tmp_path / "a", script="a quiet street => a quiet road :: street was wrong, it is a road\n")
+    assert not [c for c in _codes(ok) if c.startswith("script")]
+    bad = S.render_set(spec, tmp_path / "b", script="a quiet street => a quiet road\n")
+    assert "script_change_no_reason" in _codes(bad)
+
+
+def test_text_crossing_the_still_edge_fails(big_jpg, tmp_path):
+    # 16:9 still letterboxed in 4:5: photo box y ~ 394..1006 of 1350. Text centred on the top edge crosses it.
+    probe = S.render_slide(_line_spec(big_jpg, "x"), _line_spec(big_jpg, "x").slides[0], 1)[1].placed_photos[0].dest_box
+    edge_y = probe[1] / 1350
+    bad = _line_spec(big_jpg, "half on half off", {"at": [0.5, edge_y]})
+    assert "text_crosses_edge" in _codes(S.render_set(bad, tmp_path / "bad"))
+    on_photo = _line_spec(big_jpg, "all on the photo")
+    assert "text_crosses_edge" not in _codes(S.render_set(on_photo, tmp_path / "ok"))
+    in_bar = _line_spec(big_jpg, "all in the bar", {"at": [0.5, 0.95]})
+    assert "text_crosses_edge" not in _codes(S.render_set(in_bar, tmp_path / "bar"))
+
+
+def test_render_writes_edge_sheet(big_jpg, tmp_path):
+    r = S.render_set(_line_spec(big_jpg, "hi"), tmp_path)
+    assert Path(r["edges"]).exists()
+
+
+def test_carousel_size_check(tmp_path):
+    from wonhee.edit import carousel
+    for n, size in (("s1.jpg", (1080, 1350)), ("s2.jpg", (1080, 1350))):
+        Image.new("RGB", size, "gray").save(tmp_path / n)
+    assert carousel.check_folder(tmp_path)["fails"] == 0
+    assert (tmp_path / "edges.jpg").exists()
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    Image.new("RGB", (864, 1080)).save(bad / "s1.jpg")
+    Image.new("RGB", (1080, 1350)).save(bad / "s2.jpg")
+    codes = [i[1] for i in carousel.check_folder(bad)["issues"]]
+    assert "slide_too_narrow" in codes and "slide_size_differs" in codes

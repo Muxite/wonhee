@@ -666,7 +666,7 @@ def _cmd_board(a, settings) -> int:
 
 def _cmd_stills(a, settings) -> int:
     ok, text = service.stills(settings, a.sub, getattr(a, "spec", None), out=getattr(a, "out", None),
-                              preset=a.preset)
+                              preset=getattr(a, "preset", None), script=getattr(a, "script", None))
     print(text)
     return 0 if ok else 1
 
@@ -1027,6 +1027,8 @@ def _parser() -> argparse.ArgumentParser:
     n = s.add_parser("render", help="render a spec: one PNG per slide, sheet.jpg and check.json")
     n.add_argument("spec", metavar="SPEC.json")
     n.add_argument("--out", help="default: out/ beside the spec")
+    n.add_argument("--script", help="approved subtitle lines (text file); slide text that differs fails. A deliberate "
+                                    "change is a row `old => new :: reason`")
     n.add_argument("--preset", action="extend", nargs="+", default=None, metavar="KIND/NAME",
                    help="patch the set-level defaults, e.g. frame/white look/vhs-tape text/yellow-narrow "
                         "(several tokens per flag, or repeat the flag)")
@@ -1034,7 +1036,13 @@ def _parser() -> argparse.ArgumentParser:
     n = s.add_parser("check", help="re-run the measured check: SPEC (full render) or an already-rendered OUT dir")
     n.add_argument("spec", metavar="SPEC.json|OUT_DIR")
     n.add_argument("--out", help="default: out/ beside the spec")
+    n.add_argument("--script", help="approved subtitle lines (see render --script)")
     n.add_argument("--preset", action="extend", nargs="+", default=None, metavar="KIND/NAME")
+    n.set_defaults(fn=_cmd_stills)
+    n = s.add_parser("carousel", help="finished carousel folder (any tool): same size, at least 1080 wide; "
+                                      "writes edges.jpg for the per-slide edge check")
+    n.add_argument("spec", metavar="FOLDER")
+    n.add_argument("--out", help="edges sheet path (default: edges.jpg in the folder)")
     n.set_defaults(fn=_cmd_stills)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")

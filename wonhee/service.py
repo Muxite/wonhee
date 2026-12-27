@@ -2402,13 +2402,16 @@ def board(settings, spec: str | None = None, *, example: str | None = None, out:
     return report["fails"] == 0, "\n".join(lines)
 
 def stills(settings, action: str, spec: str | None = None, *, out: str | None = None,
-           preset: list[str] | None = None) -> tuple[bool, str]:
+           preset: list[str] | None = None, script: str | None = None) -> tuple[bool, str]:
     """Movie stills (AUT-614): flexible subtitles, frames, Y2K overlays and film looks from a JSON spec.
     action: `example` (no spec needed: prints a starter set, canvas + bars + dialogue + premise + one look),
     `render` (writes one PNG per slide, sheet.jpg and check.json into `out`, default out/ beside the spec),
     `check` (same as render, or just re-summarises an already-rendered folder's check.json when `spec` is a
     directory, not a file). `preset` patches the set-level defaults before resolving (`frame/white look/vhs-tape
-    text/yellow-narrow`); `wonhee stills example --preset list` lists every preset name."""
+    text/yellow-narrow`); `wonhee stills example --preset list` lists every preset name.
+    `script` (AUT-675): a text file of the approved subtitle lines; slide text that differs is a fail printing both.
+    `carousel` (spec = a folder of finished slide images, any tool): every slide the same size and at least 1080 px
+    wide, and writes edges.jpg (each slide's four borders enlarged) for the reviewer's per-slide edge line."""
     import json
 
     from pydantic import ValidationError
@@ -2420,8 +2423,18 @@ def stills(settings, action: str, spec: str | None = None, *, out: str | None = 
             return True, json.dumps(st.presets(), indent=1)
         ex = Path(st.__file__).with_name("stills_examples") / "starter.json"
         return True, ex.read_text(encoding="utf-8")
+    if action == "carousel":
+        from wonhee.edit import carousel
+        if not spec or not Path(spec).is_dir():
+            return False, "carousel: give the folder of finished slide images"
+        r = carousel.check_folder(Path(spec), Path(out) if out else None)
+        lines = [f"{len(r['slides'])} slides: {', '.join(r['slides'])}", f"edges: {r['edges']}"]
+        lines += [f"  {lvl} {code}: {msg}" for lvl, code, msg in r["issues"]]
+        lines.append(f"total: {r['fails']} fail(s). Reviewer: open edges.jpg and write one line per slide on what "
+                     "each edge cuts (a sign letter, a hand, a face, none).")
+        return r["fails"] == 0, "\n".join(lines)
     if action not in ("render", "check"):
-        return False, f"unknown action '{action}'; known: example, render, check"
+        return False, f"unknown action '{action}'; known: example, render, check, carousel"
     if not spec:
         return False, "give a spec file (wonhee stills example for a starter)"
     src = Path(spec)
@@ -2442,12 +2455,14 @@ def stills(settings, action: str, spec: str | None = None, *, out: str | None = 
     if missing:
         return False, f"photo not found: {', '.join(missing)}"
     dst = Path(out) if out else src.parent / "out"
-    report = st.render_set(parsed, dst)
+    if script and not Path(script).exists():
+        return False, f"no script file {script}"
+    report = st.render_set(parsed, dst, script=Path(script).read_text(encoding="utf-8") if script else None)
     return report["fails"] == 0, _stills_report_text(report)
 
 
 def _stills_report_text(report: dict) -> str:
-    lines = [s["png"] for s in report["slides"]] + [report["sheet"]]
+    lines = [s["png"] for s in report["slides"]] + [report["sheet"]] + ([report["edges"]] if report.get("edges") else [])
     for i, s in enumerate(report["slides"], 1):
         lines.append(f"slide {i} ({', '.join(Path(p).name for p in s['sources'])}): "
                      f"{s['fails']} fail(s), {s['warns']} warn(s)")
@@ -4076,7 +4091,10 @@ def darkroom(action: str, photo: str | None = None, *, name: str = "main", folde
             cname = book.clean_name(crop_name or ratio)
             e = book.save(f, e.model_copy(update={"crops": e.crops | {cname: box}}), by, e.rev, why)
             outs = export.crops(s, f, [cname], long)
-            return True, str(desk.folder / outs[0].file)
+            w, h = outs[0].size
+            note = (f"\nWARNING: {w}x{h} is under 1080 px wide; `long` limits the LONG side, so a portrait crop "
+                    f"comes out narrower. Use long={round(1080 * max(w, h) / w)} for 1080 wide." if w < 1080 and long else "")
+            return True, str(desk.folder / outs[0].file) + note
     except book.Conflict as exc:
         return False, str(exc)
     except (ValueError, FileExistsError, FileNotFoundError, PermissionError, RuntimeError, OSError) as exc:
