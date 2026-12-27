@@ -81,24 +81,40 @@ def _lofi_repost(k: float) -> list[str]:
             f"curves=all='0/{_f(0.035 * k)} 1/{_f(1 - 0.02 * k)}'"]
 
 
-def lofi_repost_extra(width: int, height: int, intensity: float) -> list[str]:
+def lofi_repost_extra(intensity: float) -> list[str]:
     """The part of `lofi_repost` a colour grade can't give: real resolution loss (downsample then upsample back,
     softening fine texture into mush while bigger edges stay firmer -- the reference's shirt/skin/wood smear) and
-    temporal motion smear (`tmix`, blending the current frame with the previous one so a fast hand or knife drags
-    a trail, matching the reference's moving-vs-still detail ratio). Needs the frame's own width/height, which
-    `PRESETS`'s `Callable[[float], list[str]]` grade functions don't take, so this stays outside `filter_chain`
-    and the `look` node splices it in before the grade (same pattern as `box_filter`). No-op at intensity 0.
+    temporal motion smear (`tmix`, blending the current frame with its last two so a fast hand or knife drags a
+    trail, current frame always weighted highest so the trail reads as motion blur, not a backwards-lagging
+    double exposure). `PRESETS`'s `Callable[[float], list[str]]` grade functions take only `intensity`, so this
+    stays outside `filter_chain` and the `look` node splices it in before the grade (same pattern as
+    `box_filter`). No-op at intensity 0.
+
+    Fixed 2026-12-27 (review on AUT-621): this used to take the frame's own width/height and bake literal
+    pixel sizes into the scale filters. `media.probe`'s width/height are the file's *coded* dimensions, taken
+    before ffmpeg applies a rotation side-data (e.g. a portrait phone clip stored sideways, `rotation=-90`);
+    ffmpeg auto-rotates the decoded frame before `-vf` runs, so scaling back to the coded (pre-rotation) size
+    stretched every such clip into the wrong aspect ratio. Using `iw`/`ih` (the filter's own, already-rotated
+    runtime frame size) in both the downscale and the upscale-back expressions needs no caller-supplied
+    dimensions at all, so there is nothing left to get out of sync with rotation.
     """
     if intensity <= 0:
         return []
     k = min(2.0, intensity)
     frac = max(0.10, 1 - 0.55 * k)
-    dw, dh = max(16, round(width * frac) // 2 * 2), max(16, round(height * frac) // 2 * 2)
-    parts = [f"scale={dw}:{dh}:flags=bilinear", f"scale={width}:{height}:flags=bilinear"]
+    # trunc(.../2)*2 keeps both dimensions even (required for yuv420p); iw/ih in the *second* scale are the
+    # already-downscaled frame's own size, so dividing by the same `frac` recovers (to within integer rounding)
+    # whatever size the frame actually was at the first scale -- never a literal, possibly-unrotated number.
+    down = f"scale=trunc(iw*{_f(frac)}/2)*2:trunc(ih*{_f(frac)}/2)*2:flags=bilinear"
+    up = f"scale=trunc(iw/{_f(frac)}/2)*2:trunc(ih/{_f(frac)}/2)*2:flags=bilinear"
+    parts = [down, up]
     blur = 0.6 * k
     if blur > 0.01:
         parts.append(f"gblur=sigma={_f(blur)}:steps=1")
-    parts.append(f"tmix=frames=2:weights='{_f(k)} 1'")  # k=0 skipped above; k=1 even mix, k=2 previous-heavy
+    # tmix weights go oldest -> newest; the current frame is always the largest (3) so a moving object's
+    # latest position stays the sharpest point and earlier positions fade behind it, instead of a hard 2-frame
+    # double exposure (equal weights) or a past-heavy ghost that lags behind where the subject actually is.
+    parts.append(f"tmix=frames=3:weights='{_f(0.6 * k)} {_f(1.2 * k)} 3'")
     return parts
 
 

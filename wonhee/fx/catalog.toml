@@ -1504,7 +1504,12 @@ engine = ""
 [[technique]]
 id = "base_grade"
 name = "Base grade / LUT / film look"
-aliases = ["grade", "lut", "film look", "colour correct"]
+# AUT-621 (2026-12-27): the low-quality-repost look (preset `lofi_repost`) is a `base_grade` preset, not a
+# new technique -- it reuses this entry's engine and the `look` node end to end. Its resolution-loss/motion-
+# smear part (not expressible as a plain colour grade) is `lofi_repost_extra`, spliced into the node's filter
+# graph the same way the existing `box_filter` letterbox already is; see wonhee/edit/looks.py and
+# data/projects/2026-12-27-lowq-look/LOOK.md for the measurements and why lofi_cam wasn't enough.
+aliases = ["grade", "lut", "film look", "colour correct", "low quality look", "reposted video", "lofi repost"]
 section = "colour"
 kind = "effect"
 chain = []

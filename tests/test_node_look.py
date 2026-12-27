@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 import pytest
@@ -98,39 +99,69 @@ def test_lofi_cam_is_valid_ffmpeg_and_mutes_a_frame(tmp_path):
 # ---- AUT-621 lofi_repost (low-quality-look): resolution loss + motion smear, not just a colour filter ----------
 
 def test_lofi_repost_extra_is_a_noop_at_zero():
-    assert lofi_repost_extra(1080, 1920, 0) == []
+    assert lofi_repost_extra(0) == []
 
 
-def test_lofi_repost_extra_downscales_more_and_smears_more_as_intensity_rises():
-    e_lo = lofi_repost_extra(1000, 1000, 0.3)
-    e_mid = lofi_repost_extra(1000, 1000, 1.0)
-    e_hi = lofi_repost_extra(1000, 1000, 2.0)
-
-    def down_w(parts):
-        return int(parts[0].split("=")[1].split(":")[0])
-    assert down_w(e_lo) > down_w(e_mid) > down_w(e_hi)  # more intensity -> smaller intermediate -> more mush
-    for parts in (e_lo, e_mid, e_hi):
-        assert parts[1] == "scale=1000:1000:flags=bilinear"  # always restored to the original frame size
-        assert parts[-1].startswith("tmix=frames=2:weights=")
-    assert "tmix=frames=2:weights='0.3 1'" == e_lo[-1]
-    assert "tmix=frames=2:weights='1 1'" == e_mid[-1]
-    assert "tmix=frames=2:weights='2 1'" == e_hi[-1]
+def test_lofi_repost_extra_never_bakes_in_a_literal_frame_size():
+    # review fix: a literal width/height here is what stretched rotated portrait clips (the coded, pre-rotation
+    # dims probed from the file don't match ffmpeg's already-auto-rotated runtime frame). Every scale must be
+    # expressed relative to the filter's own iw/ih, never a number.
+    for parts in (lofi_repost_extra(0.3), lofi_repost_extra(1.0), lofi_repost_extra(2.0)):
+        for p in parts[:2]:
+            assert p.startswith("scale=") and "iw" in p and "ih" in p
+            assert not re.search(r"scale=\d+:\d+", p)
 
 
-def test_lofi_repost_extra_never_shrinks_the_intermediate_below_16px():
-    parts = lofi_repost_extra(20, 20, 2.0)
-    dw, dh = (int(x) for x in parts[0].split("=")[1].split(":")[:2])
-    assert dw >= 16 and dh >= 16
+def test_lofi_repost_extra_downscales_more_as_intensity_rises():
+    def frac(parts):
+        return float(re.search(r"scale=trunc\(iw\*([\d.]+)/2\)\*2", parts[0]).group(1))
+    assert frac(lofi_repost_extra(0.3)) > frac(lofi_repost_extra(1.0)) > frac(lofi_repost_extra(2.0))
 
 
-def test_lofi_repost_video_node_keeps_duration_and_audio(conn, settings, tiny_video):
+def test_lofi_repost_extra_tmix_keeps_the_current_frame_weighted_highest():
+    # review fix: weights used to be '{k} 1' (oldest, newest) with frames=2, so at k > 1 the *older* frame
+    # outweighed the current one -- a ghost that lags behind the subject's real position, not a motion smear.
+    for k in (0.3, 1.0, 2.0):
+        parts = lofi_repost_extra(k)
+        m = re.search(r"tmix=frames=(\d+):weights='([\d. ]+)'", parts[-1])
+        assert m is not None
+        weights = [float(x) for x in m.group(2).split()]
+        assert len(weights) == int(m.group(1))
+        assert weights[-1] == max(weights)  # current (last) frame is never outweighed by an older one
+    assert float(re.search(r"weights='[\d. ]* ([\d.]+)'", lofi_repost_extra(2.0)[-1]).group(1)) == 3
+
+
+def test_lofi_repost_video_node_keeps_duration_audio_and_orientation(conn, settings, tiny_video):
     sha = store_video(conn, settings, tiny_video)
     rid, status = run_chain(conn, settings, [{"id": "l", "node": "look", "in": {"video": sha},
                                               "params": {"preset": "lofi_repost", "encoder": "x264"}}], fake_deps())
     assert status == "done" and "ENCODER_FALLBACK" not in flags(conn, rid, "l")
     src, dst = media.path_for(settings.media_dir, sha), media.path_for(settings.media_dir, out(conn, rid, "l", "video"))
-    assert abs(media.probe(dst).duration_ms - media.probe(src).duration_ms) < 200
+    s_info, d_info = media.probe(src), media.probe(dst)
+    assert abs(d_info.duration_ms - s_info.duration_ms) < 200
     assert media.has_audio(dst) == media.has_audio(src)
+    # aspect ratio preserved (within rounding): a rotation bug stretched this ~3x off on a portrait source
+    assert abs((d_info.width / d_info.height) - (s_info.width / s_info.height)) < 0.05
+
+
+def test_lofi_repost_does_not_stretch_a_rotated_portrait_clip(conn, settings, tmp_path):
+    import shutil
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    # a landscape-coded file tagged rotate=90, the way a portrait phone recording is actually stored: ffmpeg's
+    # decoder auto-rotates it to a portrait display frame before any -vf filter runs, so a literal width/height
+    # taken from the coded (pre-rotation) probe is the wrong shape -- this is the exact failure the review found.
+    raw = tmp_path / "rotated.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x568:d=0.5:r=10",
+                    "-metadata:s:v:0", "rotate=90", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(raw)], check=True)
+    sha = store_video(conn, settings, raw)
+    rid, status = run_chain(conn, settings, [{"id": "l", "node": "look", "in": {"video": sha},
+                                              "params": {"preset": "lofi_repost", "intensity": 1.5,
+                                                         "encoder": "x264"}}], fake_deps())
+    assert status == "done"
+    dst = media.path_for(settings.media_dir, out(conn, rid, "l", "video"))
+    info = media.probe(dst)
+    assert info.height > info.width  # still portrait (display: 568w x 320h coded, rotated -> 320w x 568h shown)
 
 
 def test_lofi_repost_at_zero_intensity_skips_resample_and_smear(conn, settings, tiny_video):
