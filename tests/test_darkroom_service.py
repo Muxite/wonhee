@@ -193,3 +193,33 @@ def test_check_false_positive_on_a_very_smooth_unedited_frame(photo):
     design: docs/specs/2026-12-26-darkroom-design.md Not done."""
     ok, text = service.darkroom("check", str(photo))
     assert ok and "plastic" in text  # locks in the known behaviour so a future fix to check.py updates this test, not silently
+
+
+# ---- AUT-675: crop --long on a portrait can come out narrower than `long` itself ------------------------------
+
+@pytest.fixture
+def portrait_photo(tmp_path):
+    """A 4:5 portrait source (1000x1250): a `4x5` crop keeps the whole frame, so `long` (which caps the LONG
+    side, the height here) can give a width well under 1080 -- the AUT-617 bug."""
+    shoot = tmp_path / "shoot"
+    shoot.mkdir()
+    return jpeg(shoot / "p.jpg", w=1000, h=1250)
+
+
+def test_crop_long_under_1080_wide_warns(portrait_photo):
+    ok, path = service.darkroom("crop", str(portrait_photo), ratio="4x5", long=1080)
+    assert ok and "WARNING" in path and "864" in path
+
+
+def test_crop_long_at_source_width_does_not_warn(tmp_path):
+    """A photo already >=1080 wide (no shrink needed, or a `long` that doesn't shrink past 1080) never warns."""
+    shoot = tmp_path / "shoot"
+    shoot.mkdir()
+    big = jpeg(shoot / "big.jpg", w=1200, h=1500)
+    ok, path = service.darkroom("crop", str(big), ratio="4x5", long=1500)
+    assert ok and "WARNING" not in path
+
+
+def test_crop_with_no_long_does_not_warn(portrait_photo):
+    ok, path = service.darkroom("crop", str(portrait_photo), ratio="4x5")
+    assert ok and "WARNING" not in path

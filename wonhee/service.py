@@ -2439,6 +2439,10 @@ def stills(settings, action: str, spec: str | None = None, *, out: str | None = 
         return False, "give a spec file (wonhee stills example for a starter)"
     src = Path(spec)
     if action == "check" and src.is_dir():
+        if script:
+            return False, ("`check` on an already-rendered folder only re-summarises its check.json, which does "
+                            "not keep each slide's text; `--script` needs the original spec file to re-render "
+                            "against (`wonhee stills check SPEC.json --script ...`).")
         report = json.loads((src / "check.json").read_text(encoding="utf-8"))
         return report["fails"] == 0, _stills_report_text(report)
     if not src.exists():

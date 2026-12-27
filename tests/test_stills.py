@@ -634,6 +634,21 @@ def test_render_writes_edge_sheet(big_jpg, tmp_path):
     assert Path(r["edges"]).exists()
 
 
+def test_check_on_rendered_folder_rejects_script_instead_of_ignoring_it(tiny_jpg, tmp_path, settings):
+    """AUT-675: `check` on an already-rendered folder only re-summarises check.json, which has no per-slide text,
+    so passing --script there must not be silently ignored."""
+    spec_dir = tmp_path / "set"
+    spec_dir.mkdir()
+    (spec_dir / "photo1.jpg").write_bytes(tiny_jpg.read_bytes())
+    (spec_dir / "photo2.jpg").write_bytes(tiny_jpg.read_bytes())
+    raw = json.loads((Path(S.__file__).with_name("stills_examples") / "starter.json").read_text())
+    (spec_dir / "set.json").write_text(json.dumps(raw))
+    _, render_text = service.stills(settings, "render", str(spec_dir / "set.json"), out=str(spec_dir / "out"))
+    assert (spec_dir / "out" / "check.json").exists(), render_text
+    ok, text = service.stills(settings, "check", str(spec_dir / "out"), script="x\n")
+    assert not ok and "SPEC.json" in text
+
+
 def test_carousel_size_check(tmp_path):
     from wonhee.edit import carousel
     for n, size in (("s1.jpg", (1080, 1350)), ("s2.jpg", (1080, 1350))):
