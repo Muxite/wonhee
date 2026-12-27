@@ -16,14 +16,14 @@ Round 2 (reviewer `b9865eb2`, 2026-12-27): a look grades only the photo tile, ne
 slide opts in (`Frame.grade_frame`, for tape styles that want the whole frame graded); `over_photo` text anchors
 to the placed still's own pixel box, not the canvas; a line's `style` merges onto the slide/set default field by
 field (pydantic `model_fields_set`), so setting only `size_px` on a line no longer resets its font role; invented
-timecode/tape-counter readings are refused like `date_stamp`, with a `clock_offset_minutes` to correct a known-
+timecode/tape-counter readings are refused like `date_stamp`, with per-camera `clock_offsets` to correct a known-
 wrong camera clock; `--preset` takes several tokens per flag; wrapping never leaves an orphan last word.
 """
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -100,12 +100,12 @@ class Frame(BaseModel):
 class Overlay(BaseModel):
     """Y2K / camcorder on-screen-display elements, each independently on or off. `date_stamp`, `timecode` and
     `tape_counter` each need a real reading (EXIF capture time, or an explicit `*_text`/`*_n` override); refused
-    rather than inventing one. `clock_offset_minutes` corrects a camera clock known to be wrong (e.g. "the Sony
+    rather than inventing one. `clock_offsets` (EXIF Model substring -> minutes) corrects a camera clock known to be wrong (e.g. "the Sony
     ran one hour behind") before it is used as the date stamp; it does not apply to an explicit override."""
     model_config = ConfigDict(extra="forbid")
     date_stamp: bool = False
     date_stamp_text: str | None = None  # overrides EXIF when given (e.g. an edited slide with no EXIF left)
-    clock_offset_minutes: int = Field(default=0, ge=-1440, le=1440)
+    clock_offsets: dict[str, int] = {}  # EXIF Model substring -> minutes; a photo from any other camera gets 0
     rec_dot: bool = False
     timecode: bool = False
     timecode_text: str | None = None  # required to draw; refused (not invented) when absent
@@ -139,7 +139,7 @@ class TextStyle(BaseModel):
     letter_spacing_em: float = 0.0
     line_height_em: float = 1.25
     colour: str = "#ffffff"
-    outline_px: float = 0.0
+    outline_px: float = 1.6  # thin dark outline: what real subtitles carry
     outline_colour: str = "#000000"
     shadow: bool = True
     shadow_offset: tuple[float, float] = (0.0, 2.0)
@@ -149,7 +149,7 @@ class TextStyle(BaseModel):
     box: bool = False
     box_colour: str = "#000000"
     box_opacity: float = Field(default=0.55, ge=0, le=1)
-    scrim: float = Field(default=0.5, ge=0, le=1)  # soft dim wash behind the block; 0 = off
+    scrim: float = Field(default=0.0, ge=0, le=1)  # soft dim wash behind the block; 0 = off
     align: Literal["left", "center", "right"] = "center"
     position: Position = "over_photo"
     at: tuple[float, float] | None = None  # exact centre, fractions of the canvas; overrides `position`
@@ -396,6 +396,8 @@ class _Placed:
     x0: float = 0.0                # the block's real left edge (depends on align/anchor, not just centre-width/2)
     x1: float = 0.0                # the block's real right edge
     colours: list[str] | None = None  # per-line colour override (dialogue)
+    y0: float = 0.0                # real top/bottom of the drawn block
+    y1: float = 0.0
 
 
 def _bbox(ax: float, anchor: str, widest: float) -> tuple[float, float]:
@@ -497,7 +499,7 @@ def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int,
         _draw_tracked(draw, (ax, y), ln, font, style.colour, tracking_px, anchor,
                       stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
     x0, x1 = _bbox(ax, anchor, widest)
-    return _Placed(text, round(px), style, (cx, cy), lines, widest, x0, x1)
+    return _Placed(text, round(px), style, (cx, cy), lines, widest, x0, x1, y0=y0, y1=y0 + block_h)
 
 
 def _rgba(colour: str, opacity: float) -> tuple[int, int, int, int]:
@@ -561,7 +563,7 @@ def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: in
                       stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
     text = " / ".join(t for _, t in raw)
     x0, x1 = _bbox(ax, anchor, widest)
-    return [_Placed(text, round(px), style, (cx, cy), [l for _, l in wrapped], widest, x0, x1, colours)]
+    return [_Placed(text, round(px), style, (cx, cy), [l for _, l in wrapped], widest, x0, x1, colours, y0=y0, y1=y0 + block_h)]
 
 
 def _draw_second_lang(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
@@ -637,7 +639,7 @@ def _draw_premise(img: Image.Image, line: Line, style: TextStyle, W: int, H: int
         x0, x1 = cx - max_px / 2, cx + max_px / 2
     else:
         x0, x1 = _bbox(ax, anchor, widest)
-    return [_Placed(line.text, round(px), st, (cx, cy), lines, widest, x0, x1)]
+    return [_Placed(line.text, round(px), st, (cx, cy), lines, widest, x0, x1, y0=y0, y1=y0 + block_h)]
 
 
 _DRAW = {"narration": _draw_narration, "sfx": _draw_sfx, "dialogue": _draw_dialogue,
@@ -723,6 +725,19 @@ def _exif_datetime(src: str):
     return None
 
 
+def _exif_model(src: str) -> str:
+    try:
+        return str(Image.open(src).getexif().get(0x0110) or "")
+    except Exception:
+        return ""
+
+
+def _camera_offset(src: str, offsets: dict[str, int]) -> int:
+    """Minutes to add for the camera that took `src` (case-insensitive EXIF Model substring match); 0 if none match."""
+    model = _exif_model(src).lower()
+    return next((m for key, m in offsets.items() if model and key.lower() in model), 0)
+
+
 def _offset_datetime(text: str, minutes: int) -> str:
     """Corrects a camera clock known to be wrong by a fixed amount (e.g. "ran one hour behind"); a string that
     isn't an EXIF `YYYY:MM:DD HH:MM:SS` timestamp (an explicit override, say) passes through unchanged."""
@@ -735,12 +750,22 @@ def _offset_datetime(text: str, minutes: int) -> str:
     return (dt + timedelta(minutes=minutes)).strftime("%Y:%m:%d %H:%M:%S")
 
 
+Box4 = tuple[float, float, float, float]
+
+
+def _hit(a: Box4, b: Box4, gap: float = 0.0) -> bool:
+    return a[0] < b[2] + gap and b[0] < a[2] + gap and a[1] < b[3] + gap and b[1] < a[3] + gap
+
+
 def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *, seed: int = 0,
-                 box: tuple[float, float, float, float] | None = None) -> list[str]:
+                 box: Box4 | None = None, avoid: list[Box4] | None = None,
+                 boxes_out: list[Box4] | None = None) -> list[str]:
     """Draws the on, requested elements inside `box` (the placed still; default the whole canvas); returns refusal
     messages. `date_stamp`, `timecode` and `tape_counter` each need a real reading and are refused (nothing drawn,
-    a message returned) rather than inventing one. The OSD sits in the top two rows so over_photo subtitles at the bottom never collide with it. Frame corners sit at an inner margin of the box and every
-    other element is inset past the corner arms, so nothing clips at the edge or overlaps a bracket."""
+    a message returned) rather than inventing one. The OSD sits in the top rows by default; the date stamp and tape
+    counter move to the first free corner when their usual spot would touch a rectangle in `avoid` (the text
+    blocks). Every drawn element's box is appended to `boxes_out`, so the check can fail any text/OSD overlap.
+    Frame corners sit at an inner margin of the box and every other element is inset past the corner arms."""
     refusals = []
     bx0, by0, bx1, by1 = box if box is not None else (0.0, 0.0, float(W), float(H))
     bw_all = bx1 - bx0
@@ -752,31 +777,39 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
     L = round(0.04 * bw_all)              # bracket arm length
     pad = m + L + stroke + 2              # text/icons start past the arms in both axes
     left, right, top, bottom = bx0 + pad, bx1 - pad, by0 + pad, by1 - pad
+    drawn: list[Box4] = []
+    avoid = avoid or []
 
-    def stamp(text: str, xy: tuple[float, float], anchor: str):
-        draw.text(xy, text, font=font, fill=overlay.colour, stroke_width=stroke, stroke_fill="#000000",
-                  anchor=anchor)
+    def stamp(text: str, candidates: list[tuple[tuple[float, float], str]]):
+        def bb(c):
+            return tuple(draw.textbbox(c[0], text, font=font, anchor=c[1], stroke_width=stroke))
+        free = [c for c in candidates if not any(_hit(bb(c), o, 4) for o in avoid + drawn)]
+        c = (free or candidates)[0]
+        draw.text(c[0], text, font=font, fill=overlay.colour, stroke_width=stroke, stroke_fill="#000000", anchor=c[1])
+        drawn.append(bb(c))
 
+    row2 = top + px * 1.9
     if overlay.date_stamp:
         text = overlay.date_stamp_text
         if text is None:
             exif_text = _exif_datetime(src)
-            text = _offset_datetime(exif_text, overlay.clock_offset_minutes) if exif_text else None
+            text = _offset_datetime(exif_text, _camera_offset(src, overlay.clock_offsets)) if exif_text else None
         if not text:
             refusals.append(f"date_stamp refused: no capture time in {Path(src).name} (give date_stamp_text)")
         else:
             d = text.replace(":", ".", 2) if re.match(r"^\d{4}:\d{2}:\d{2}", text) else text
-            stamp(d, (right, top + px * 1.9), "ra")
+            stamp(d, [((right, row2), "ra"), ((right, bottom), "rs"), ((left, bottom), "ls")])
     if overlay.rec_dot:
         r = max(4, round(px * 0.35))
         cy = top + px / 2
         draw.ellipse([left, cy - r, left + 2 * r, cy + r], fill="#ff0000")
-        stamp("REC", (left + 2 * r + px * 0.4, cy), "lm")
+        stamp("REC", [((left + 2 * r + px * 0.4, cy), "lm")])
+        drawn[-1] = (left, drawn[-1][1], drawn[-1][2], drawn[-1][3])
     if overlay.timecode:
         if not overlay.timecode_text:
             refusals.append("timecode refused: no real reading given (set timecode_text)")
         else:
-            stamp(overlay.timecode_text, ((bx0 + bx1) / 2, top), "ma")
+            stamp(overlay.timecode_text, [(((bx0 + bx1) / 2, top), "ma")])
     if overlay.battery:
         bw, bh = round(px * 1.9), round(px * 0.85)
         x, y = right - bw, top + (px - bh) / 2
@@ -785,17 +818,20 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
         draw.rectangle([x + bw + 1, y + bh * 0.3, x + bw + max(2, bw // 10), y + bh * 0.7], fill=overlay.colour)
         draw.rectangle([x + w + 1, y + w + 1, x + w + 1 + (bw - 2 * w - 2) * overlay.battery_pct / 100, y + bh - w - 1],
                        fill=overlay.colour)
+        drawn.append((x, y, x + bw + max(2, bw // 10), y + bh))
     if overlay.tape_counter:
         if overlay.tape_counter_n is None:
             refusals.append("tape_counter refused: no real reading given (set tape_counter_n)")
         else:
-            stamp(f"{overlay.tape_counter_n:04d}", (left, top + px * 1.9), "la")
+            stamp(f"{overlay.tape_counter_n:04d}", [((left, row2), "la"), ((left, bottom), "ls"), ((right, bottom), "rs")])
     if overlay.frame_corners:
         w = max(2, px // 10)
         for x, y, dx, dy in ((bx0 + m, by0 + m, 1, 1), (bx1 - m, by0 + m, -1, 1),
                              (bx0 + m, by1 - m, 1, -1), (bx1 - m, by1 - m, -1, -1)):
             draw.line([(x, y), (x + dx * L, y)], fill=overlay.colour, width=w)
             draw.line([(x, y), (x, y + dy * L)], fill=overlay.colour, width=w)
+    if boxes_out is not None:
+        boxes_out.extend(drawn)
     return refusals
 
 
@@ -937,6 +973,7 @@ class SlideReport:
     placed_text: list[_Placed]
     facts_present: bool
     person_flag: str | None
+    overlay_boxes: list = field(default_factory=list)
 
 
 def _resolve(default, override):
@@ -999,10 +1036,11 @@ def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> t
         final = base.convert("RGBA")
         final, placed_text = _paint_in_place(final, lines, default_style, W, H, still_box)
 
-    refusals = []
+    refusals, overlay_boxes = [], []
     if any(getattr(overlay, f) for f in ("date_stamp", "rec_dot", "timecode", "battery", "tape_counter", "frame_corners")):
-        refusals = draw_overlay(final, overlay, slide.photos[0].src, W, H, seed=seed,
-                                box=placed_photos[0].dest_box)
+        text_boxes = [(p.x0, p.y0, p.x1, p.y1) for p in placed_text]
+        refusals = draw_overlay(final, overlay, slide.photos[0].src, W, H, seed=seed, box=placed_photos[0].dest_box,
+                                avoid=text_boxes, boxes_out=overlay_boxes)
 
     facts = slide.facts or (slide.photos[0].facts if len(slide.photos) == 1 else None)
     person_flag = None
@@ -1012,7 +1050,7 @@ def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> t
 
     issues = [("fail", "overlay_refused", m) for m in refusals]
     return final.convert("RGB"), SlideReport(index, [p.src for p in slide.photos], issues, placed_photos,
-                                              placed_text, facts is not None, person_flag)
+                                              placed_text, facts is not None, person_flag, overlay_boxes)
 
 
 # ---- check ------------------------------------------------------------------------------------------------------
@@ -1037,6 +1075,10 @@ def check_slide(img: Image.Image, report: SlideReport, slide: Slide) -> list[tup
         missing = missing_glyphs(placed.text, placed.style)
         if missing:
             issues.append(("fail", "missing_glyphs", f"'{placed.text[:30]}' has no glyph for: {''.join(missing)}"))
+    for placed in report.placed_text:
+        tb = (placed.x0, placed.y0, placed.x1, placed.y1)
+        if any(_hit(tb, ob) for ob in report.overlay_boxes):
+            issues.append(("fail", "text_overlaps_overlay", f"'{placed.text[:30]}' overlaps the camcorder display"))
     for pp in report.placed_photos:
         if pp.upscale > 1.5:
             issues.append(("fail", "upscaled", f"{Path(pp.src).name} upscaled {pp.upscale:.2f}x (over 1.5x)"))

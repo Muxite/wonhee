@@ -484,3 +484,66 @@ def test_overlay_ink_stays_inside_the_still_and_never_collides():
     for i in range(len(parts)):
         for j in range(i + 1, len(parts)):
             assert not (parts[i] & parts[j]).any()
+
+
+# ---- round 4: per-camera clock offset, text/OSD overlap fails, outline+shadow default ---------------------------
+
+def _photo_with_exif(path: Path, model: str, when: str = "2026:11:22 17:59:30") -> Path:
+    im = Image.new("RGB", (1600, 1200), (20, 24, 34))
+    ex = Image.Exif()
+    ex[0x0110] = model
+    ex[0x0132] = when
+    im.save(path, exif=ex)
+    return path
+
+
+def test_clock_offset_is_keyed_by_camera_model(tmp_path):
+    sony = _photo_with_exif(tmp_path / "sony.jpg", "ILCE-6000")
+    phone = _photo_with_exif(tmp_path / "phone.jpg", "Galaxy S26", "2026:11:22 20:07:11")
+    offsets = {"ILCE": 60}
+    assert S._camera_offset(str(sony), offsets) == 60
+    assert S._camera_offset(str(phone), offsets) == 0
+    assert S._camera_offset(str(phone), {}) == 0
+    for src, want in ((sony, "18:59:30"), (phone, "20:07:11")):
+        raw = _spec(src, overlay={"date_stamp": True, "clock_offsets": offsets})
+        spec = S.StillsSpec(**raw)
+        img, report = S.render_slide(spec, spec.slides[0], 1)
+        assert not report.issues
+        exif = S._exif_datetime(str(src))
+        assert S._offset_datetime(exif, S._camera_offset(str(src), offsets))[11:] == want
+
+
+def test_set_wide_clock_offset_is_not_a_field():
+    with pytest.raises(Exception):
+        S.Overlay(clock_offset_minutes=60)
+
+
+def test_text_overlapping_the_osd_fails_the_check(big_jpg):
+    # premise text pinned to the OSD's top-left row: nothing can move it, so the check must fail
+    raw = _spec(big_jpg, overlay={"timecode": True, "timecode_text": "00:12:34"},
+                slides=[{"photos": [{"src": str(big_jpg), "shape": "16:9"}],
+                         "lines": [{"kind": "narration", "text": "right on the display",
+                                    "style": {"at": [0.5, 0.34], "position": "over_photo"}}],
+                         "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    img, report = S.render_slide(spec, spec.slides[0], 1)
+    ph = report.placed_photos[0].dest_box
+    raw["slides"][0]["lines"][0]["style"]["at"] = [0.5, (ph[1] + 95) / 1350]
+    spec = S.StillsSpec(**raw)
+    img, report = S.render_slide(spec, spec.slides[0], 1)
+    assert "text_overlaps_overlay" in [i[1] for i in S.check_slide(img, report, spec.slides[0])]
+
+
+def test_date_stamp_moves_to_a_free_corner_instead_of_hitting_subtitles(big_jpg):
+    box = (0.0, 371.0, 1080.0, 979.0)
+    img = Image.new("RGBA", (1080, 1350), (0, 0, 0, 255))
+    row2_right = (700.0, 371.0 + 90, 1060.0, 371.0 + 140)
+    out: list = []
+    S.draw_overlay(img, S.Overlay(date_stamp=True, date_stamp_text="2026:11:22 18:59:30"), "x.jpg", 1080, 1350,
+                   box=box, avoid=[row2_right], boxes_out=out)
+    assert len(out) == 1 and not S._hit(out[0], row2_right)
+
+
+def test_default_text_has_a_thin_outline_and_shadow_but_no_box_or_scrim():
+    st = S.TextStyle()
+    assert 1.0 <= st.outline_px <= 2.5 and st.shadow and not st.box and st.scrim == 0

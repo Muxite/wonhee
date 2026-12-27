@@ -110,5 +110,5 @@ a taller canvas. `lower_bar`/`upper_bar` are the deliberate variant (and `over_p
   to port in when a real post needs it.
 - A two-photo slide's `over_photo` text anchors to the second (bottom) still, not a per-photo position.
 - `timecode` and `tape_counter` only draw with a real given reading (`timecode_text`, `tape_counter_n`); they
-  refuse, like `date_stamp`, rather than invent one. `clock_offset_minutes` corrects a camera clock known to be
+  refuse, like `date_stamp`, rather than invent one. `clock_offsets` corrects a camera clock known to be
   wrong before it's used as the date stamp.
