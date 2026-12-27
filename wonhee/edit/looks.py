@@ -82,11 +82,14 @@ def _lofi_repost(k: float) -> list[str]:
 
 
 def lofi_repost_short_side(intensity: float) -> int:
-    """Short side (px) the clip is shrunk to before being blown back up: 560 at 1.0, x0.45 per +1.0 of strength
-    (~346 at 1.6, 252 at 2.0), floor 72. 560 was picked by eye (AUT-630) against the reference: a
-    Laplacian variance of ~34 viewed at 720 wide, reference ~32, with the 1080p clip still showing face and jacket
-    detail. The old scheme shrank to a fraction of the source's own size, so a 4K clip kept ~7x the detail of 720p."""
-    return max(72, round(560 * 0.45 ** (min(2.0, intensity) - 1)))
+    """Short side (px) the clip is shrunk to before being blown back up: 200 at 1.0, x0.45 per +1.0 of strength
+    (~122 at 1.6, 90 at 2.0), floor 72. Re-picked by eye (AUT-630 review round 1): an earlier 560 px pass left
+    the default reading as a colour grade on clean video in motion -- jacket stripes, zipper teeth, door trim
+    stayed crisp -- while the reference is visibly mushier throughout. 200 px plus the stronger post-shrink
+    blur below reads as the reference's kind of damage (fine texture gone, big shapes like the headset box and
+    door frame still readable) without losing the subject. The old scheme shrank to a fraction of the source's
+    own size, so a 4K clip kept ~7x the detail of 720p at the same setting."""
+    return max(72, round(200 * 0.45 ** (min(2.0, intensity) - 1)))
 
 
 def lofi_repost_extra(intensity: float) -> list[str]:
@@ -116,7 +119,9 @@ def lofi_repost_extra(intensity: float) -> list[str]:
     # factor is no longer a constant we can divide by. The blur runs at the low resolution (same sigma in
     # low-res pixels at any source size). trunc(.../2)*2 keeps even sizes for yuv420p.
     fac = f"min(1,{short}/min(iw,ih))"
-    sigma = 0.6 * k * 0.45
+    # sigma is in low-res pixels (post-shrink), so it needs to be bigger than the old source-pixel blur to read
+    # at this much smaller frame size -- re-picked alongside short_side (AUT-630 review round 1).
+    sigma = 1.2 * k
     blur = f",gblur=sigma={_f(sigma)}:steps=1" if sigma > 0.01 else ""
     graph = (f"split[lq_o][lq_d];[lq_d]scale='max(2,trunc(iw*{fac}/2)*2)':'max(2,trunc(ih*{fac}/2)*2)':flags=bilinear"
              f"{blur}[lq_s];[lq_s][lq_o]scale2ref=w=iw:h=ih:flags=bilinear[lq_x][lq_r];[lq_r]nullsink;[lq_x]null")
