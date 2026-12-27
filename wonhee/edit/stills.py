@@ -105,6 +105,9 @@ class Overlay(BaseModel):
     model_config = ConfigDict(extra="forbid")
     date_stamp: bool = False
     date_stamp_text: str | None = None  # overrides EXIF when given (e.g. an edited slide with no EXIF left)
+    date_stamp_at_bottom: bool = False  # AUT-617: the default top-right spot can sit over a busy sky/signage
+    # area of a candid photo; set this when the subtitle lives in a bar (not over_photo) so the still's own
+    # bottom corner is free, or whenever the top-right of a given photo is where the actual subject is.
     clock_offsets: dict[str, int] = {}  # EXIF Model substring -> minutes; a photo from any other camera gets 0
     rec_dot: bool = False
     timecode: bool = False
@@ -798,7 +801,10 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
             refusals.append(f"date_stamp refused: no capture time in {Path(src).name} (give date_stamp_text)")
         else:
             d = text.replace(":", ".", 2) if re.match(r"^\d{4}:\d{2}:\d{2}", text) else text
-            stamp(d, [((right, row2), "ra"), ((right, bottom), "rs"), ((left, bottom), "ls")])
+            candidates = ([((right, bottom), "rs"), ((right, row2), "ra"), ((left, bottom), "ls")]
+                          if overlay.date_stamp_at_bottom else
+                          [((right, row2), "ra"), ((right, bottom), "rs"), ((left, bottom), "ls")])
+            stamp(d, candidates)
     if overlay.rec_dot:
         r = max(4, round(px * 0.35))
         cy = top + px / 2

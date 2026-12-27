@@ -564,6 +564,19 @@ def test_date_stamp_moves_to_a_free_corner_instead_of_hitting_subtitles(big_jpg)
     assert len(out) == 1 and not S._hit(out[0], row2_right)
 
 
+def test_date_stamp_at_bottom_prefers_the_bottom_right_corner():
+    """AUT-617: the default top-right spot can sit over a busy top of frame (signage, sky); the subtitle in this
+    carousel lives in its own bar, freeing the still's own bottom-right corner for the date stamp instead."""
+    box = (0.0, 0.0, 1080.0, 1080.0)
+    img = Image.new("RGBA", (1080, 1080), (0, 0, 0, 255))
+    out: list = []
+    S.draw_overlay(img, S.Overlay(date_stamp=True, date_stamp_text="2026:11:22 18:59:30", date_stamp_at_bottom=True),
+                   "x.jpg", 1080, 1080, box=box, boxes_out=out)
+    assert len(out) == 1
+    x0, y0, x1, y1 = out[0]
+    assert y0 > 1080 * 0.6, "date_stamp_at_bottom should land in the lower part of the still, not the top row"
+
+
 def test_default_text_has_a_thin_outline_and_shadow_but_no_box_or_scrim():
     st = S.TextStyle()
     assert 1.0 <= st.outline_px <= 2.5 and st.shadow and not st.box and st.scrim == 0
