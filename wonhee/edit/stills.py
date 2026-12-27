@@ -141,7 +141,7 @@ class TextStyle(BaseModel):
     colour: str = "#ffffff"
     outline_px: float = 0.0
     outline_colour: str = "#000000"
-    shadow: bool = False
+    shadow: bool = True
     shadow_offset: tuple[float, float] = (0.0, 2.0)
     shadow_blur: float = 4.0
     shadow_colour: str = "#000000"
@@ -149,9 +149,9 @@ class TextStyle(BaseModel):
     box: bool = False
     box_colour: str = "#000000"
     box_opacity: float = Field(default=0.55, ge=0, le=1)
-    scrim: float = Field(default=0.0, ge=0, le=1)  # soft dim wash behind the block; 0 = off
+    scrim: float = Field(default=0.5, ge=0, le=1)  # soft dim wash behind the block; 0 = off
     align: Literal["left", "center", "right"] = "center"
-    position: Position = "lower_bar"
+    position: Position = "over_photo"
     at: tuple[float, float] | None = None  # exact centre, fractions of the canvas; overrides `position`
     max_width_frac: float = 0.8
     case: Literal["none", "upper", "lower", "sentence"] = "none"
@@ -459,7 +459,7 @@ def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int,
     cx, cy = _anchor_xy(style, W, H, still_box)
     line_h = px * style.line_height_em
     block_h = line_h * len(lines)
-    y0 = cy - block_h if style.position == "lower_bar" and style.at is None else cy - block_h / 2
+    y0 = cy - block_h if style.position in ("lower_bar", "over_photo") and style.at is None else cy - block_h / 2
     widths = [draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1) for ln in lines]
     widest = max(widths) if widths else 0.0
     anchor = {"left": "l", "center": "m", "right": "r"}[style.align]
@@ -532,7 +532,7 @@ def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: in
     cx, cy = _anchor_xy(style, W, H, still_box)
     line_h = px * style.line_height_em
     block_h = line_h * len(wrapped)
-    y0 = cy - block_h if style.position == "lower_bar" and style.at is None else cy - block_h / 2
+    y0 = cy - block_h if style.position in ("lower_bar", "over_photo") and style.at is None else cy - block_h / 2
     anchor = {"left": "l", "center": "m", "right": "r"}[style.align]
     ax = _align_x(cx, anchor, style, W)
     widths = [draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1) for _, ln in wrapped]
@@ -735,17 +735,26 @@ def _offset_datetime(text: str, minutes: int) -> str:
     return (dt + timedelta(minutes=minutes)).strftime("%Y:%m:%d %H:%M:%S")
 
 
-def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *, seed: int = 0) -> list[str]:
-    """Draws the on, requested elements; returns refusal messages. `date_stamp`, `timecode` and `tape_counter`
-    each need a real reading and are refused (nothing drawn, a message returned) rather than inventing one."""
+def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *, seed: int = 0,
+                 box: tuple[float, float, float, float] | None = None) -> list[str]:
+    """Draws the on, requested elements inside `box` (the placed still; default the whole canvas); returns refusal
+    messages. `date_stamp`, `timecode` and `tape_counter` each need a real reading and are refused (nothing drawn,
+    a message returned) rather than inventing one. The OSD sits in the top two rows so over_photo subtitles at the bottom never collide with it. Frame corners sit at an inner margin of the box and every
+    other element is inset past the corner arms, so nothing clips at the edge or overlaps a bracket."""
     refusals = []
-    px = max(round(26 * W / 1080), 10)
+    bx0, by0, bx1, by1 = box if box is not None else (0.0, 0.0, float(W), float(H))
+    bw_all = bx1 - bx0
+    px = max(round(26 * bw_all / 1080), 10)
     font = ImageFont.truetype(str(FONTS / OVERLAY_FONT), px)
     draw = ImageDraw.Draw(img)
-    pad = round(0.03 * W)
+    stroke = max(1, px // 14)
+    m = round(0.03 * bw_all)              # corner bracket inset from the still's edge
+    L = round(0.04 * bw_all)              # bracket arm length
+    pad = m + L + stroke + 2              # text/icons start past the arms in both axes
+    left, right, top, bottom = bx0 + pad, bx1 - pad, by0 + pad, by1 - pad
 
-    def stamp(text: str, xy: tuple[float, float], anchor: str = "la"):
-        draw.text(xy, text, font=font, fill=overlay.colour, stroke_width=max(1, px // 14), stroke_fill="#000000",
+    def stamp(text: str, xy: tuple[float, float], anchor: str):
+        draw.text(xy, text, font=font, fill=overlay.colour, stroke_width=stroke, stroke_fill="#000000",
                   anchor=anchor)
 
     if overlay.date_stamp:
@@ -757,31 +766,34 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
             refusals.append(f"date_stamp refused: no capture time in {Path(src).name} (give date_stamp_text)")
         else:
             d = text.replace(":", ".", 2) if re.match(r"^\d{4}:\d{2}:\d{2}", text) else text
-            stamp(d, (W - pad, H - pad), anchor="rs")
+            stamp(d, (right, top + px * 1.9), "ra")
     if overlay.rec_dot:
-        r = round(0.012 * W)
-        draw.ellipse([pad, pad - r, pad + 2 * r, pad + r], fill="#ff0000")
-        stamp("REC", (pad + 2.6 * r, pad - r * 0.9), anchor="ls")
+        r = max(4, round(px * 0.35))
+        cy = top + px / 2
+        draw.ellipse([left, cy - r, left + 2 * r, cy + r], fill="#ff0000")
+        stamp("REC", (left + 2 * r + px * 0.4, cy), "lm")
     if overlay.timecode:
         if not overlay.timecode_text:
             refusals.append("timecode refused: no real reading given (set timecode_text)")
         else:
-            stamp(overlay.timecode_text, (pad, pad), anchor="la")
+            stamp(overlay.timecode_text, ((bx0 + bx1) / 2, top), "ma")
     if overlay.battery:
-        bw, bh = round(0.05 * W), round(0.022 * W)
-        bx, by = W - pad - bw, pad
-        draw.rectangle([bx, by, bx + bw, by + bh], outline=overlay.colour, width=max(2, px // 10))
-        draw.rectangle([bx + bw, by + bh * 0.3, bx + bw + max(2, bw // 10), by + bh * 0.7], fill=overlay.colour)
-        draw.rectangle([bx + 2, by + 2, bx + 2 + (bw - 4) * overlay.battery_pct / 100, by + bh - 2], fill=overlay.colour)
+        bw, bh = round(px * 1.9), round(px * 0.85)
+        x, y = right - bw, top + (px - bh) / 2
+        w = max(2, px // 10)
+        draw.rectangle([x, y, x + bw, y + bh], outline=overlay.colour, width=w)
+        draw.rectangle([x + bw + 1, y + bh * 0.3, x + bw + max(2, bw // 10), y + bh * 0.7], fill=overlay.colour)
+        draw.rectangle([x + w + 1, y + w + 1, x + w + 1 + (bw - 2 * w - 2) * overlay.battery_pct / 100, y + bh - w - 1],
+                       fill=overlay.colour)
     if overlay.tape_counter:
         if overlay.tape_counter_n is None:
             refusals.append("tape_counter refused: no real reading given (set tape_counter_n)")
         else:
-            stamp(f"{overlay.tape_counter_n:04d}", (pad, H - pad), anchor="ls")
+            stamp(f"{overlay.tape_counter_n:04d}", (left, top + px * 1.9), "la")
     if overlay.frame_corners:
-        L = round(0.03 * W)
         w = max(2, px // 10)
-        for x, y, dx, dy in ((pad, pad, 1, 1), (W - pad, pad, -1, 1), (pad, H - pad, 1, -1), (W - pad, H - pad, -1, -1)):
+        for x, y, dx, dy in ((bx0 + m, by0 + m, 1, 1), (bx1 - m, by0 + m, -1, 1),
+                             (bx0 + m, by1 - m, 1, -1), (bx1 - m, by1 - m, -1, -1)):
             draw.line([(x, y), (x + dx * L, y)], fill=overlay.colour, width=w)
             draw.line([(x, y), (x, y + dy * L)], fill=overlay.colour, width=w)
     return refusals
@@ -989,7 +1001,8 @@ def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> t
 
     refusals = []
     if any(getattr(overlay, f) for f in ("date_stamp", "rec_dot", "timecode", "battery", "tape_counter", "frame_corners")):
-        refusals = draw_overlay(final, overlay, slide.photos[0].src, W, H, seed=seed)
+        refusals = draw_overlay(final, overlay, slide.photos[0].src, W, H, seed=seed,
+                                box=placed_photos[0].dest_box)
 
     facts = slide.facts or (slide.photos[0].facts if len(slide.photos) == 1 else None)
     person_flag = None

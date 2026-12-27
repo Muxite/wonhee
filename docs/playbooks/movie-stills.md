@@ -101,7 +101,7 @@ that opts the WHOLE canvas into the look, bars included, and is also what `under
 
 `over_photo` is the main style: text sits on the still itself, baseline at ~88% of the still's own height (the
 convention in all four reference accounts), anchored to the still's placed box even when it's letterboxed inside
-a taller canvas. `lower_bar`/`upper_bar` are the deliberate variant, for a dedicated caption strip.
+a taller canvas. `lower_bar`/`upper_bar` are the deliberate variant (and `over_photo` is the default; text also defaults to a soft scrim + shadow so it stays legible on bright photo), for a dedicated caption strip.
 
 ## Known limits (round 2)
 

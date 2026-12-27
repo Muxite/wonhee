@@ -448,3 +448,39 @@ def test_y2k_digicam_degrades_resolution_and_blocks(big_jpg):
     out = S.apply_looks(rgb, [S.LookStep(name="y2k-digicam", strength=1.0)], seed=0)
     assert out.shape == rgb.shape
     assert not np.allclose(out, rgb)
+
+
+# ---- round 3: default position is over the photo; the OSD stays inside the still, clipped by nothing ----------
+
+def test_default_subtitle_position_is_over_the_photo(big_jpg):
+    raw = _spec(big_jpg, canvas="4:5")
+    del raw["text"]["position"]
+    spec = S.StillsSpec(**raw)
+    _, report = S.render_slide(spec, spec.slides[0], 1)
+    x0, y0, x1, y1 = report.placed_photos[0].dest_box
+    assert S.TextStyle().position == "over_photo"
+    assert y0 <= report.placed_text[0].centre[1] <= y1
+
+
+def _ink(overlay_kw, box, size=(1080, 1350)):
+    img = Image.new("RGBA", size, (0, 0, 0, 255))
+    S.draw_overlay(img, S.Overlay(**overlay_kw), "x.jpg", *size, box=box)
+    return np.asarray(img.convert("RGB")).sum(axis=2) > 0
+
+
+def test_overlay_ink_stays_inside_the_still_and_never_collides():
+    box = (0.0, 371.0, 1080.0, 979.0)
+    text = {"date_stamp": True, "date_stamp_text": "2026:11:22 18:59:30", "rec_dot": True, "battery": True,
+            "timecode": True, "timecode_text": "00:12:34", "tape_counter": True, "tape_counter_n": 42}
+    everything = _ink({**text, "frame_corners": True}, box)
+    ys, xs = np.nonzero(everything)
+    assert ys.min() >= box[1] + 2 and ys.max() <= box[3] - 2, "overlay ink clipped at or outside the still's edge"
+    assert xs.min() >= 2 and xs.max() <= 1080 - 3
+    corners, others = _ink({"frame_corners": True}, box), _ink(text, box)
+    assert not (corners & others).any(), "brackets overlap the OSD text/icons"
+    # each element on its own must not overlap another
+    parts = [_ink({k: v for k, v in text.items() if k.startswith(n) or k == f"{n}_text"}, box)
+             for n in ("date_stamp", "rec_dot", "battery", "timecode", "tape_counter")]
+    for i in range(len(parts)):
+        for j in range(i + 1, len(parts)):
+            assert not (parts[i] & parts[j]).any()
