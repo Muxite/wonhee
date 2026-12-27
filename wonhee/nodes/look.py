@@ -54,7 +54,7 @@ def look_fn(ctx, inputs, p: VideoLookParams) -> dict[str, str]:
                           height=info.height)
         if p.preset == "lofi_repost":
             from wonhee.edit.looks import lofi_repost_extra
-            extra = lofi_repost_extra(info.width, info.height, p.intensity)
+            extra = lofi_repost_extra(p.intensity)
             if extra:
                 vf = ",".join(extra) + "," + vf
         if p.box_aspect:

@@ -174,7 +174,7 @@ non-commercial only behind the opt-in flag. Outcome in short:
 
 | technique | kind | purpose | status | p | chain | also called |
 |---|---|---|---|---|---|---|
-| **Base grade / LUT / film look** `base_grade` | effect | polish | built | 2 | a cut | grade, lut, film look, colour correct |
+| **Base grade / LUT / film look** `base_grade` | effect | polish | built | 2 | a cut | grade, lut, film look, colour correct, low quality look, reposted video, lofi repost |
 | **Recolour one object (jacket only)** `object_recolour` | effect | emphasis | partial | 2 | alpha_matte -> secondary_mask | change jacket colour, recolor object, secondary grade |
 | **Selective desaturation (subject in colour)** `selective_desaturation` | effect | emphasis | built | 2 | alpha_matte -> matte_ops | colour pop, only him in colour, sin city |
 | **Match a reference palette** `palette_match` | effect | polish | built | 3 | a cut | match colours, palette pull, grade like this |
