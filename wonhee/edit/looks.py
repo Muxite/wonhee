@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, Literal
 
 Preset = Literal["moody", "grain", "moody_grain", "digicam", "faded", "bw_grain", "warm_pink", "cool_night", "lofi_cam",
-                 "mono_crush", "none"]
+                 "mono_crush", "lofi_repost", "none"]
 
 MONO_FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
@@ -66,6 +66,42 @@ def _lofi_cam(k: float) -> list[str]:
             f"vignette=angle=PI/{_f(1 + 3.2 * k)}"]
 
 
+def _lofi_repost(k: float) -> list[str]:
+    # AUT-621 "low-quality look": a phone clip compressed and reposted many times, not a colour filter. Measured
+    # off Drive ref 35840.mp4 (IG sticker + repost "x" watermark masked out): mean Laplacian variance ~32 (vs a
+    # normal handheld clip, hundreds+), FFT high-frequency ratio ~0.002, saturation ~0.34, luma ~52/255 (dark),
+    # 5th-pct luma ~13 (lifted, murky, not crushed black), near-zero highlight clipping (pale, not blown), 8x8
+    # blockiness ~1.13 (barely above the 1.0 no-blocking baseline -- confirms no visible JPEG grid, so this grade
+    # alone is not the look: the resolution/motion-smear loss carrying the actual damage lives in
+    # `lofi_repost_extra`, spliced in by the `look` node before this grade). Dark, flat, slightly green-murky
+    # shadows, pale rolled-off highlights, muted colour.
+    return [f"eq=brightness={_f(-0.05 * k)}:contrast={_f(1 - 0.06 * k)}:saturation={_f(1 - 0.42 * k)}"
+            f":gamma={_f(1 - 0.07 * k)}",
+            f"colorbalance=rs={_f(-0.02 * k)}:gs={_f(0.02 * k)}:bs={_f(-0.015 * k)}",
+            f"curves=all='0/{_f(0.035 * k)} 1/{_f(1 - 0.02 * k)}'"]
+
+
+def lofi_repost_extra(width: int, height: int, intensity: float) -> list[str]:
+    """The part of `lofi_repost` a colour grade can't give: real resolution loss (downsample then upsample back,
+    softening fine texture into mush while bigger edges stay firmer -- the reference's shirt/skin/wood smear) and
+    temporal motion smear (`tmix`, blending the current frame with the previous one so a fast hand or knife drags
+    a trail, matching the reference's moving-vs-still detail ratio). Needs the frame's own width/height, which
+    `PRESETS`'s `Callable[[float], list[str]]` grade functions don't take, so this stays outside `filter_chain`
+    and the `look` node splices it in before the grade (same pattern as `box_filter`). No-op at intensity 0.
+    """
+    if intensity <= 0:
+        return []
+    k = min(2.0, intensity)
+    frac = max(0.10, 1 - 0.55 * k)
+    dw, dh = max(16, round(width * frac) // 2 * 2), max(16, round(height * frac) // 2 * 2)
+    parts = [f"scale={dw}:{dh}:flags=bilinear", f"scale={width}:{height}:flags=bilinear"]
+    blur = 0.6 * k
+    if blur > 0.01:
+        parts.append(f"gblur=sigma={_f(blur)}:steps=1")
+    parts.append(f"tmix=frames=2:weights='{_f(k)} 1'")  # k=0 skipped above; k=1 even mix, k=2 previous-heavy
+    return parts
+
+
 def _mono_crush(k: float) -> list[str]:
     # the trend-insert B&W (reference study 2026-12-13, DeZOeh / Df2E / DgsF31): no colour, crushed blacks and
     # clipped whites, luma std ~87-106 against ~60 for the warm footage around it
@@ -94,6 +130,7 @@ PRESETS: dict[str, tuple[Callable[[float], list[str]], int]] = {
     "cool_night": (_cool_night, 0),
     "lofi_cam": (_lofi_cam, 8),
     "mono_crush": (_mono_crush, 0),
+    "lofi_repost": (_lofi_repost, 0),
     "none": (lambda k: [], 0),
 }
 

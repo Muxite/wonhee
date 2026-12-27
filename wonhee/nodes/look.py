@@ -52,6 +52,11 @@ def look_fn(ctx, inputs, p: VideoLookParams) -> dict[str, str]:
         tmpd = Path(tmp)
         vf = filter_chain(p.preset, p.intensity, video=True, grain=p.grain, datestamp_file=_stamp(tmpd, p),
                           height=info.height)
+        if p.preset == "lofi_repost":
+            from wonhee.edit.looks import lofi_repost_extra
+            extra = lofi_repost_extra(info.width, info.height, p.intensity)
+            if extra:
+                vf = ",".join(extra) + "," + vf
         if p.box_aspect:
             from wonhee.edit.looks import box_filter
             vf = box_filter(info.width, info.height, p.box_aspect) + "," + vf
@@ -92,8 +97,9 @@ def look_image_fn(ctx, inputs, p: LookParams) -> dict[str, str]:
 
 registry.register(Node("look", 1, {"video": "video"}, {"video": "video"}, VideoLookParams, look_fn,
                        "Grade a video with a named look (moody, grain, digicam, faded, bw_grain, warm_pink, "
-                       "cool_night, mono_crush), optional digicam date stamp, optional letterbox (box_aspect); "
-                       "one encode."))
+                       "cool_night, mono_crush, lofi_repost -- AUT-621 low-quality-repost look: real resolution "
+                       "loss + motion smear, not just a colour filter), optional digicam date stamp, optional "
+                       "letterbox (box_aspect); one encode."))
 registry.register(Node("look_image", 1, {"image": "image"}, {"image": "image"}, LookParams, look_image_fn,
                        "Grade a photo with a named look (moody, grain, digicam, faded, bw_grain, warm_pink, "
                        "cool_night), optional digicam date stamp."))
