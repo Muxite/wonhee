@@ -8,7 +8,7 @@ from tests.fakes import fake_deps
 from tests.test_nodes_subs import flags, out, run_chain, store_video
 from wonhee import media, procenv
 from wonhee.db import repo
-from wonhee.edit.looks import PRESETS, filter_chain, lofi_repost_extra
+from wonhee.edit.looks import PRESETS, filter_chain, lofi_repost_extra, lofi_repost_short_side
 
 
 def test_every_preset_builds_and_ends_in_a_pixel_format():
@@ -106,16 +106,43 @@ def test_lofi_repost_extra_never_bakes_in_a_literal_frame_size():
     # review fix: a literal width/height here is what stretched rotated portrait clips (the coded, pre-rotation
     # dims probed from the file don't match ffmpeg's already-auto-rotated runtime frame). Every scale must be
     # expressed relative to the filter's own iw/ih, never a number.
-    for parts in (lofi_repost_extra(0.3), lofi_repost_extra(1.0), lofi_repost_extra(2.0)):
-        for p in parts[:2]:
-            assert p.startswith("scale=") and "iw" in p and "ih" in p
-            assert not re.search(r"scale=\d+:\d+", p)
+    for k in (0.3, 1.0, 2.0):
+        g = lofi_repost_extra(k)[0]
+        assert "iw*" in g and "ih*" in g and "scale2ref=w=iw:h=ih" in g
+        assert not re.search(r"scale=\d+:\d+", g)
 
 
-def test_lofi_repost_extra_downscales_more_as_intensity_rises():
-    def frac(parts):
-        return float(re.search(r"scale=trunc\(iw\*([\d.]+)/2\)\*2", parts[0]).group(1))
-    assert frac(lofi_repost_extra(0.3)) > frac(lofi_repost_extra(1.0)) > frac(lofi_repost_extra(2.0))
+def test_lofi_repost_short_side_falls_as_intensity_rises():
+    assert lofi_repost_short_side(0.3) > lofi_repost_short_side(1.0) > lofi_repost_short_side(2.0) >= 72
+    assert lofi_repost_short_side(1.0) == 560
+
+
+def _lap_var(path):
+    import cv2
+    return cv2.Laplacian(cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()
+
+
+def test_lofi_repost_extra_strength_does_not_depend_on_clip_size(tmp_path):
+    # AUT-630: the same setting must leave about the same detail at 720 and 2160 px wide (it used to leave 7x more
+    # at 4K). Noise texture is the worst case: pure fine detail. Both are viewed at 720 wide, as Instagram would.
+    import numpy as np
+    import cv2
+    rng = np.random.default_rng(0)
+    base = cv2.GaussianBlur(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8), (0, 0), 1.2)
+    res = {}
+    for w in (720, 2160):
+        h = w * 9 // 16 // 2 * 2
+        src, out = tmp_path / f"s{w}.png", tmp_path / f"o{w}.png"
+        cv2.imwrite(str(src), cv2.resize(base, (w, h), interpolation=cv2.INTER_CUBIC))
+        for k in (1.0, 1.6):
+            vf = ",".join(lofi_repost_extra(k)) + ",scale=720:-2"
+            r = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vf", vf, "-frames:v", "1",
+                                str(out)], capture_output=True, text=True)
+            assert r.returncode == 0, r.stderr
+            res[(w, k)] = _lap_var(out)
+    for k in (1.0, 1.6):
+        a, b = res[(720, k)], res[(2160, k)]
+        assert max(a, b) / min(a, b) < 1.5, res
 
 
 def test_lofi_repost_extra_tmix_keeps_the_current_frame_weighted_highest():

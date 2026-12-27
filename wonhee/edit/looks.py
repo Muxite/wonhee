@@ -81,6 +81,14 @@ def _lofi_repost(k: float) -> list[str]:
             f"curves=all='0/{_f(0.035 * k)} 1/{_f(1 - 0.02 * k)}'"]
 
 
+def lofi_repost_short_side(intensity: float) -> int:
+    """Short side (px) the clip is shrunk to before being blown back up: 560 at 1.0, x0.45 per +1.0 of strength
+    (~346 at 1.6, 252 at 2.0), floor 72. 560 was picked by eye (AUT-630) against the reference: a
+    Laplacian variance of ~34 viewed at 720 wide, reference ~32, with the 1080p clip still showing face and jacket
+    detail. The old scheme shrank to a fraction of the source's own size, so a 4K clip kept ~7x the detail of 720p."""
+    return max(72, round(560 * 0.45 ** (min(2.0, intensity) - 1)))
+
+
 def lofi_repost_extra(intensity: float) -> list[str]:
     """The part of `lofi_repost` a colour grade can't give: real resolution loss (downsample then upsample back,
     softening fine texture into mush while bigger edges stay firmer -- the reference's shirt/skin/wood smear) and
@@ -101,16 +109,18 @@ def lofi_repost_extra(intensity: float) -> list[str]:
     if intensity <= 0:
         return []
     k = min(2.0, intensity)
-    frac = max(0.10, 1 - 0.55 * k)
-    # trunc(.../2)*2 keeps both dimensions even (required for yuv420p); iw/ih in the *second* scale are the
-    # already-downscaled frame's own size, so dividing by the same `frac` recovers (to within integer rounding)
-    # whatever size the frame actually was at the first scale -- never a literal, possibly-unrotated number.
-    down = f"scale=trunc(iw*{_f(frac)}/2)*2:trunc(ih*{_f(frac)}/2)*2:flags=bilinear"
-    up = f"scale=trunc(iw/{_f(frac)}/2)*2:trunc(ih/{_f(frac)}/2)*2:flags=bilinear"
-    parts = [down, up]
-    blur = 0.6 * k
-    if blur > 0.01:
-        parts.append(f"gblur=sigma={_f(blur)}:steps=1")
+    short = lofi_repost_short_side(k)
+    # AUT-630: shrink to a *fixed* short side set by strength, never above the source (min(1, ...)), so a 4K and a
+    # 1080p clip end up with the same amount of detail. The first scale is runtime-relative (iw/ih), so rotation
+    # side-data stays right; the way back goes through scale2ref to the pre-shrink frame, because the shrink
+    # factor is no longer a constant we can divide by. The blur runs at the low resolution (same sigma in
+    # low-res pixels at any source size). trunc(.../2)*2 keeps even sizes for yuv420p.
+    fac = f"min(1,{short}/min(iw,ih))"
+    sigma = 0.6 * k * 0.45
+    blur = f",gblur=sigma={_f(sigma)}:steps=1" if sigma > 0.01 else ""
+    graph = (f"split[lq_o][lq_d];[lq_d]scale='max(2,trunc(iw*{fac}/2)*2)':'max(2,trunc(ih*{fac}/2)*2)':flags=bilinear"
+             f"{blur}[lq_s];[lq_s][lq_o]scale2ref=w=iw:h=ih:flags=bilinear[lq_x][lq_r];[lq_r]nullsink;[lq_x]null")
+    parts = [graph]
     # tmix weights go oldest -> newest; the current frame is always the largest (3) so a moving object's
     # latest position stays the sharpest point and earlier positions fade behind it, instead of a hard 2-frame
     # double exposure (equal weights) or a past-heavy ghost that lags behind where the subject actually is.
