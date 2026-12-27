@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -19,8 +18,6 @@ from pathlib import Path
 from wonhee.procenv import clean_env
 
 MODEL = "google/gemini-3.5-flash-lite"
-URL = "https://openrouter.ai/api/v1/chat/completions"
-
 # The "cold" viewer knows nothing about the intent; the intended joke is only revealed after it has answered what it
 # got, so a match means the reel says it on its own.
 COLD = {
@@ -45,12 +42,25 @@ def small_copy(src: Path, out: Path, width: int = 360) -> Path:
     return out
 
 
+def route(model: str, job_key: str | None = None) -> tuple[str, str, str]:
+    """(url, key, model name) from the same settings as every other model call, so a review counts against the caps and
+    shows in the spend log. The gateway names a model "openrouter/<vendor>/<model>"; OpenRouter itself drops the prefix."""
+    from wonhee.config import get_settings, llm_api_key, uses_gateway
+    from wonhee.llm import LLM_KEY
+
+    base = get_settings().llm_base_url.rstrip("/")
+    key = llm_api_key(base, job_key or LLM_KEY.get())
+    if not key:
+        raise RuntimeError("no model key: set WONHEE_LLM_KEY (the gateway's key) in .env; see wonhee doctor")
+    bare = model.removeprefix("openrouter/")
+    name = f"openrouter/{bare}" if uses_gateway(base) and "/" in bare else bare
+    return f"{base if base.endswith('/v1') else base + '/v1'}/chat/completions", key, name
+
+
 def ask(src: Path, questions: dict[str, str], *, context: str = "", intended: str | None = None,
         model: str = MODEL, api_key: str | None = None, timeout: int = 300) -> dict:
     """Send the video with a fixed question list; returns {"answers": {...}, "usage": {...}, "model": ...}."""
-    key = api_key or os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        raise RuntimeError("OPENROUTER_API_KEY is not set (wonhee reads it from the repo .env)")
+    url, key, name = route(model, api_key)
     with tempfile.TemporaryDirectory() as td:
         clip = small_copy(Path(src), Path(td) / "small.mp4")
         data = base64.b64encode(clip.read_bytes()).decode()
@@ -62,15 +72,21 @@ def ask(src: Path, questions: dict[str, str], *, context: str = "", intended: st
               + (context + " " if context else "")
               + "Answer ONLY with one JSON object with exactly these keys:\n"
               + "\n".join(f"{k}: {v}" for k, v in keys.items()))
-    body = {"model": model, "temperature": 0.2, "max_tokens": 3000,
+    body = {"model": name, "usage": {"include": True}, "temperature": 0.2, "max_tokens": 3000,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + data}}]}]}
-    req = urllib.request.Request(URL, json.dumps(body).encode(),
+    req = urllib.request.Request(url, json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    r = json.load(urllib.request.urlopen(req, timeout=timeout))
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        r = json.load(resp)
+        headers = getattr(resp, "headers", None) or {}
+    usage = r.get("usage") or {}
+    cost = headers.get("x-litellm-response-cost")      # what the gateway booked, when there is one
+    if cost not in (None, ""):
+        usage["cost"] = float(cost)
     text = r["choices"][0]["message"]["content"] or ""
-    return {"answers": parse_json(text), "usage": r.get("usage", {}), "model": model}
+    return {"answers": parse_json(text), "usage": usage, "model": model}
 
 
 def parse_json(text: str) -> dict:
