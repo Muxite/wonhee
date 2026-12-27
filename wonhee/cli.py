@@ -1021,18 +1021,20 @@ def _parser() -> argparse.ArgumentParser:
                                       "(AUT-614)").add_subparsers(dest="sub", required=True)
     n = s.add_parser("example", help="a starter spec (canvas + bars + dialogue + premise + one look); "
                                      "--preset list shows every preset name")
-    n.add_argument("--preset", action="append", help="'list' prints every text/frame/look preset name")
+    n.add_argument("--preset", action="extend", nargs="+", default=None,
+                   help="'list' prints every text/frame/look preset name; several tokens per flag, or repeat the flag")
     n.set_defaults(fn=_cmd_stills)
     n = s.add_parser("render", help="render a spec: one PNG per slide, sheet.jpg and check.json")
     n.add_argument("spec", metavar="SPEC.json")
     n.add_argument("--out", help="default: out/ beside the spec")
-    n.add_argument("--preset", action="append", metavar="KIND/NAME",
-                   help="patch the set-level defaults, e.g. frame/white look/vhs-tape text/yellow-narrow (repeatable)")
+    n.add_argument("--preset", action="extend", nargs="+", default=None, metavar="KIND/NAME",
+                   help="patch the set-level defaults, e.g. frame/white look/vhs-tape text/yellow-narrow "
+                        "(several tokens per flag, or repeat the flag)")
     n.set_defaults(fn=_cmd_stills)
     n = s.add_parser("check", help="re-run the measured check: SPEC (full render) or an already-rendered OUT dir")
     n.add_argument("spec", metavar="SPEC.json|OUT_DIR")
     n.add_argument("--out", help="default: out/ beside the spec")
-    n.add_argument("--preset", action="append", metavar="KIND/NAME")
+    n.add_argument("--preset", action="extend", nargs="+", default=None, metavar="KIND/NAME")
     n.set_defaults(fn=_cmd_stills)
     s = sub.add_parser("inspire", help="tear down stored posts and write an actionable report (what to film/build)")
     s.add_argument("ids", nargs="*", type=int, metavar="CONTENT_ID", help="default: every stored post with media")

@@ -89,11 +89,26 @@ Run `wonhee stills check set.json` (or re-point it at an already-rendered `out/`
 a `fail` blocks hand-off. `over_twelve_words` and `over_two_lines` are warnings on purpose — a slide that trips
 them isn't wrong, it's asking you to look at it once more before it ships.
 
-## Known limits (round 1)
+## Looks grade the photo, not the frame
+
+By default a look stack only touches the placed still's own pixels; bars and border keep their exact colour
+(a black bar stays `#000000`, pixel for pixel, under `night-film` or `y2k-digicam`). Set `frame.grade_frame: true`
+when you want a tape style (VHS especially) to feel like the whole recorded frame is degraded, grain and all —
+that opts the WHOLE canvas into the look, bars included, and is also what `under_look` lines need to make sense
+(text drawn before the grade so the look's artifacts sit on top of it too).
+
+## Subtitles default to the photo, not the bar
+
+`over_photo` is the main style: text sits on the still itself, baseline at ~88% of the still's own height (the
+convention in all four reference accounts), anchored to the still's placed box even when it's letterboxed inside
+a taller canvas. `lower_bar`/`upper_bar` are the deliberate variant, for a dedicated caption strip.
+
+## Known limits (round 2)
 
 - No CJK/emoji glyph fallback yet: a `second_lang` line in a non-Latin script needs a role whose font actually
   covers it, or `check` flags `missing_glyphs`. `wonhee/edit/text.py`'s per-run CJK font selection is the pattern
   to port in when a real post needs it.
-- A look grades the whole canvas, bars and border included (not just the photo) — by design (a few of the looks,
-  VHS especially, are meant to feel like the whole frame is the recording), but worth knowing before pairing a
-  heavy grain look with a white border you wanted to stay clean.
+- A two-photo slide's `over_photo` text anchors to the second (bottom) still, not a per-photo position.
+- `timecode` and `tape_counter` only draw with a real given reading (`timecode_text`, `tape_counter_n`); they
+  refuse, like `date_stamp`, rather than invent one. `clock_offset_minutes` corrects a camera clock known to be
+  wrong before it's used as the date stamp.

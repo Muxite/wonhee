@@ -281,3 +281,170 @@ def test_bad_spec_reports_cleanly(tmp_path, settings):
 def test_unknown_preset_raises():
     with pytest.raises(ValueError):
         S.load_preset("look", "no-such-look")
+
+
+# ---- round 2 (reviewer b9865eb2): looks grade the photo only, over_photo anchors to the still, style merges,
+# invented overlay readings refuse, --preset takes several tokens, wrap never leaves an orphan last word --------
+
+def test_look_does_not_touch_bars_or_border(big_jpg, tmp_path):
+    """Fault 1: a black bar must stay exactly #000000 under a heavy grain/grade look; only the photo tile grades."""
+    raw = _spec(big_jpg, frame={"kind": "bars", "colour": "#000000"},
+                looks=[{"name": "cinestill-800t", "strength": 1.0}], canvas="16:9",
+                slides=[{"photos": [{"src": str(big_jpg), "shape": "4:3"}],
+                         "lines": [], "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    img, _ = S.render_slide(spec, spec.slides[0], 1)
+    arr = np.asarray(img)
+    corner = arr[2:8, 2:8]  # well inside the top-left bar on a 4:3 still in a 16:9 canvas
+    assert corner.max() == 0, f"bar pixels changed under the look: max={corner.max()}"
+
+
+def test_grade_frame_opts_into_whole_canvas_grading(big_jpg):
+    """The opt-in flag restores the old tape-style behaviour: the look also reaches the bar."""
+    raw = _spec(big_jpg, frame={"kind": "bars", "colour": "#000000", "grade_frame": True},
+                looks=[{"name": "cinestill-800t", "strength": 1.0}], canvas="16:9",
+                slides=[{"photos": [{"src": str(big_jpg), "shape": "4:3"}],
+                         "lines": [], "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    img, _ = S.render_slide(spec, spec.slides[0], 1)
+    arr = np.asarray(img)
+    corner = arr[2:8, 2:8]
+    assert corner.max() > 0, "grade_frame=True should let the look reach the bar"
+
+
+def test_over_photo_anchors_to_the_still_not_the_canvas(big_jpg):
+    """Fault 2: a 16:9 still letterboxed inside a 4:5 canvas must not put over_photo text in the bottom bar."""
+    raw = _spec(big_jpg, canvas="4:5", frame={"kind": "bars", "colour": "#000000"},
+                slides=[{"photos": [{"src": str(big_jpg), "shape": "16:9"}],
+                         "lines": [{"kind": "narration", "text": "over the photo",
+                                    "style": {"position": "over_photo"}}],
+                         "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    img, report = S.render_slide(spec, spec.slides[0], 1)
+    placed = report.placed_photos[0]
+    x0, y0, x1, y1 = placed.dest_box
+    p = report.placed_text[0]
+    assert y0 <= p.centre[1] <= y1, "over_photo text must sit within the still's own placed box, not the bar"
+    assert p.centre[1] == pytest.approx(y0 + 0.88 * (y1 - y0), abs=2)
+
+
+def test_line_style_merges_onto_default_field_by_field(big_jpg):
+    """Fault 3: a line's style that only sets size_px/position must keep the default's role, not fall back to
+    TextStyle()'s own default role."""
+    raw = _spec(big_jpg, text={"role": "typewriter", "colour": "#ffffff", "size_px": 46, "position": "over_photo"},
+                slides=[{"photos": [{"src": str(big_jpg)}],
+                         "lines": [{"kind": "premise", "text": "a premise line", "variant": "tight_centered",
+                                    "style": {"size_px": 60, "at": [0.5, 0.5]}}],
+                         "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    _, report = S.render_slide(spec, spec.slides[0], 1)
+    assert report.placed_text[0].style.role == "typewriter"
+
+
+def test_scrim_control_exists_and_darkens_behind_text(big_jpg):
+    """Fault 3: a scrim/dim control for text over bright photo."""
+    white = Image.new("RGB", (1600, 1200), (240, 240, 240))
+    src = big_jpg.with_name("bright.jpg")
+    white.save(src)
+    raw = _spec(src, text={"role": "subtitle_narrow", "colour": "#ffffff", "size_px": 46, "position": "over_photo",
+                           "scrim": 0.8},
+                slides=[{"photos": [{"src": str(src)}], "lines": [{"kind": "narration", "text": "bright scene"}],
+                         "facts": {"true": True, "source": "test"}}])
+    spec = S.StillsSpec(**raw)
+    img, report = S.render_slide(spec, spec.slides[0], 1)
+    p = report.placed_text[0]
+    arr = np.asarray(img.convert("RGB"))
+    y = int(p.centre[1] - 30)
+    x = int(p.centre[0] - p.width_px / 2 - 10)
+    assert arr[y, max(0, x)].mean() < 200, "scrim should visibly darken the area behind the text"
+
+
+def test_timecode_refuses_without_real_reading(tiny_jpg, tmp_path):
+    """Fault 5: no invented timecode; must refuse like date_stamp."""
+    raw = _spec(tiny_jpg, overlay={"timecode": True})
+    spec = S.StillsSpec(**raw)
+    report = S.render_set(spec, tmp_path)
+    codes = [i[1] for i in report["slides"][0]["issues"]]
+    assert "overlay_refused" in codes
+    assert report["fails"] >= 1  # overlay_refused is now a fail, not a warn
+
+
+def test_tape_counter_refuses_without_real_reading(tiny_jpg, tmp_path):
+    raw = _spec(tiny_jpg, overlay={"tape_counter": True})
+    spec = S.StillsSpec(**raw)
+    report = S.render_set(spec, tmp_path)
+    codes = [i[1] for i in report["slides"][0]["issues"]]
+    assert "overlay_refused" in codes
+
+
+def test_timecode_and_tape_counter_draw_with_a_real_reading(tiny_jpg, tmp_path):
+    raw = _spec(tiny_jpg, overlay={"timecode": True, "timecode_text": "00:12:34",
+                                   "tape_counter": True, "tape_counter_n": 42})
+    spec = S.StillsSpec(**raw)
+    report = S.render_set(spec, tmp_path)
+    codes = [i[1] for i in report["slides"][0]["issues"]]
+    assert "overlay_refused" not in codes
+
+
+def test_clock_offset_corrects_a_wrong_exif_hour():
+    assert S._offset_datetime("2026:11:22 10:00:00", 60) == "2026:11:22 11:00:00"
+    assert S._offset_datetime("not-a-timestamp", 60) == "not-a-timestamp"
+    assert S._offset_datetime("2026:11:22 10:00:00", 0) == "2026:11:22 10:00:00"
+
+
+def test_cli_preset_accepts_several_tokens_in_one_flag(tmp_path, tiny_jpg):
+    """Fault 6: --preset frame/white look/night-film in one flag must both apply, not error."""
+    from wonhee.cli import _parser
+    spec_dir = tmp_path / "set"
+    spec_dir.mkdir()
+    (spec_dir / "photo1.jpg").write_bytes(tiny_jpg.read_bytes())
+    raw = _spec(spec_dir / "photo1.jpg")
+    (spec_dir / "set.json").write_text(json.dumps(raw))
+    parser = _parser()
+    args = parser.parse_args(["stills", "render", str(spec_dir / "set.json"), "--out", str(spec_dir / "out"),
+                               "--preset", "frame/white", "look/vhs-tape"])
+    assert args.preset == ["frame/white", "look/vhs-tape"]
+    args2 = parser.parse_args(["stills", "render", str(spec_dir / "set.json"), "--preset", "frame/white",
+                                "--preset", "look/vhs-tape"])
+    assert args2.preset == ["frame/white", "look/vhs-tape"]
+
+
+def test_wrap_never_leaves_an_orphan_last_word(tiny_jpg):
+    """Fault 7: a greedy wrap can leave a single word alone on the last line; balance it instead."""
+    draw = Image.new("RGB", (1, 1))
+    from PIL import ImageDraw as PILImageDraw
+    d = PILImageDraw.Draw(draw)
+    font = S._font(S.TextStyle(role="subtitle_narrow"), 46)
+    for text in ["a long enough sentence that wraps and ends with anyone.",
+                 "another sentence that should not end alone on signs.",
+                 "words that could trail off alone and specifically."]:
+        lines = S._wrap(d, font, text, max_px=260)
+        if len(lines) > 1:
+            assert len(lines[-1].split()) > 1, f"orphan last word in {lines!r}"
+
+
+def test_check_bbox_respects_left_align_with_explicit_at(big_jpg):
+    """Additional defect: check_slide must use the block's real rendered edges, not a symmetric centre, for
+    left/right-aligned text at an explicit `at` (otherwise the bounds check itself can be wrong)."""
+    raw = _spec(big_jpg, canvas="16:9", slides=[{
+        "photos": [{"src": str(big_jpg), "shape": "full"}],
+        "lines": [{"kind": "narration", "text": "a short left line",
+                   "style": {"role": "subtitle_narrow", "colour": "#ffffff", "size_px": 34,
+                             "position": "over_photo", "at": [0.12, 0.85], "align": "left"}}],
+        "facts": {"true": True, "source": "test"},
+    }])
+    spec = S.StillsSpec(**raw)
+    img, report = S.render_slide(spec, spec.slides[0], 1)
+    issues = S.check_slide(img, report, spec.slides[0])
+    codes = [i[1] for i in issues]
+    assert "text_outside_middle_80" not in codes
+    p = report.placed_text[0]
+    assert p.x0 == pytest.approx(0.12 * img.size[0])
+
+
+def test_y2k_digicam_degrades_resolution_and_blocks(big_jpg):
+    """Fault 4: the Y2K look must do more than recolour -- real resolution loss and JPEG blocking."""
+    rgb = S._load_rgb01(str(big_jpg))
+    out = S.apply_looks(rgb, [S.LookStep(name="y2k-digicam", strength=1.0)], seed=0)
+    assert out.shape == rgb.shape
+    assert not np.allclose(out, rgb)

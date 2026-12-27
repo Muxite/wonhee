@@ -11,18 +11,26 @@ No DB, no GPU, no network: PIL + numpy, reusing `wonhee.art.grading.render_look`
 `wonhee.edit.filters` (raw colour knobs) and `wonhee.edit.text.font_for` (bundled fonts, variable-font axes).
 `wonhee.analyze.legible` gives the contrast check for free (it already draws the "with caption" / "without
 caption" diff this format needs). Presets are small JSON files under `stills_presets/`, mixable by name.
+
+Round 2 (reviewer `b9865eb2`, 2026-12-27): a look grades only the photo tile, never the bars/border, unless a
+slide opts in (`Frame.grade_frame`, for tape styles that want the whole frame graded); `over_photo` text anchors
+to the placed still's own pixel box, not the canvas; a line's `style` merges onto the slide/set default field by
+field (pydantic `model_fields_set`), so setting only `size_px` on a line no longer resets its font role; invented
+timecode/tape-counter readings are refused like `date_stamp`, with a `clock_offset_minutes` to correct a known-
+wrong camera clock; `--preset` takes several tokens per flag; wrapping never leaves an orphan last word.
 """
 from __future__ import annotations
 
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pydantic import BaseModel, ConfigDict, Field
 
 from wonhee.analyze import legible
@@ -76,27 +84,35 @@ class Crop(BaseModel):
 class Frame(BaseModel):
     """How the still's own crop (`shape`) sits inside its cell (the whole canvas, or half of it when a slide
     has two photos). `kind="none"` fills the cell edge to edge (no bars, no border; `shape` is then only an
-    intermediate crop before the final cover-fit)."""
+    intermediate crop before the final cover-fit).
+
+    `grade_frame`: the look stack always grades the photo tile; by default the bars/border keep their exact
+    colour, pixel for pixel. Set this True only for a tape style that wants the whole canvas (including the
+    frame) graded together, e.g. so grain/noise visibly sits on the bars too."""
     model_config = ConfigDict(extra="forbid")
     kind: Literal["bars", "border", "none"] = "bars"
     colour: str = "#000000"
     thickness_px: int = Field(default=0, ge=0, le=200)  # border only; bars use the cell's leftover space
     position: Literal["top", "center", "bottom"] = "center"  # the still's vertical placement in its cell
+    grade_frame: bool = False  # opt-in: grade the whole canvas (bars/border included), not just the photo
 
 
 class Overlay(BaseModel):
-    """Y2K / camcorder on-screen-display elements, each independently on or off. `date_stamp` needs a real
-    capture time (from the photo's EXIF, or `date_stamp_text`); refused rather than inventing one."""
+    """Y2K / camcorder on-screen-display elements, each independently on or off. `date_stamp`, `timecode` and
+    `tape_counter` each need a real reading (EXIF capture time, or an explicit `*_text`/`*_n` override); refused
+    rather than inventing one. `clock_offset_minutes` corrects a camera clock known to be wrong (e.g. "the Sony
+    ran one hour behind") before it is used as the date stamp; it does not apply to an explicit override."""
     model_config = ConfigDict(extra="forbid")
     date_stamp: bool = False
     date_stamp_text: str | None = None  # overrides EXIF when given (e.g. an edited slide with no EXIF left)
+    clock_offset_minutes: int = Field(default=0, ge=-1440, le=1440)
     rec_dot: bool = False
     timecode: bool = False
-    timecode_text: str | None = None  # default: a seeded fake HH:MM:SS
+    timecode_text: str | None = None  # required to draw; refused (not invented) when absent
     battery: bool = False
     battery_pct: int = Field(default=68, ge=0, le=100)
     tape_counter: bool = False
-    tape_counter_n: int | None = None  # default: a seeded fake number
+    tape_counter_n: int | None = None  # required to draw; refused (not invented) when absent
     frame_corners: bool = False
     colour: str = "#ff9d00"  # the classic orange camcorder LCD
 
@@ -106,7 +122,15 @@ Position = Literal["over_photo", "lower_bar", "upper_bar"]
 
 class TextStyle(BaseModel):
     """Everything about how a line is drawn. `role` is a key of `wonhee.edit.text.ROLES`, plus two added here:
-    `subtitle_narrow` (Archivo at width ~82, the brief's narrow sans) and `typewriter` (NotoSansMono)."""
+    `subtitle_narrow` (Archivo at width ~82, the brief's narrow sans) and `typewriter` (NotoSansMono).
+
+    A line's own `style` (`Line.style`) only ever overrides the fields it explicitly sets; every other field
+    is inherited from the slide's, then the set's, default style (see `_merge_style`) -- setting only
+    `size_px` on a line does not silently reset its `role` back to this model's own default.
+
+    `scrim`: a soft, blurred dark wash behind the text block, independent of the hard-edged `box`; use it to
+    keep a line legible over a bright patch of photo (e.g. a premise slide over stage lights) without a solid
+    background panel."""
     model_config = ConfigDict(extra="forbid")
     role: str = "subtitle_narrow"
     size_px: float = 46.0  # at a 1080-wide canvas; scaled by actual width / 1080
@@ -125,11 +149,22 @@ class TextStyle(BaseModel):
     box: bool = False
     box_colour: str = "#000000"
     box_opacity: float = Field(default=0.55, ge=0, le=1)
+    scrim: float = Field(default=0.0, ge=0, le=1)  # soft dim wash behind the block; 0 = off
     align: Literal["left", "center", "right"] = "center"
     position: Position = "lower_bar"
     at: tuple[float, float] | None = None  # exact centre, fractions of the canvas; overrides `position`
     max_width_frac: float = 0.8
     case: Literal["none", "upper", "lower", "sentence"] = "none"
+
+
+def _merge_style(base: TextStyle, override: TextStyle | None) -> TextStyle:
+    """A line's style inherits the slide/set default field by field: only the fields the override actually set
+    (`model_fields_set`) replace the base's; everything else -- role, colour, shadow, scrim, ... -- is kept from
+    the base rather than silently reset to `TextStyle()`'s own defaults."""
+    if override is None:
+        return base
+    patch = {k: getattr(override, k) for k in override.model_fields_set}
+    return base.model_copy(update=patch) if patch else base
 
 
 class Line(BaseModel):
@@ -144,8 +179,8 @@ class Line(BaseModel):
     secondary_above: bool = False                 # else under
     secondary_style: TextStyle | None = None
     variant: Literal["justified", "tight_centered", "typed_cursor"] = "tight_centered"  # premise only
-    style: TextStyle | None = None                # overrides the slide/set default for this one line
-    under_look: bool = False                      # draw this line before the look stack (tape styles)
+    style: TextStyle | None = None                # overrides the slide/set default for this one line, field by field
+    under_look: bool = False                      # draw this line before the look stack (tape styles; see Frame.grade_frame)
 
 
 class LookStep(BaseModel):
@@ -220,8 +255,9 @@ def presets(kind: str | None = None) -> dict[str, list[str]]:
 
 
 def apply_preset_args(spec_dict: dict, names: list[str]) -> dict:
-    """`--preset subtitle/yellow-narrow look/night-film frame/white`: each `kind/name` patches that section of
-    the set-level defaults (not a slide), applied in order so later presets win on any field they set."""
+    """`--preset text/yellow-narrow look/night-film frame/white`: each `kind/name` patches that section of
+    the set-level defaults (not a slide), applied in order so later presets win on any field they set. `names`
+    may already be several tokens (one `--preset` flag can take more than one, and the flag can repeat)."""
     out = dict(spec_dict)
     for token in names:
         kind, _, name = token.partition("/")
@@ -241,6 +277,8 @@ _EXTRA_ROLES = {
     "premise_justified": ("NotoSans-Regular.ttf", {}),
     "premise_typed": ("NotoSansMono-Regular.ttf", {}),
 }
+
+OVERLAY_FONT = "PressStart2P-Regular.ttf"  # a blocky, segment-like bundled face: reads as digital/retro OSD text
 
 
 def _font(style: TextStyle, px: int) -> ImageFont.FreeTypeFont:
@@ -288,22 +326,47 @@ def _case(text: str, case: str) -> str:
 
 def _wrap(draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont, text: str, max_px: float,
           tracking_px: float = 0.0) -> list[str]:
+    """Greedy-wraps at the widest column that still fits, then balances: the narrowest column that keeps the
+    same line count (so lines read more evenly), and finally a safety net that never leaves a single word alone
+    on the last line (pulls the previous line's last word down instead)."""
     def width(s: str) -> float:
         if not s:
             return 0.0
         return draw.textlength(s, font=font) + tracking_px * (len(s) - 1)
 
-    words, lines, cur = text.split(), [], ""
-    for w in words:
-        trial = f"{cur} {w}".strip()
-        if cur and width(trial) > max_px:
+    def greedy(limit: float) -> list[str]:
+        words, lines, cur = text.split(), [], ""
+        for w in words:
+            trial = f"{cur} {w}".strip()
+            if cur and width(trial) > limit:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = trial
+        if cur:
             lines.append(cur)
-            cur = w
-        else:
-            cur = trial
-    if cur:
-        lines.append(cur)
-    return lines or [""]
+        return lines or [""]
+
+    words = text.split()
+    if not words:
+        return [""]
+    base_lines = greedy(max_px)
+    target_n = len(base_lines)
+    if target_n > 1:
+        # binary-search the narrowest width that still wraps to target_n lines: balances line lengths
+        lo, hi = max(width(w) for w in words), max_px
+        while hi - lo > 1.0:
+            mid = (lo + hi) / 2
+            if len(greedy(mid)) <= target_n:
+                hi = mid
+            else:
+                lo = mid
+        base_lines = greedy(hi)
+    if len(base_lines) > 1 and len(base_lines[-1].split()) == 1 and len(base_lines[-2].split()) > 1:
+        prev_words = base_lines[-2].split()
+        base_lines[-2] = " ".join(prev_words[:-1])
+        base_lines[-1] = f"{prev_words[-1]} {base_lines[-1]}"
+    return base_lines
 
 
 def _draw_tracked(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str, font: ImageFont.FreeTypeFont,
@@ -330,10 +393,24 @@ class _Placed:
     centre: tuple[float, float]   # pixel centre of the text block
     lines: list[str]
     width_px: float               # widest rendered line
+    x0: float = 0.0                # the block's real left edge (depends on align/anchor, not just centre-width/2)
+    x1: float = 0.0                # the block's real right edge
     colours: list[str] | None = None  # per-line colour override (dialogue)
 
 
-def _anchor_xy(style: TextStyle, W: int, H: int) -> tuple[float, float]:
+def _bbox(ax: float, anchor: str, widest: float) -> tuple[float, float]:
+    """The real rendered left/right edges for a block anchored at `ax` with horizontal anchor letter `anchor`."""
+    if anchor == "m":
+        return ax - widest / 2, ax + widest / 2
+    if anchor == "l":
+        return ax, ax + widest
+    return ax - widest, ax  # "r"
+
+
+StillBox = tuple[float, float, float, float] | None
+
+
+def _anchor_xy(style: TextStyle, W: int, H: int, still_box: StillBox = None) -> tuple[float, float]:
     if style.at is not None:
         fx, fy = style.at
         return fx * W, fy * H
@@ -341,7 +418,12 @@ def _anchor_xy(style: TextStyle, W: int, H: int) -> tuple[float, float]:
         return W / 2, H * 0.08
     if style.position == "lower_bar":
         return W / 2, H * 0.92
-    return W / 2, H * 0.90  # over_photo: bottom-centre, subtitle convention
+    # over_photo: baseline ~88% of the STILL's own height (matches the dimas.siji / shao.raf reference sheets),
+    # not the canvas -- a 16:9 still letterboxed inside a 4:5 canvas must not anchor into the bottom bar.
+    if still_box is not None:
+        x0, y0, x1, y1 = still_box
+        return (x0 + x1) / 2, y0 + 0.88 * (y1 - y0)
+    return W / 2, H * 0.88  # no still placed yet (shouldn't happen): canvas-relative fallback
 
 
 def _align_x(cx: float, anchor: str, style: TextStyle, W: int) -> float:
@@ -354,7 +436,19 @@ def _align_x(cx: float, anchor: str, style: TextStyle, W: int) -> float:
     return {"l": cx - half, "m": cx, "r": cx + half}[anchor]
 
 
-def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int) -> _Placed:
+def _scrim_layer(size: tuple[int, int], ax: float, anchor: str, y0: float, block_h: float, widths: list[float],
+                  pad_px: float, opacity: float) -> Image.Image:
+    """A soft, blurred dark wash behind a text block -- cheaper legibility insurance than a hard box edge."""
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    w = max(widths) if widths else 0.0
+    bx0, bx1 = (ax - w / 2 - pad_px, ax + w / 2 + pad_px) if anchor == "m" else \
+               (ax - pad_px, ax + w + pad_px) if anchor == "l" else (ax - w - pad_px, ax + pad_px)
+    d.rectangle([bx0, y0 - pad_px, bx1, y0 + block_h + pad_px], fill=(0, 0, 0, round(255 * opacity)))
+    return layer.filter(ImageFilter.GaussianBlur(pad_px * 0.7))
+
+
+def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int, still_box: StillBox = None) -> _Placed:
     scale = W / 1080
     px = max(style.size_px * scale, 6)
     draw = ImageDraw.Draw(img)
@@ -362,20 +456,25 @@ def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int)
     tracking_px = style.letter_spacing_em * px
     text = _case(text, style.case)
     lines = _wrap(draw, font, text, style.max_width_frac * W, tracking_px)
-    cx, cy = _anchor_xy(style, W, H)
+    cx, cy = _anchor_xy(style, W, H, still_box)
     line_h = px * style.line_height_em
     block_h = line_h * len(lines)
     y0 = cy - block_h if style.position == "lower_bar" and style.at is None else cy - block_h / 2
-    widest = 0.0
+    widths = [draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1) for ln in lines]
+    widest = max(widths) if widths else 0.0
     anchor = {"left": "l", "center": "m", "right": "r"}[style.align]
     ax = _align_x(cx, anchor, style, W)
+    if style.scrim > 0:
+        pad = px * 0.5
+        img.alpha_composite(_scrim_layer(img.size, ax, anchor, y0, block_h, widths, pad, style.scrim))
+        draw = ImageDraw.Draw(img)
     if style.box:
         box_colour = _rgba(style.box_colour, style.box_opacity)
         pad = px * 0.35
         overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
         od = ImageDraw.Draw(overlay)
         for i, ln in enumerate(lines):
-            w = draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1)
+            w = widths[i]
             y = y0 + i * line_h
             bx0, bx1 = (ax - w / 2 - pad, ax + w / 2 + pad) if anchor == "m" else \
                        (ax - pad, ax + w + pad) if anchor == "l" else (ax - w - pad, ax + pad)
@@ -391,19 +490,17 @@ def _render_block(img: Image.Image, text: str, style: TextStyle, W: int, H: int)
             _draw_tracked(sd, (ax + sdx * scale, y + sdy * scale), ln, font,
                           _rgba(style.shadow_colour, style.shadow_opacity), tracking_px, anchor)
             if style.shadow_blur > 0:
-                from PIL import ImageFilter
                 shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(style.shadow_blur * scale))
             img.alpha_composite(shadow_layer)
             draw = ImageDraw.Draw(img)
         stroke_w = round(style.outline_px * scale)
-        w = _draw_tracked(draw, (ax, y), ln, font, style.colour, tracking_px, anchor,
-                           stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
-        widest = max(widest, w)
-    return _Placed(text, round(px), style, (cx, cy), lines, widest)
+        _draw_tracked(draw, (ax, y), ln, font, style.colour, tracking_px, anchor,
+                      stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
+    x0, x1 = _bbox(ax, anchor, widest)
+    return _Placed(text, round(px), style, (cx, cy), lines, widest, x0, x1)
 
 
 def _rgba(colour: str, opacity: float) -> tuple[int, int, int, int]:
-    rgb = ImageFont.ImageColor.getrgb(colour) if hasattr(ImageFont, "ImageColor") else None
     from PIL import ImageColor
     r, g, b = ImageColor.getrgb(colour)
     return r, g, b, round(opacity * 255)
@@ -411,15 +508,15 @@ def _rgba(colour: str, opacity: float) -> tuple[int, int, int, int]:
 
 # ---- line kinds ----------------------------------------------------------------------------------------------
 
-def _draw_narration(img: Image.Image, line: Line, style: TextStyle, W: int, H: int) -> list[_Placed]:
-    return [_render_block(img, line.text, style, W, H)]
+def _draw_narration(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
+    return [_render_block(img, line.text, style, W, H, still_box)]
 
 
-def _draw_sfx(img: Image.Image, line: Line, style: TextStyle, W: int, H: int) -> list[_Placed]:
-    return [_render_block(img, f"[{line.text.strip('[]')}]", style, W, H)]
+def _draw_sfx(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
+    return [_render_block(img, f"[{line.text.strip('[]')}]", style, W, H, still_box)]
 
 
-def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: int) -> list[_Placed]:
+def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
     """Two-speaker exchange: one line per turn, each prefixed with a dash, stacked; each speaker may have its
     own colour (`speaker_colours`), applied per line while sharing one block layout."""
     scale = W / 1080
@@ -432,13 +529,19 @@ def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: in
     for sp, t in raw:
         for ln in _wrap(draw, font, t, style.max_width_frac * W, tracking_px):
             wrapped.append((sp, ln))
-    cx, cy = _anchor_xy(style, W, H)
+    cx, cy = _anchor_xy(style, W, H, still_box)
     line_h = px * style.line_height_em
     block_h = line_h * len(wrapped)
     y0 = cy - block_h if style.position == "lower_bar" and style.at is None else cy - block_h / 2
     anchor = {"left": "l", "center": "m", "right": "r"}[style.align]
     ax = _align_x(cx, anchor, style, W)
-    widest, colours = 0.0, []
+    widths = [draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1) for _, ln in wrapped]
+    widest = max(widths) if widths else 0.0
+    if style.scrim > 0:
+        pad = px * 0.5
+        img.alpha_composite(_scrim_layer(img.size, ax, anchor, y0, block_h, widths, pad, style.scrim))
+        draw = ImageDraw.Draw(img)
+    colours = []
     stroke_w = round(style.outline_px * scale)
     for i, (sp, ln) in enumerate(wrapped):
         y = y0 + i * line_h
@@ -451,32 +554,30 @@ def _draw_dialogue(img: Image.Image, line: Line, style: TextStyle, W: int, H: in
             _draw_tracked(sd, (ax + sdx * scale, y + sdy * scale), ln, font,
                           _rgba(style.shadow_colour, style.shadow_opacity), tracking_px, anchor)
             if style.shadow_blur > 0:
-                from PIL import ImageFilter
                 shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(style.shadow_blur * scale))
             img.alpha_composite(shadow_layer)
             draw = ImageDraw.Draw(img)
-        w = _draw_tracked(draw, (ax, y), ln, font, fill, tracking_px, anchor,
-                           stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
-        widest = max(widest, w)
+        _draw_tracked(draw, (ax, y), ln, font, fill, tracking_px, anchor,
+                      stroke_width=stroke_w, stroke_fill=style.outline_colour if stroke_w else None)
     text = " / ".join(t for _, t in raw)
-    return [_Placed(text, round(px), style, (cx, cy), [l for _, l in wrapped], widest, colours)]
+    x0, x1 = _bbox(ax, anchor, widest)
+    return [_Placed(text, round(px), style, (cx, cy), [l for _, l in wrapped], widest, x0, x1, colours)]
 
 
-def _draw_second_lang(img: Image.Image, line: Line, style: TextStyle, W: int, H: int) -> list[_Placed]:
-    primary = _render_block(img, line.primary, style, W, H)
-    sub_style = line.secondary_style or style.model_copy(update={
+def _draw_second_lang(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
+    primary = _render_block(img, line.primary, style, W, H, still_box)
+    base_sub = style.model_copy(update={
         "size_px": style.size_px * 0.74,
         "at": None,
         "position": "upper_bar" if line.secondary_above else style.position,
     })
-    if line.secondary_above:
-        pass  # already upper_bar
-    else:
+    sub_style = _merge_style(base_sub, line.secondary_style)
+    if not line.secondary_above:
         # stack just under the primary block
         below_y = primary.centre[1] + (len(primary.lines) * primary.px * style.line_height_em) * 0.5 + \
             (sub_style.size_px * (W / 1080))
         sub_style = sub_style.model_copy(update={"at": (0.5, min(0.97, below_y / H))})
-    secondary = _render_block(img, line.secondary, sub_style, W, H)
+    secondary = _render_block(img, line.secondary, sub_style, W, H, still_box)
     return [primary, secondary]
 
 
@@ -484,7 +585,7 @@ _JUSTIFY_VARIANT_FONT = {"justified": "premise_justified", "tight_centered": "su
                           "typed_cursor": "premise_typed"}
 
 
-def _draw_premise(img: Image.Image, line: Line, style: TextStyle, W: int, H: int) -> list[_Placed]:
+def _draw_premise(img: Image.Image, line: Line, style: TextStyle, W: int, H: int, still_box: StillBox) -> list[_Placed]:
     role = style.role if style.role != "subtitle_narrow" else _JUSTIFY_VARIANT_FONT[line.variant]
     st = style.model_copy(update={"role": role})
     scale = W / 1080
@@ -497,15 +598,26 @@ def _draw_premise(img: Image.Image, line: Line, style: TextStyle, W: int, H: int
     tracking_px = st.letter_spacing_em * px
     max_px = st.max_width_frac * W
     lines = _wrap(draw, font, text, max_px, tracking_px)
-    cx, cy = _anchor_xy(st, W, H)
+    cx, cy = _anchor_xy(st, W, H, still_box)
     line_h = px * st.line_height_em
     block_h = line_h * len(lines)
     y0 = cy - block_h / 2
+    anchor = {"left": "l", "center": "m", "right": "r"}[st.align]
+    ax = _align_x(cx, anchor, st, W)
+    justified = line.variant == "justified"
+    line_widths = [max_px if justified else draw.textlength(ln, font=font) + tracking_px * max(0, len(ln) - 1)
+                   for ln in lines]
+    if st.scrim > 0:
+        pad = px * 0.5
+        scrim_anchor = "m" if justified else anchor
+        scrim_ax = cx if justified else ax
+        img.alpha_composite(_scrim_layer(img.size, scrim_ax, scrim_anchor, y0, block_h, line_widths, pad, st.scrim))
+        draw = ImageDraw.Draw(img)
     stroke_w = round(st.outline_px * scale)
     widest = 0.0
     for i, ln in enumerate(lines):
         y = y0 + i * line_h
-        if line.variant == "justified" and i < len(lines) - 1 and " " in ln.strip():
+        if justified and i < len(lines) - 1 and " " in ln.strip():
             words = ln.split()
             word_w = [draw.textlength(w, font=font) for w in words]
             gap_count = len(words) - 1
@@ -518,10 +630,14 @@ def _draw_premise(img: Image.Image, line: Line, style: TextStyle, W: int, H: int
                 x += ww + gap
             widest = max(widest, max_px)
         else:
-            w = _draw_tracked(draw, (cx, y), ln, font, st.colour, tracking_px, "m",
+            w = _draw_tracked(draw, (ax, y), ln, font, st.colour, tracking_px, anchor,
                                stroke_width=stroke_w, stroke_fill=st.outline_colour if stroke_w else None)
             widest = max(widest, w)
-    return [_Placed(line.text, round(px), st, (cx, cy), lines, widest)]
+    if justified:
+        x0, x1 = cx - max_px / 2, cx + max_px / 2
+    else:
+        x0, x1 = _bbox(ax, anchor, widest)
+    return [_Placed(line.text, round(px), st, (cx, cy), lines, widest, x0, x1)]
 
 
 _DRAW = {"narration": _draw_narration, "sfx": _draw_sfx, "dialogue": _draw_dialogue,
@@ -550,14 +666,15 @@ def _block_lines_n(line: Line, style: TextStyle, W: int) -> int | None:
     return None  # premise, second_lang
 
 
-def _stack_overrides(lines: list[Line], default_style: TextStyle, W: int, H: int) -> dict[int, tuple[float, float]]:
+def _stack_overrides(lines: list[Line], default_style: TextStyle, W: int, H: int,
+                      still_box: StillBox = None) -> dict[int, tuple[float, float]]:
     """`at` (fx, fy) for every line that shares a position with another line and has no `at` of its own, laid
     out as one merged block per position: list order reads top-to-bottom for lower_bar/over_photo (bottom-anchored,
     so later lines sit lower) and top-to-bottom for upper_bar (top-anchored)."""
     buckets: dict[str, list[int]] = {}
     heights: dict[int, tuple[float, TextStyle]] = {}
     for i, ln in enumerate(lines):
-        style = ln.style or default_style
+        style = _merge_style(default_style, ln.style)
         if style.at is not None:
             continue
         n = _block_lines_n(ln, style, W)
@@ -571,7 +688,7 @@ def _stack_overrides(lines: list[Line], default_style: TextStyle, W: int, H: int
     for position, idxs in buckets.items():
         if len(idxs) < 2:
             continue  # a single line keeps the position's own default anchor
-        _, anchor_y = _anchor_xy(TextStyle(position=position), W, H)
+        _, anchor_y = _anchor_xy(TextStyle(position=position), W, H, still_box)
         if position == "upper_bar":
             y = anchor_y
             for i in idxs:
@@ -606,21 +723,36 @@ def _exif_datetime(src: str):
     return None
 
 
+def _offset_datetime(text: str, minutes: int) -> str:
+    """Corrects a camera clock known to be wrong by a fixed amount (e.g. "ran one hour behind"); a string that
+    isn't an EXIF `YYYY:MM:DD HH:MM:SS` timestamp (an explicit override, say) passes through unchanged."""
+    if not minutes:
+        return text
+    try:
+        dt = datetime.strptime(text, "%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return text
+    return (dt + timedelta(minutes=minutes)).strftime("%Y:%m:%d %H:%M:%S")
+
+
 def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *, seed: int = 0) -> list[str]:
-    """Draws the on, requested elements; returns refusal messages (date_stamp with no capture time)."""
+    """Draws the on, requested elements; returns refusal messages. `date_stamp`, `timecode` and `tape_counter`
+    each need a real reading and are refused (nothing drawn, a message returned) rather than inventing one."""
     refusals = []
-    px = max(round(22 * W / 1080), 10)
-    font = ImageFont.truetype(str(FONTS / "NotoSansMono-Regular.ttf"), px)
+    px = max(round(26 * W / 1080), 10)
+    font = ImageFont.truetype(str(FONTS / OVERLAY_FONT), px)
     draw = ImageDraw.Draw(img)
     pad = round(0.03 * W)
-    rng = np.random.default_rng(seed)
 
     def stamp(text: str, xy: tuple[float, float], anchor: str = "la"):
         draw.text(xy, text, font=font, fill=overlay.colour, stroke_width=max(1, px // 14), stroke_fill="#000000",
                   anchor=anchor)
 
     if overlay.date_stamp:
-        text = overlay.date_stamp_text or _exif_datetime(src)
+        text = overlay.date_stamp_text
+        if text is None:
+            exif_text = _exif_datetime(src)
+            text = _offset_datetime(exif_text, overlay.clock_offset_minutes) if exif_text else None
         if not text:
             refusals.append(f"date_stamp refused: no capture time in {Path(src).name} (give date_stamp_text)")
         else:
@@ -631,8 +763,10 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
         draw.ellipse([pad, pad - r, pad + 2 * r, pad + r], fill="#ff0000")
         stamp("REC", (pad + 2.6 * r, pad - r * 0.9), anchor="ls")
     if overlay.timecode:
-        tc = overlay.timecode_text or f"{int(rng.integers(0, 2)):02d}:{int(rng.integers(0, 60)):02d}:{int(rng.integers(0, 60)):02d}"
-        stamp(tc, (pad, pad), anchor="la")
+        if not overlay.timecode_text:
+            refusals.append("timecode refused: no real reading given (set timecode_text)")
+        else:
+            stamp(overlay.timecode_text, (pad, pad), anchor="la")
     if overlay.battery:
         bw, bh = round(0.05 * W), round(0.022 * W)
         bx, by = W - pad - bw, pad
@@ -640,8 +774,10 @@ def draw_overlay(img: Image.Image, overlay: Overlay, src: str, W: int, H: int, *
         draw.rectangle([bx + bw, by + bh * 0.3, bx + bw + max(2, bw // 10), by + bh * 0.7], fill=overlay.colour)
         draw.rectangle([bx + 2, by + 2, bx + 2 + (bw - 4) * overlay.battery_pct / 100, by + bh - 2], fill=overlay.colour)
     if overlay.tape_counter:
-        n = overlay.tape_counter_n if overlay.tape_counter_n is not None else int(rng.integers(0, 9999))
-        stamp(f"{n:04d}", (pad, H - pad), anchor="ls")
+        if overlay.tape_counter_n is None:
+            refusals.append("tape_counter refused: no real reading given (set tape_counter_n)")
+        else:
+            stamp(f"{overlay.tape_counter_n:04d}", (pad, H - pad), anchor="ls")
     if overlay.frame_corners:
         L = round(0.03 * W)
         w = max(2, px // 10)
@@ -678,11 +814,14 @@ class PlacedPhoto:
     src: str
     crop_box: tuple[float, float, float, float]
     upscale: float  # output px width / cropped source px width; >1.5 fails the check
+    dest_box: tuple[float, float, float, float]  # the still's own placed pixel box on the canvas (x0,y0,x1,y1)
 
 
 def _place_photo(photo_rgb: np.ndarray, src: str, shape: str | None, crop: Crop, frame: Frame, cell: tuple[int, int, int, int],
-                  canvas: Image.Image) -> PlacedPhoto:
-    """Draws into `canvas` inside pixel box `cell` = (x0, y0, x1, y1); returns provenance for the check."""
+                  canvas: Image.Image, looks: list[LookStep], seed: int) -> PlacedPhoto:
+    """Draws into `canvas` inside pixel box `cell` = (x0, y0, x1, y1); returns provenance for the check. The
+    look stack grades this photo's own pixels before they are pasted -- unless `frame.grade_frame` is set, in
+    which case the whole canvas (including bars/border) is graded afterwards instead, and this is a no-op here."""
     cx0, cy0, cx1, cy1 = cell
     cell_w, cell_h = cx1 - cx0, cy1 - cy0
     h, w = photo_rgb.shape[:2]
@@ -696,6 +835,7 @@ def _place_photo(photo_rgb: np.ndarray, src: str, shape: str | None, crop: Crop,
         out = artfeat.fit_cover(photo_rgb, (cell_w, cell_h), crop=box)
         out_w_px = cell_w
         paste_box = (cx0, cy0)
+        dest = (float(cx0), float(cy0), float(cx0 + cell_w), float(cy0 + cell_h))
     else:
         ar = shape_ar if shape_ar is not None else cell_w / cell_h
         margin = frame.thickness_px if frame.kind == "border" else 0
@@ -713,17 +853,48 @@ def _place_photo(photo_rgb: np.ndarray, src: str, shape: str | None, crop: Crop,
         out = artfeat.fit_cover(photo_rgb, (tgt_w, tgt_h), crop=box)
         out_w_px = tgt_w
         paste_box = (round(x_slot), round(y_slot))
+        dest = (float(paste_box[0]), float(paste_box[1]), float(paste_box[0] + tgt_w), float(paste_box[1] + tgt_h))
+    if not frame.grade_frame and looks:
+        out = apply_looks(out, looks, seed=seed)
     tile = Image.fromarray(np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8), "RGB")
     canvas.paste(tile, paste_box)
-    return PlacedPhoto(src, box, out_w_px / max(1.0, src_w_px))
+    return PlacedPhoto(src, box, out_w_px / max(1.0, src_w_px), dest)
 
 
 # ---- looks ------------------------------------------------------------------------------------------------------
 
+def _digicam_fx(rgb01: np.ndarray, strength: float, seed: int) -> np.ndarray:
+    """What a colour grade alone can't give the Y2K look: a genuinely low native resolution (downsampled then
+    upsampled back), real JPEG block artifacts from an actual low-quality re-encode, clipped highlights and a
+    cold-flash/green-magenta cast. Layered on top of the "y2k-digicam" named grade, scaled by `strength`."""
+    if strength <= 0:
+        return rgb01
+    H, W = rgb01.shape[:2]
+    target_px = 1_300_000  # ~1.3 MP native sensor, as asked -- softens detail into real digicam mush
+    k = min(1.0, (target_px / max(1, W * H)) ** 0.5)
+    small_w, small_h = max(8, round(W * k)), max(8, round(H * k))
+    bgr = cv2.cvtColor(np.clip(rgb01 * 255, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+    small = cv2.resize(bgr, (small_w, small_h), interpolation=cv2.INTER_AREA)
+    # re-encode small at a harsh quality (visible 8x8 blocking), then back up at an even smaller intermediate
+    # size with nearest-neighbour so the blocks survive the final upsample instead of blurring away
+    ok, enc = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 18])
+    if ok:
+        small = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+    mid = cv2.resize(small, (small_w * 2, small_h * 2), interpolation=cv2.INTER_NEAREST)
+    up = cv2.resize(mid, (W, H), interpolation=cv2.INTER_LINEAR)
+    out = cv2.cvtColor(up, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    out = np.clip(out * 1.2, 0, 1)                        # push highlights into clipping
+    out[..., 2] = np.clip(out[..., 2] * 1.1, 0, 1)        # cold flash: cooler blue
+    out[..., 1] = np.clip(out[..., 1] * 1.03 - 0.02, 0, 1)   # a touch of green/magenta cast
+    return rgb01 * (1 - strength) + out * strength
+
+
 def apply_looks(rgb01: np.ndarray, steps: list[LookStep], seed: int = 0) -> np.ndarray:
     """Stacked in order; each step is a named `wonhee.art` grade or raw `wonhee.edit.filters` knobs, scaled by
     `strength` (0 = no change). `render_look`'s own `params["intensity"]` is set from `strength` when `name` is
-    given; a raw `filter` step uses `apply`'s own `intensity`."""
+    given; a raw `filter` step uses `apply`'s own `intensity`. The `"y2k-digicam"` name additionally layers real
+    resolution/JPEG/highlight/cast degradation (`_digicam_fx`), since a colour grade alone reads as "the same
+    photo in another filter", not as Y2K."""
     out = rgb01
     H, W = out.shape[:2]
     for i, step in enumerate(steps):
@@ -733,6 +904,8 @@ def apply_looks(rgb01: np.ndarray, steps: list[LookStep], seed: int = 0) -> np.n
             from wonhee.art.grading import render_look
             params = {**step.params, "intensity": step.strength}
             out = render_look(out, step.name, (W, H), seed=seed + i, params=params)
+            if step.name == "y2k-digicam":
+                out = _digicam_fx(out, step.strength, seed + i)
         if step.filter:
             f = Filter(**step.filter)
             bgr = cv2.cvtColor(np.clip(out * 255, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
@@ -758,6 +931,21 @@ def _resolve(default, override):
     return override if override is not None else default
 
 
+def _paint(rgb_arr: np.ndarray, lines: list[Line], default_style: TextStyle, W: int, H: int,
+           still_box: StillBox) -> tuple[Image.Image, list[_Placed]]:
+    img = Image.fromarray(np.clip(rgb_arr * 255 + 0.5, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    return _paint_in_place(img, lines, default_style, W, H, still_box)
+
+
+def _paint_in_place(img: Image.Image, lines: list[Line], default_style: TextStyle, W: int, H: int,
+                     still_box: StillBox) -> tuple[Image.Image, list[_Placed]]:
+    placed: list[_Placed] = []
+    for ln in lines:
+        style = _merge_style(default_style, ln.style)
+        placed.extend(_DRAW[ln.kind](img, ln, style, W, H, still_box))
+    return img, placed
+
+
 def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> tuple[Image.Image, SlideReport]:
     canvas_name = _resolve(spec.canvas, slide.canvas)
     W, H = _size(canvas_name)
@@ -770,41 +958,34 @@ def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> t
     cells = [(0, 0, W, H)] if n == 1 else [(0, 0, W, H // 2), (0, H // 2, W, H)]
     placed_photos: list[PlacedPhoto] = []
     base = Image.new("RGB", (W, H), frame.colour)
-    photo_arrays = []
     for photo, cell in zip(slide.photos, cells):
         rgb = _load_rgb01(photo.src)
-        photo_arrays.append(rgb)
         crop = photo.crop or Crop()
-        placed_photos.append(_place_photo(rgb, photo.src, photo.shape, crop, frame, cell, base))
-
-    arr = np.asarray(base, np.float32) / 255.0
-    graded = apply_looks(arr, looks, seed=seed)
+        placed_photos.append(_place_photo(rgb, photo.src, photo.shape, crop, frame, cell, base, looks, seed))
+    # over_photo anchors to the still's own box; a 2-photo slide anchors to the last (bottom) still placed
+    still_box = placed_photos[-1].dest_box if placed_photos else (0.0, 0.0, float(W), float(H))
 
     # two lines sharing one position (an sfx cue above a narration line) stack instead of overlapping
-    stack = _stack_overrides(slide.lines, default_style, W, H)
-    lines = [ln.model_copy(update={"style": (ln.style or default_style).model_copy(update={"at": stack[i]})})
+    stack = _stack_overrides(slide.lines, default_style, W, H, still_box)
+    lines = [ln.model_copy(update={"style": _merge_style(default_style, ln.style).model_copy(update={"at": stack[i]})})
              if i in stack else ln for i, ln in enumerate(slide.lines)]
 
-    under_lines = [ln for ln in lines if ln.under_look]
-    over_lines = [ln for ln in lines if not ln.under_look]
-
-    def _paint(rgb_arr: np.ndarray, lines: list[Line]) -> tuple[Image.Image, list[_Placed]]:
-        img = Image.fromarray(np.clip(rgb_arr * 255 + 0.5, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
-        placed: list[_Placed] = []
-        for ln in lines:
-            style = ln.style or default_style
-            placed.extend(_DRAW[ln.kind](img, ln, style, W, H))
-        return img, placed
-
-    pre_img, pre_placed = _paint(arr, under_lines)   # drawn on the UNgraded photo, then the look runs over it
-    graded_rgba = Image.fromarray(np.clip(graded * 255 + 0.5, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
-    if under_lines:
+    if frame.grade_frame:
+        # opt-in (tape styles): the look grades the WHOLE canvas, bars/border included. under_look lines are
+        # drawn on the ungraded canvas first, so the look's grain/artifacts sit on top of them too.
+        under_lines = [ln for ln in lines if ln.under_look]
+        over_lines = [ln for ln in lines if not ln.under_look]
+        arr = np.asarray(base, np.float32) / 255.0
+        pre_img, pre_placed = _paint(arr, under_lines, default_style, W, H, still_box)
         under_arr = np.asarray(pre_img.convert("RGB"), np.float32) / 255.0
-        graded_with_under = apply_looks(under_arr, looks, seed=seed)
-        final = Image.fromarray(np.clip(graded_with_under * 255 + 0.5, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+        graded = apply_looks(under_arr, looks, seed=seed)
+        final = Image.fromarray(np.clip(graded * 255 + 0.5, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+        final, over_placed = _paint_in_place(final, over_lines, default_style, W, H, still_box)
+        placed_text = pre_placed + over_placed
     else:
-        final = graded_rgba
-    final, over_placed = _paint_in_place(final, over_lines, default_style, W, H)
+        # default: each photo tile was already graded in _place_photo; bars/border keep their exact colour.
+        final = base.convert("RGBA")
+        final, placed_text = _paint_in_place(final, lines, default_style, W, H, still_box)
 
     refusals = []
     if any(getattr(overlay, f) for f in ("date_stamp", "rec_dot", "timecode", "battery", "tape_counter", "frame_corners")):
@@ -816,17 +997,9 @@ def render_slide(spec: StillsSpec, slide: Slide, index: int, seed: int = 0) -> t
         if f and f.get("person") == "recognizable":
             person_flag = "recognizable"
 
-    issues = [("warn", "overlay_refused", m) for m in refusals]
+    issues = [("fail", "overlay_refused", m) for m in refusals]
     return final.convert("RGB"), SlideReport(index, [p.src for p in slide.photos], issues, placed_photos,
-                                              pre_placed + over_placed, facts is not None, person_flag)
-
-
-def _paint_in_place(img: Image.Image, lines: list[Line], default_style: TextStyle, W: int, H: int) -> tuple[Image.Image, list[_Placed]]:
-    placed: list[_Placed] = []
-    for ln in lines:
-        style = ln.style or default_style
-        placed.extend(_DRAW[ln.kind](img, ln, style, W, H))
-    return img, placed
+                                              placed_text, facts is not None, person_flag)
 
 
 # ---- check ------------------------------------------------------------------------------------------------------
@@ -839,10 +1012,8 @@ def check_slide(img: Image.Image, report: SlideReport, slide: Slide) -> list[tup
     W, H = img.size
     issues = list(report.issues)
     for placed in report.placed_text:
-        cx, cy = placed.centre
-        half_w = placed.width_px / 2
-        x0, x1 = cx - half_w, cx + half_w
-        if x0 < 0.1 * W or x1 > 0.9 * W:
+        cy = placed.centre[1]
+        if placed.x0 < 0.1 * W or placed.x1 > 0.9 * W:
             issues.append(("fail", "text_outside_middle_80", f"'{placed.text[:30]}' spans outside the middle 80% width"))
         if cy < 0 or cy > H:
             issues.append(("fail", "text_outside_canvas", f"'{placed.text[:30]}' centred outside the canvas"))
